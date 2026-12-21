@@ -1,1 +1,64 @@
-# map-pms-3d
+# PMS 3D Campus Map (Unofficial) · 莫占沙理工学院 3D 校园地图
+
+An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
+
+> **Live Demo (GitHub Pages):** https://liaoyanyi659-hue.github.io/map-pms-3d/  
+> **Disclaimer:** This is a community-made **unofficial** schematic 3D campus map for orientation and visualization, not an official Politeknik Muadzam Shah survey.
+
+---
+
+## Features · 核心功能
+
+- **Real-Site 3D Campus Landmarks（实景建筑建模）**
+  - Reconstructed campus landmarks based on on-site & aerial photography: **Main Gate** (black granite monument, 3 flagpoles & guardhouse), **Dewan Besar**, **Pusat Islam** (7-arch clerestory drum & U-shaped sunken courtyard annex), **HEP & Central Circular Red Walkway Ring**, **JPH / Ivory Inn & Tasik PMS Lake Jetty**, **JRKV Fan Complex & 2-Storey Circular Rotunda**, **JKM Industrial Workshops**, **Cafeteria & Cafe Akademik**, **Swimming Pool**, **Kamsis Hostels**, and **5 campus car parks**.
+  - Unified Malaysian Colorbond standing-seam metal roof shaders with slope-aligned corrugations and sky Fresnel sheen.
+- **First-Person Ground Walk Mode（第一人称地面漫游）**
+  - Switch into `1.75 m` eye-level ground exploration (`WASD` / Arrow keys + `Shift` sprint, drag to look 360°, touch D-pad on mobile).
+  - Includes **6 instant landmark teleport presets** (Main Gate, Central Ring, JPH Lake Jetty, Pusat Islam Courtyard, JRKV Rotunda, Dewan Besar) and live mini-map teleport.
+- **Sheltered Walking Route Finder（步行路线与有盖走廊导航）**
+  - Compare **Shortest** vs **Prefer Covered Walkway** routes side-by-side with color-coded ribbons (emerald = covered/indoor, blue = open road), shelter percentage, camera ride-along preview, and shareable route links.
+- **Dynamic Day / Dusk / Night & Weather（昼夜光影、天气与夜景氛围）**
+  - Continuous 06:00–23:00 sun slider + live Malaysia Time (`UTC+8`) sync, Clear / Cloudy / Rain weather modes, planar lake reflections on **Tasik PMS**, warm courtyard & lakeside pier lanterns, and glowing architectural signage at night.
+- **Full Trilingual UI & Search（中 / EN / BM 全三语支持）**
+  - Instant switching between **中文 / English / Bahasa Melayu** across all menus, 3D floating pins, photo tour cards, and walk HUD, plus multilingual search aliases and live Malaysia open-hours badges.
+- **14-Stop Photo Tour（实景导览对照）**
+  - Side-by-side real-site campus photos synced with matching 3D camera angles and fullscreen gallery viewer.
+
+---
+
+## Controls · 操作指南
+
+| Mode | Action | Control |
+| --- | --- | --- |
+| **3D Orbit** | Pan / Rotate / Zoom | Left-drag / Right-drag / Scroll (Touch: 1-finger drag, 2-finger pinch & rotate) |
+| **Quick Search** | Open campus search | Press `/` |
+| **Ground Walk** | Move / Sprint | `WASD` or Arrow keys (`Shift` to sprint; mobile on-screen D-pad) |
+| **Ground Walk** | Look around 360° | Click & drag anywhere on canvas |
+| **Ground Walk** | Exit back to 3D orbit | Press `Esc` or click **Exit Walk** |
+
+---
+
+## Run Locally · 本地运行
+
+Serve this folder with any static HTTP server (required for ES Modules & WebGL assets):
+
+```bash
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000/` in Chrome, Edge, or Safari.
+
+---
+
+## Tech Stack · 技术栈
+
+- **3D Engine:** Three.js (WebGL2, custom GLSL shaders, planar water reflection, Draco-compressed GLB)
+- **Routing:** Weighted Dijkstra shortest & sheltered-path solver
+- **Frontend:** Vanilla ES Modules, zero external CDN dependencies, responsive desktop & mobile UI
+
+---
+
+## Credits & Disclaimer · 致谢与免责声明
+
+- Campus footprint base data derived from OpenStreetMap & campus reference guides; key buildings, covered walkways, car parks, and exterior details refined from on-site reference photographs.
+- Building heights, interior paths, weather, and operating hours are for reference only — always follow on-site campus signage.

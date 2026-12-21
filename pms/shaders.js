@@ -1,0 +1,711 @@
+// GLSL for the PMS 3D campus map (web viewer, v10; v11: photo palette, mosque arches, metal roof;
+// v12: window curtains, lawn, lake bank, footpath).
+// The Blender materials (scripts/pms_shaders.py) are procedural; the web export keeps only their
+// base colours and UVs, and these snippets redraw the same patterns in three.js materials
+// (onBeforeCompile). Same rules as Blender:
+//   walls   UV u = window bays (3.2 m), v = storeys (3.5 m); windows at u 0.17-0.83, v 0.27-0.74
+//   roads   UV u = metres along, v = 0..1 across
+//   others  see the comment of each PMS_KIND
+// glTF flips V (v_gltf = 1 - v_blender), so every "v" here is 1.0 - uv.y.
+// Blender (x, y, z) = three (x, -z, y): b = vec2(pW.x, -pW.z) are Blender ground coordinates.
+
+export const KIND = {
+  GENERIC: 0, FACADE: 1, AWNING: 2, ROOF: 3, TRIM: 4, ASPHALT: 5, BLOCKS: 6, TRACK: 7, FIELD: 8, GRASS: 9,
+  POOL_TILES: 10, POOL_DECK: 11, LANE_ROPE: 12, ROSTER: 13, WATER: 14, LAMP_LENS: 15, METAL_DECK: 16,
+  FLAG: 17, TANK: 18, PAVING: 19, PHOTO: 20,
+};
+
+export const VERT_DECL = /* glsl */`
+varying vec2 pUv; varying vec3 pW; varying vec3 pN; varying vec3 pL;
+`;
+
+export const VERT_BODY = /* glsl */`
+  pUv = uv; pL = transformed;
+  vec4 pmsW = vec4(transformed, 1.0);
+  vec3 pmsNo = objectNormal;
+  #ifdef USE_INSTANCING
+    pmsW = instanceMatrix * pmsW;
+    pmsNo = mat3(instanceMatrix) * pmsNo;
+  #endif
+  pmsW = modelMatrix * pmsW;
+  pW = pmsW.xyz;
+  pN = normalize(mat3(modelMatrix) * pmsNo);
+`;
+
+export const FRAG_DECL = /* glsl */`
+varying vec2 pUv; varying vec3 pW; varying vec3 pN; varying vec3 pL;
+uniform float uTime, uWet, uWindows, uLamp, uMist, uHazeStart, uHazeScale;
+uniform vec3 uFogCol;
+uniform sampler2D uAtlas;
+#if PMS_KIND == 1 || PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
+uniform sampler2D uDetail, uBump;
+vec3 pT, pB;
+vec2 pDetailUV;
+float pBlend;
+#endif
+uniform sampler2D uLawn; uniform vec4 uLawnBox;   // v12 lawn mask (r tree shade, g trodden) over x0, y0, sx, sy
+uniform float uSel, uSeed, uShare;
+uniform vec4 uP;
+uniform vec3 uCA, uCB;
+float pRough = -1.0;
+vec3 pEmit = vec3(0.0);
+vec3 pWaterN = vec3(0.0, 1.0, 0.0);   // v13: world normal of the wind ripples (lake reflections)
+#ifdef PMS_MIRROR
+uniform sampler2D uMirror; uniform mat4 uMirrorMat; uniform float uMirrorOn;
+#endif
+
+float pmsH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float pmsH3(vec3 p3) { p3 = fract(p3 * .1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
+float pmsN(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 w = f * f * (3. - 2. * f);
+  return mix(mix(pmsH(i), pmsH(i + vec2(1, 0)), w.x), mix(pmsH(i + vec2(0, 1)), pmsH(i + vec2(1, 1)), w.x), w.y);
+}
+float pmsF(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * pmsN(p); p = p * 2.03 + 7.7; a *= .5; } return s / .9375; }
+// 0..1 inside [lo, hi], antialiased with the pixel footprint
+float pmsBand(float x, float lo, float hi) { float w = max(fwidth(x), 1e-5); return clamp((x - lo) / w + .5, 0., 1.) * clamp((hi - x) / w + .5, 0., 1.); }
+// painted line of half width hw at distance d; fades to its coverage when thinner than a pixel
+float pmsLine(float d, float hw) { float w = max(fwidth(d), 1e-5); return clamp((hw - d) / w + .5, 0., 1.) * min(1., 2. * hw / w + .15); }
+// 0 in the middle of a tile, 0.5 on the joint
+float pmsGrid(float a, float s) { return abs(fract(a / s) - .5); }
+// v11: pointed arch of half span w (two arcs of radius 2w), springing at dy = 0, in metres
+float pmsArch(float dx, float dy, float w) {
+  float side = step(abs(dx), w);
+  float top = step(length(vec2(dx - w, dy)), 2. * w) * step(length(vec2(dx + w, dy)), 2. * w);
+  return side * max(step(dy, 0.), top);
+}
+// v12 curtains behind the window glass (same colours as pms_shaders.CURTAINS, linear)
+const vec3 PMS_CUR[8] = vec3[8](vec3(.30, .04, .05), vec3(.55, .20, .25), vec3(.20, .35, .55), vec3(.04, .06, .18),
+  vec3(.62, .55, .40), vec3(.10, .25, .10), vec3(.60, .25, .05), vec3(.25, .10, .30));
+vec3 pmsGrass(vec2 b, vec3 dark, vec3 light, float patchk) {
+  vec3 c = mix(dark, light, smoothstep(.3, .7, pmsF(b * patchk)));
+  c = mix(c, dark * .85, smoothstep(.45, .7, pmsF(b * patchk * 6. + 3.1)) * .45);
+  c = mix(c, vec3(.30, .27, .11), smoothstep(.60, .74, pmsF(b * patchk * 2.5 + 7.3)) * .35);
+  float fa = clamp(1. - fwidth(b.x) * 1.2, 0., 1.);
+  return c * mix(1., .84 + .32 * pmsN(b * 1.7), fa);
+}
+`;
+
+// after #include <color_fragment>: diffuseColor (rgba), pRough (-1 = keep), pEmit
+export const FRAG_COLOR = /* glsl */`
+float pWetF = uWet * smoothstep(.35, .85, pN.y);
+float pAge = .35 + .65 * pmsH(vec2(uSeed * 7.13 + 1.7, 4.1));
+float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) * step(.9, pN.y);
+#if PMS_KIND == 20
+{
+  // Facade trim uses metre-space mineral grain, vertical rain runoff and a low splash zone.
+  if(uP.x>.0){
+    vec2 faceUV=abs(pN.y)>.75?pW.xz:vec2(abs(pN.z)>abs(pN.x)?pW.x:pW.z,pW.y);
+    float weather=.60*pmsF(faceUV*vec2(1.3,1.65))+.40*pmsF(faceUV*vec2(7.2,1.35));
+    float wetBase=(1.-smoothstep(.05,1.45,pW.y))*(.7+.3*pmsN(faceUV*1.35));
+    float streaks=.35+.65*max(0.,1.-fract((pW.y+.04)/3.5));
+    diffuseColor.rgb*=1.-uP.x*(.73*(1.-smoothstep(.16,.65,weather))*streaks+.30*wetBase);
+    diffuseColor.rgb*=.957+.09*pmsN(faceUV*48.);
+  }
+  if(uP.y>.5 || uP.z>.5){
+    float fres=pow(1.-clamp(abs(dot(normalize(cameraPosition-pW),pN)),.0,1.),3.);
+    pEmit+=uFogCol*(.018+.133*fres);
+    float cell=pmsH3(vec3(floor((pW.x+pW.z)*.3),floor(pW.y/3.3),uSeed));
+    pEmit+=vec3(1.,.655,.325)*step(cell,uWindows*uShare)*uWindows*(uP.y>.5 ? .44 : .18);
+  }
+}
+#elif PMS_KIND == 1
+{ // walls: plaster, white frames, louvred windows, slab lines, grime; lit rooms at night
+  // v11: uCA = slab band / trim colour, uP.x = band height (storeys); uP.y = 1: mosque arches
+  // (uP.z = storey m, uP.w = bay m)
+  float u = pUv.x, v = 1. - pUv.y;
+  float wm = 1. - step(.5, abs(pN.y));
+  float bay = step(.05, u) * wm;
+  float fu = fract(u), fv = fract(v);
+  float aa = clamp((.33 - max(fwidth(u), fwidth(v))) * 5., 0., 1.);
+  vec2 tg = normalize(vec2(-pN.z, pN.x) + vec2(1e-4));
+  float hc = dot(pW.xz, tg);
+  vec3 wall = diffuseColor.rgb;
+  // v13: the lower uP.z storeys in uCB (hostels: salmon base under peach walls; not the mosque)
+  if (uP.y < .5) wall = mix(wall, uCB, step(v + .001, uP.z) * wm);
+  float blot = smoothstep(.35, .8, pmsF(vec2(hc, pW.y) * .12 + uSeed * 3.1));
+  wall = mix(wall, mix(wall * .7, vec3(.10, .095, .085), .25), blot * .35 * pAge);
+  wall = mix(wall, vec3(.075, .085, .06), (1.-smoothstep(.1,1.3,pW.y)) * (.35 + .65 * pmsN(vec2(hc, pW.y) * 1.5)) * .8 * pAge);
+  vec3 c; float glow; float cur = 0.; vec3 curC = vec3(1.);
+  vec3 cell = vec3(floor(u), floor(v), uSeed * 101.);
+  if (uP.y > .5) {
+    float stm = max(uP.z, 1.), bym = uP.w;
+    float dx = (fu - .5) * bym, w = .27 * bym;
+    float vs = .78 - w * 1.732 / stm;
+    float dy = (fv - vs) * stm;
+    float op = pmsArch(dx, dy, w) * step(.085, fv) * bay;
+    float sur = clamp(pmsArch(dx, dy, w + .16) * step(.06, fv) * bay - op, 0., 1.);
+    float scr = op * step(fv, vs - .6 / stm);
+    float gl = op - scr;
+    float la = fract((dx + dy) * 3.), lb = fract((dx - dy) * 3.);
+    float bar = step(.36, min(abs(la - .5), abs(lb - .5)));
+    vec3 lat = mix(vec3(.03, .03, .035), vec3(.80, .80, .77), mix(.55, bar, aa));
+    float pil = clamp(step(fu, .09) + step(.91, fu), 0., 1.) * bay;
+    c = mix(wall, vec3(.80, .79, .76), pil * .85);
+    c = mix(c, uCA, sur * aa);
+    c = mix(c, lat, scr);
+    c = mix(c, mix(vec3(.035, .04, .05), vec3(.015, .016, .02), smoothstep(vs, .78, fv)), gl);
+    c = mix(mix(wall, vec3(.30, .29, .27), .2 * bay), c, aa);
+    pRough = mix(.88, .14, gl * aa);
+    glow = mix(.3, gl + scr * (1. - bar) * .6, aa);
+  } else {
+    // v13: uP.w = 1: strip windows (JP block), the window box stretched to u .02-.98, v .50-.78
+    float fuw = uP.w > .5 ? .17 + (fu - .02) * .6875 : fu, fvw = uP.w > .5 ? .27 + (fv - .5) * 1.6786 : fv;
+    float st = smoothstep(.42, .62, pmsN(vec2(hc * 3., pW.y * .15)));
+    float below = pmsBand(fuw, .19, .81) * bay * step(fvw, .255) * smoothstep(.02, .25, fvw);
+    wall = mix(wall, vec3(.10, .095, .085), st * below * .55 * pAge * aa);
+    wall = mix(wall, uCA, pmsBand(fv, -.01, uP.x) * wm * aa * step(.001, uP.x));
+    wall = mix(wall, wall * .5, step(v, .08) * .7 * wm);
+    float frame = pmsBand(fuw, .17, .83) * pmsBand(fvw, .27, .74) * bay;
+    float glass = pmsBand(fuw, .19, .81) * pmsBand(fvw, .30, .715) * bay;
+    float sill = pmsBand(fuw, .15, .85) * pmsBand(fvw, .255, .285) * bay;
+    // v12: dark glass louvres onto an unlit room, a curtain behind about half (pms_shaders.facade)
+    float slat = fract(v * 30.);
+    float gx = (fuw - .19) / .62;
+    float h1 = pmsH3(cell + 11.3), h2 = pmsH3(cell + 23.1), h3 = pmsH3(cell + 37.7), h4 = pmsH3(cell + 53.9);
+    float cov = h2 < .35 ? 1. : h2 < .6 ? step(gx, .3 + .35 * h3) : h2 < .8 ? step(.7 - .35 * h3, gx)
+      : max(step(gx, .22), step(.78, gx));
+    cur = step(h1, clamp(.25 + .6 * uShare, .3, .8)) * cov;
+    curC = PMS_CUR[int(min(h4 * 8., 7.))];
+    vec3 louv = mix(vec3(.049, .074, .092), vec3(.02, .032, .043), smoothstep(.64, .715, fvw));
+    louv = mix(louv, curC * .32 * mix(1., .78 + .22 * sin(gx * 6.2832 * 18.), aa), cur);
+    louv = mix(louv, vec3(.10, .11, .12), step(slat, .12) * .5 * aa);
+    float mull = step(fract((fuw - .19) / .155), .07);
+    c = mix(wall, vec3(.74, .74, .70), frame);
+    c = mix(c, vec3(.78, .78, .74), sill);
+    c = mix(c, mix(louv, vec3(.74, .74, .70), mull), glass);
+    c = mix(mix(wall, vec3(.28, .29, .29), .32 * bay), c, aa);
+    float skyShare=pow(1.-clamp(dot(normalize(cameraPosition-pW),pN),0.,1.),3.);
+    pEmit+=uFogCol*vec3(.47,.74,.98)*glass*(1.-mull)*aa*(.045+.15*skyShare);
+    pRough=mix(.88,.22,glass*(1.-mull)*aa);
+    glow = mix(.27, glass * (1. - mull) * (.75 + .25 * smoothstep(.4, .6, slat)), aa);
+  }
+  diffuseColor.rgb = c;
+  float lit = step(pmsH3(cell), uWindows * uShare) * bay;
+  vec3 wc = pmsH3(cell + 3.7) > .7 ? vec3(1., .72, .42) : vec3(.80, .90, 1.);
+  wc = mix(wc, wc * curC * 2.5, cur * .7);                         // v12: light through the curtain
+  pEmit += wc * lit * (.55 + .6 * pmsH3(cell + 9.1)) * glow * .45;
+}
+#elif PMS_KIND == 2
+{ // hostel awnings: red wavy tiles, grey metal edge
+  float u = pUv.x, fv = fract(1. - pUv.y);
+  float k = u * 14.;
+  float aa = clamp(1. - fwidth(k) * 1.5, 0., 1.);
+  vec3 red = diffuseColor.rgb;
+  vec3 c = mix(red * .8, mix(red * .6, red, .5 + .5 * sin(fract(k) * 6.2832)), aa);
+  c = mix(c, vec3(.07, .05, .035), smoothstep(.45, .7, pmsN(pW.xz * .6 + pW.y)) * .5 * pAge);
+  c = mix(c, vec3(.33, .34, .36), pmsBand(fv, .78, .80) * aa);
+  diffuseColor.rgb = c; pRough = .55;
+}
+#elif PMS_KIND == 3
+{ // clay tile roof: courses across the slope, barrel tiles, algae and lichen
+  // v11: uP.x = 1: red metal deck with ribs down the slope (sports hall)
+  vec3 c = diffuseColor.rgb;
+  float sl = length(pN.xz);
+  if (uP.x > .5) {
+    vec2 dd = pN.xz / max(sl, 1e-3);
+    float t = dot(pW.xz, vec2(-dd.y, dd.x)) / .6;
+    float fa = clamp(1. - 2. * fwidth(t), 0., 1.);
+    c *= mix(1., .72 + .28 * smoothstep(.42, .5, abs(fract(t) - .5)) * 1.3, fa);
+    c = mix(c, vec3(.16, .07, .05), smoothstep(.5, .8, pmsF(pW.xz * .08 + uSeed * 5.)) * .4 * pAge);
+    diffuseColor.rgb = c; pRough = .5;
+  } else {
+  if (sl > .08) {
+    vec2 dd = pN.xz / sl, pp = vec2(-dd.y, dd.x);
+    float s = dot(pW.xz, dd) / .33;
+    float t = dot(pW.xz, pp) / .24 + .5 * floor(s);
+    float fa = clamp(1. - 2. * max(fwidth(s), fwidth(t)), 0., 1.);
+    float course = smoothstep(0., .18, fract(s)) * (1. - .35 * smoothstep(.75, 1., fract(s)));
+    float barrel = .82 + .18 * sin(fract(t) * 6.2832);
+    c *= mix(.92, course * barrel * 1.05, fa);
+  }
+  c *= .9 + .2 * pmsN(pW.xz * .5 + uSeed);
+  c = mix(c, vec3(.07, .05, .035), smoothstep(.42, .75, pmsF(pW.xz * .1 + uSeed * 5.)) * .55 * pAge);
+  c = mix(c, vec3(.33, .33, .25), smoothstep(.62, .72, pmsN(pW.xz * 2.5)) * .35 * pAge);
+  diffuseColor.rgb = c; pRough = .8;
+  }
+}
+#elif PMS_KIND == 4
+{ // ridge caps (u = metres along, 40 cm tiles) and gutters (v > 1.5)
+  float u = pUv.x, v = 1. - pUv.y;
+  float gut = step(1.5, v);
+  float j = fract(u * 2.5);
+  float aa = clamp(1. - fwidth(u * 2.5) * 1.5, 0., 1.);
+  vec3 cap = diffuseColor.rgb;
+  cap = mix(cap, vec3(.20, .18, .15), (smoothstep(.08, 0., j) + smoothstep(.9, 1., j)) * .6 * aa);
+  cap = mix(cap, vec3(.07, .05, .035), smoothstep(.45, .75, pmsN(pW.xz * .3 + pW.y)) * .5 * pAge);
+  vec3 g = mix(vec3(.62, .63, .61), vec3(.10, .095, .085), smoothstep(.45, .7, pmsN(vec2((pW.x + pW.z) * 1.5, pW.y * 8.))) * .5 * pAge);
+  diffuseColor.rgb = mix(cap, g, gut); pRough = mix(.75, .45, gut);
+}
+#elif PMS_KIND == 5
+{ // asphalt: patches, wheel paths, dusty edges, worn edge lines and a dashed centre line
+  // uP = (edge, centre, dash, -), uCA = dark colour
+  float u = pUv.x, v = 1. - pUv.y;
+  vec3 light = diffuseColor.rgb, dark = uCA;
+  vec3 c = mix(dark, light, smoothstep(.3, .7, pmsF(pW.xz * .05)));
+  c *= mix(1., .85 + .3 * pmsN(pW.xz * 3.), clamp(1. - fwidth(pW.x) * 2., 0., 1.));
+  float lane = abs(fract(v * 2.) - .5);
+  float wheel = clamp(1. - abs(lane - .24) * 9., 0., 1.);
+  c = mix(c, dark * .7, wheel * .35);
+  c = mix(c, dark * .6, smoothstep(.66, .68, pmsN(pW.xz * .06)) * .6);
+  float side = min(v, 1. - v);
+  c = mix(c, vec3(.22, .19, .14), smoothstep(.1, 0., side) * pmsN(pW.xz * .8) * .55);
+  float marks = 0.;
+  if (uP.x > 0.) marks = max(pmsBand(v, -1., uP.x), pmsBand(v, 1. - uP.x, 2.));
+  if (uP.y > 0.) marks = max(marks, pmsBand(abs(v - .5), -1., uP.y) * step(fract(u / uP.z), .5));
+  marks *= smoothstep(.30, .48, pmsN(pW.xz * 1.2));
+  c = mix(c, vec3(.74, .74, .70), marks);
+  diffuseColor.rgb = c; pRough = mix(.85 - wheel * .15, .55, marks);
+}
+#elif PMS_KIND == 6
+{ // kerbs / speed bumps / boom gate: paint alternating every uP.x m along u; uP.y = dirty foot
+  float u = pUv.x;
+  float first = step(fract(u / (2. * uP.x)), .5);
+  float aa = clamp(1. - fwidth(u / uP.x) * 1.5, 0., 1.);
+  vec3 c = mix(mix(uCA, uCB, .5), mix(uCB, uCA, first), aa);
+  c = mix(c, vec3(.42, .41, .38), smoothstep(.62, .76, pmsN(pW.xz * 2.5 + pW.y)) * .75);
+  if (uP.y > 0.) c = mix(c, vec3(.10, .095, .085), smoothstep(.32, .14, pW.y) * .5);
+  diffuseColor.rgb = c; pRough = .7;
+}
+#elif PMS_KIND == 7
+{ // running track: rubber grain, faded patches, 8 lane lines and the finish line (Blender TRACK_*)
+  vec2 b = vec2(pW.x, -pW.z);
+  vec3 base = diffuseColor.rgb;
+  float fa = clamp(1. - fwidth(b.x) * 3., 0., 1.);
+  vec3 c = mix(base * .85, base * 1.1, mix(.5, smoothstep(.3, .7, pmsF(b * 4.)), fa));
+  c = mix(c, mix(base, vec3(.6, .5, .45), .35), smoothstep(.5, .75, pmsN(b * .05)) * .35);
+  float dx = b.x + 155.8, dy = max(abs(b.y + 225.1) - 42., 0.);
+  float w = 9.5 / 8.;
+  float t = (length(vec2(dx, dy)) - 37.) / w;
+  float lane = pmsLine(abs(t - floor(t + .5)) * w, .04);
+  float fin = pmsLine(abs(b.y - (-225.1 + 40.)), .04) * step(0., dx);
+  diffuseColor.rgb = mix(c, vec3(.86, .86, .82), max(lane, fin)); pRough = .88;
+}
+#elif PMS_KIND == 8
+{ // football field: lawn, 6 m mowing stripes, FIFA pitch lines (Blender PITCH)
+  vec2 b = vec2(pW.x, -pW.z);
+  vec3 c = pmsGrass(b, uCA, uCB, uP.x);
+  float aa = clamp(1. - fwidth(b.y / 12.) * 4., 0., 1.);
+  c *= 1. + (step(fract(b.y / 12.), .5) - .5) * .2 * aa;
+  float L = 100., W = 64.;
+  float ax = abs(b.x + 155.8), ay = abs(b.y + 225.1);
+  float spot = L / 2. - 11.;
+  float toSpot = length(vec2(ax, ay - spot)), centre = length(vec2(ax, ay));
+  float d = abs(max(ax - W / 2., ay - L / 2.));
+  d = min(d, max(ay, ax - W / 2.));
+  d = min(d, abs(centre - 9.15));
+  d = min(d, abs(max(ax - 20.16, abs(ay - (L / 2. - 8.25)) - 8.25)));
+  d = min(d, abs(max(ax - 9.16, abs(ay - (L / 2. - 2.75)) - 2.75)));
+  d = min(d, max(abs(toSpot - 9.15), ay - (L / 2. - 16.5)));
+  d = min(d, min(toSpot, centre) - .06);
+  diffuseColor.rgb = mix(c, vec3(.86, .86, .82), pmsLine(max(d, 0.), .06) * .92); pRough = .95;
+}
+#elif PMS_KIND == 9
+{ // lawn, plantation floor, far estates: uCA dark, uCB light, uP.x patch scale
+  // v12 uP.y = 1: lawn mask + faint 1.6 m mowing stripes (campus lawn); uP.z = 1: lake bank, wet mud
+  // below the water line uP.w (Blender z)
+  vec2 b = vec2(pW.x, -pW.z);
+  vec3 c = pmsGrass(b, uCA, uCB, uP.x);
+  pRough = .95;
+  if (uP.y > .5) {
+    vec2 mk = texture2D(uLawn, (b - uLawnBox.xy) / uLawnBox.zw).rg;
+    c = mix(c, vec3(.028, .07, .013), mk.r * .85);
+    c = mix(c, vec3(.15, .115, .07), smoothstep(.22, .6, mk.g * (.55 + .9 * pmsF(b * .9))) * .9);
+    c *= 1. + .05 * step(.5, fract(b.y / 3.2)) * clamp(1. - fwidth(b.y) * .3, 0., 1.);
+  }
+  if (uP.z > .5) {
+    float wet = 1. - smoothstep(uP.w + .02, uP.w + .18, pW.y);
+    c = mix(c, vec3(.035, .028, .018), wet); pRough = mix(.95, .4, wet);
+  }
+  diffuseColor.rgb = c;
+}
+#elif PMS_KIND == 10
+{ // pool floor and walls (UV metres, floor u 0..25 along, v 0..12 across): mosaic, lane stripes with T ends
+  float u = pUv.x, v = 1. - pUv.y;
+  vec3 tile = diffuseColor.rgb;
+  float fa = clamp(1. - max(fwidth(u), fwidth(v)) * 8., 0., 1.);
+  vec3 c = mix(tile * .9, tile * 1.07, smoothstep(.3, .7, pmsN(vec2(u, v) * 2.)));
+  float grout = step(.45, max(pmsGrid(u, .25), pmsGrid(v, .25)));
+  c = mix(c, mix(c, vec3(.62, .66, .66), .5), mix(.19, grout, fa));
+  float off = pmsGrid(v, 2.) * 2.;
+  float along = pmsBand(u, 2., 23.);
+  float ends = max(pmsBand(abs(u - 2.), -1., .15), pmsBand(abs(u - 23.), -1., .15));
+  float mark = max(pmsBand(off, -1., .13) * along, pmsBand(off, -1., .5) * ends) * step(.5, pN.y);
+  diffuseColor.rgb = mix(c, vec3(.015, .04, .12), mark); pRough = .2;
+}
+#elif PMS_KIND == 11
+{ // pool deck: 60 cm pavers along the pool (rotated 55 deg), joints, stains
+  vec2 b = vec2(pW.x, -pW.z);
+  float a = radians(55.);
+  vec2 r = mat2(cos(a), -sin(a), sin(a), cos(a)) * b;
+  vec3 base = diffuseColor.rgb;
+  float fa = clamp(1. - max(fwidth(r.x), fwidth(r.y)) * 3., 0., 1.);
+  float joint = step(.47, max(pmsGrid(r.x, .6), pmsGrid(r.y, .6)));
+  vec3 c = mix(base * .9, base * 1.06, smoothstep(.3, .7, pmsN(b * 1.5)));
+  c = mix(c, mix(base, vec3(.10, .095, .085), .4), smoothstep(.55, .8, pmsN(b * .2)) * .4);
+  diffuseColor.rgb = mix(c, base * .55, mix(.06, joint, fa) * .6); pRough = .8;
+}
+#elif PMS_KIND == 12
+{ // lane ropes (u metres along; red 5 m at each end, blue/white floats) and starting blocks (v > 1.5)
+  float u = pUv.x, v = 1. - pUv.y;
+  vec3 rope = mix(vec3(.02, .10, .45), vec3(.80, .80, .78), step(fract(u), .5));
+  rope = mix(rope, vec3(.62, .04, .03), max(step(u, 5.), step(20., u)));
+  vec3 blk = mix(vec3(.78, .78, .76), vec3(.03, .12, .42), step(.5, pN.y) * step(2.5, v));
+  diffuseColor.rgb = mix(rope, blk, step(1.5, v)); pRough = .4;
+}
+#elif PMS_KIND == 13
+{ // stair-tower ventilation blocks: 30 cm grid with cross-shaped holes
+  float u = pUv.x, v = 1. - pUv.y;
+  float a = pmsGrid(u, .3), bb = pmsGrid(v, .3);
+  float arm = max(step(a, .30) * step(bb, .11), step(a, .11) * step(bb, .30));
+  float fa = clamp(1. - max(fwidth(u), fwidth(v)) * 10., 0., 1.);
+  vec3 base = diffuseColor.rgb;
+  vec3 c = mix(base, mix(base, vec3(.10, .095, .085), .5), smoothstep(.5, .8, pmsN(pW.xz * .8 + pW.y)) * .4);
+  diffuseColor.rgb = mix(c, vec3(.015), mix(.22, arm, fa)); pRough = .9;
+}
+#elif PMS_KIND == 14
+{ // lake and pool water
+  diffuseColor.rgb *= .85 + .3 * pmsN(pW.xz * .05);
+  pRough = .06; pWetF = 0.; pPud = 0.;
+}
+#elif PMS_KIND == 15
+  pEmit += vec3(1., .88, .70) * uLamp * 6.;
+#elif PMS_KIND == 16
+{ // v16: realistic slope-aligned Colorbond / Spandek standing-seam corrugated metal roof
+  vec3 base = diffuseColor.rgb;
+  float sl = length(pN.xz);
+  vec2 dd = sl > .05 ? (pN.xz / sl) : vec2(1., 0.);
+  vec2 pp = vec2(-dd.y, dd.x);
+  float uAcross = dot(pW.xz, pp);
+  float vDown = dot(pW.xz, dd);
+  // Standing-seam ribs every 0.30 m perpendicular to eaves
+  float ribPhase = fract(uAcross / .30);
+  float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.4, 0., 1.);
+  float crest = smoothstep(.10, .20, ribPhase) * (1. - smoothstep(.30, .40, ribPhase));
+  float trough = smoothstep(.38, .50, ribPhase) * (1. - smoothstep(.62, .74, ribPhase));
+  // Individual 1.20 m steel sheets + 4.2 m horizontal lap seams
+  float sheetId = floor(uAcross / 1.20);
+  float lapId = floor(vDown / 4.2);
+  float shHash = pmsH(vec2(sheetId + uSeed * 19.3, lapId * 3.1 + floor(dd.x * 8.)));
+  float lapF = fract(vDown / 4.2);
+  float lapLine = (1. - smoothstep(.0, .028, lapF)) * clamp(1. - fwidth(vDown / 4.2) * 2., 0., 1.);
+  // Rainwater runoff streaks down slope + gentle macro weathering
+  float streak = smoothstep(.38, .76, pmsF(vec2(uAcross * 1.6 + uSeed * 5., vDown * .22)));
+  float macroVar = pmsF(pW.xz * .045 + uSeed * 2.7);
+  vec3 c = base * (.92 + .15 * shHash) * (.94 + .12 * macroVar);
+  c *= mix(1., .86 + .20 * crest - .12 * trough, ribAA);
+  c *= 1. - .18 * lapLine;
+  c = mix(c, vec3(.14, .06, .04), streak * .24 * pAge);
+  // Subtle sky Fresnel specular sheen on coated metal panels (matches real PMS aerial photos)
+  vec3 viewD = normalize(cameraPosition - pW);
+  float fres = pow(1. - clamp(dot(viewD, pN), 0., 1.), 3.1);
+  c = mix(c, mix(c * 1.20, uFogCol * vec3(1.06, .93, .89), .50), fres * (.22 + .18 * crest * ribAA));
+  // Crisp painted sheet-metal ridge/hip flashing along true facet creases
+  float crease = smoothstep(.18, .55, length(fwidth(pN)));
+  c = mix(c, base * .76 + vec3(.06, .03, .02), crease * .52);
+  diffuseColor.rgb = c;
+  pRough = clamp(mix(.44, .26, crest * ribAA) + .12 * streak - .06 * shHash, .20, .72);
+}
+#elif PMS_KIND == 17
+{ // flags: uP.x 0 Jalur Gemilang, 1 Pahang (white over black), 2 plain navy
+  float u = pUv.x, v = 1. - pUv.y;
+  vec3 c = vec3(.01, .025, .16);
+  if (uP.x < .5) {
+    c = mix(vec3(.82, .82, .80), vec3(.62, .005, .01), step(fract((1. - v) * 7.), .5));
+    float canton = step(u, .5) * step(6. / 14., v);
+    c = mix(c, vec3(.01, .025, .16), canton);
+    float x = u * 2., cy = 1. - 4. / 14.;
+    float cres = step(length(vec2(x - .40, v - cy)), .235) * step(.205, length(vec2(x - .46, v - cy)));
+    float star = step(length(vec2(x - .73, v - cy)), .11);
+    c = mix(c, vec3(.95, .75, .02), canton * max(cres, star));
+  } else if (uP.x < 1.5) c = mix(vec3(.02), vec3(.82, .82, .80), step(.5, v));
+  diffuseColor.rgb = c;
+}
+#elif PMS_KIND == 18
+{ // sectional FRP water tank: 1 m bolted panels, dirt streaks
+  vec3 base = diffuseColor.rgb;
+  float side = 1. - step(.5, abs(pN.y));
+  vec2 tg = normalize(vec2(-pN.z, pN.x) + vec2(1e-4));
+  float hc = dot(pW.xz, tg);
+  float fl = side > .5 ? max(pmsGrid(hc + .5, 1.), pmsGrid(pL.y - .25, 1.)) : max(pmsGrid(pL.x + .5, 1.), pmsGrid(pL.z, 1.));
+  vec3 c = mix(base * .92, base * 1.05, pmsN(pW.xz * 1.2 + pW.y));
+  c = mix(c, mix(base, vec3(.10, .095, .085), .6), smoothstep(.45, .7, pmsN(vec2(hc * 5., pW.y * .3))) * .45 * side);
+  diffuseColor.rgb = mix(c, base * .7, step(.46, fl) * .5); pRough = .6;
+}
+#elif PMS_KIND == 19
+if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bond, red bands (uCA) on grey (uCB)
+  vec2 q = vec2(pW.x, -pW.z);
+  float rowf = q.y / .1, row = floor(rowf);
+  float xs = q.x / .2 + fract(row * .5), ci = floor(xs);
+  float fa = clamp(1. - fwidth(rowf) * 1.2, 0., 1.);
+  float joint = 1. - pmsBand(fract(xs), .04, .96) * pmsBand(fract(rowf), .08, .92);
+  float stripe = step(fract((ci * .2 + row * .1) / 2.4), .3);
+  vec3 c = mix(uCB, uCA, stripe) * (.82 + .36 * pmsH(vec2(ci, row) + 7.));
+  c = mix(mix(uCB, uCA, .3), c, fa);                                   // far away: the average
+  c = mix(c, vec3(.06, .06, .055), joint * .85 * fa);
+  c = mix(c, uCB * .5, smoothstep(.5, .8, pmsF(q * .4)) * .35);
+  diffuseColor.rgb = c; pRough = .82;
+} else
+{ // v12 lake footpath: stamped concrete, irregular flagstones of ~0.4 m (voronoi), dark joints, stains
+  vec2 b = vec2(pW.x, -pW.z) * 2.4;
+  vec2 ib = floor(b), fb = fract(b), id = ib;
+  float d1 = 9., d2 = 9.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = vec2(pmsH(ib + g), pmsH(ib + g + 17.3));
+    float d = length(g + o - fb);
+    if (d < d1) { d2 = d1; d1 = d; id = ib + g; } else if (d < d2) d2 = d;
+  }
+  vec3 base = diffuseColor.rgb;
+  vec3 c = base * (.86 + .28 * pmsH(id + 3.7));
+  float fa = clamp(1. - fwidth(b.x) * .8, 0., 1.);
+  c = mix(c, vec3(.07, .07, .065), (1. - smoothstep(.018, .05, (d2 - d1) * .5)) * .8 * fa);
+  c = mix(c, base * .55, smoothstep(.5, .8, pmsF(b * .146)) * .35);
+  diffuseColor.rgb = c; pRough = .85;
+}
+#else
+  if (uP.w > .5) diffuseColor.rgb *= .9 + .2 * pmsN(pW.xz * .4 + pW.y * .4);
+#endif
+// v14: local tangent basis in metres. Poly Haven colour is used as relative
+// luminance, preserving the reference palette. Fade microdetail before aliasing.
+#if PMS_KIND == 1 || PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
+  pBlend = 1. - smoothstep(55.,235.,distance(cameraPosition,pW));
+  pT = length(pN.xz) > .04 ? normalize(vec3(-pN.z,0.,pN.x)) : vec3(1.,0.,0.);
+  pB = normalize(cross(pN,pT));
+  float scaleM=3.5;
+  #if PMS_KIND == 1
+    pBlend *= .58 * (1. - smoothstep(.1,.65,abs(pN.y)));
+  #elif PMS_KIND == 3
+    pBlend *= (1. - step(.5,uP.x));
+    scaleM=2.8;
+  #else
+    pT=vec3(1.,0.,0.); pB=vec3(0.,0.,-1.);
+    scaleM=4.2;
+  #endif
+  pDetailUV=vec2(dot(pW,pT),dot(pW,pB))/scaleM;
+  float tone=dot(texture2D(uDetail,pDetailUV).rgb,vec3(.30,.59,.11));
+  float mid=(PMS_KIND == 5 || PMS_KIND == 3) ? .36 : .53;
+  diffuseColor.rgb *= 1.+clamp((tone-mid)*1.55,-.52,.45)*pBlend;
+#endif
+#if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 8 || PMS_KIND == 6 || PMS_KIND == 20
+  vec2 groundUv = vec2(pW.x/700.,-pW.z/1400.)+.5;
+  float occlusion=texture2D(uAtlas,groundUv).r;
+  diffuseColor.rgb *= 1.-.80*occlusion*(1.-smoothstep(.2,2.,pW.y));
+#endif
+#ifdef PMS_MIRROR
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.021,.14,.14),.78);
+#endif
+pEmit += vec3(.02, .62, .50) * uSel * (.085 + .024 * sin(uTime * 2.));
+diffuseColor.rgb *= 1. - .38 * pWetF - .2 * pPud;
+#if PMS_KIND == 1
+// v13: walls darken a little where they meet the ground (bounce light is blocked there; no SSAO on phones)
+if (abs(pN.y) < .5) diffuseColor.rgb *= .74 + .26 * smoothstep(0., 1.4, pW.y);
+#endif
+`;
+
+// after #include <roughnessmap_fragment>
+export const FRAG_ROUGH = /* glsl */`
+if (pRough >= 0.) roughnessFactor = pRough;
+roughnessFactor *= 1. - .75 * pWetF;
+roughnessFactor = mix(roughnessFactor, .04, pPud);
+`;
+
+// after #include <normal_fragment_maps>: wind ripples on water (uP.x = strength)
+export const FRAG_NORMAL = /* glsl */`
+#if PMS_KIND == 1 || PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
+  vec2 localN=texture2D(uBump,pDetailUV).rg*2.-1.;
+  vec3 worldDelta=(pT*localN.x + pB*localN.y)*pBlend*.52;
+  normal=normalize(normal+mat3(viewMatrix)*worldDelta);
+#endif
+#if PMS_KIND == 16
+{
+  float sl = length(pN.xz);
+  vec2 dd = sl > .05 ? (pN.xz / sl) : vec2(1., 0.);
+  vec2 pp = vec2(-dd.y, dd.x);
+  float uAcross = dot(pW.xz, pp);
+  float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.6, 0., 1.);
+  float ribP = fract(uAcross / .30);
+  float dRib = smoothstep(.08, .15, ribP) * (1. - smoothstep(.15, .22, ribP))
+             - smoothstep(.28, .35, ribP) * (1. - smoothstep(.35, .42, ribP));
+  vec3 tEave = vec3(pp.x, 0., pp.y);
+  normal = normalize(normal + mat3(viewMatrix) * (tEave * dRib * .42 * ribAA));
+}
+#endif
+#if PMS_KIND == 14
+if (pN.y > .5) {
+  vec2 b = pW.xz; float t = uTime;
+  vec2 o1 = vec2(t * .35, t * .2), o2 = vec2(-t * .5, t * .3);
+  float h0 = pmsN(b * .9 + o1) + .5 * pmsN(b * 2.3 + o2);
+  float hx = pmsN((b + vec2(.3, 0.)) * .9 + o1) + .5 * pmsN((b + vec2(.3, 0.)) * 2.3 + o2);
+  float hz = pmsN((b + vec2(0., .3)) * .9 + o1) + .5 * pmsN((b + vec2(0., .3)) * 2.3 + o2);
+  float amp = uP.x * .25 * clamp(1. - fwidth(b.x) * .5, 0., 1.);
+  vec3 nw = normalize(vec3(-(hx - h0) / .3 * amp, 1., -(hz - h0) / .3 * amp));
+  pWaterN = nw;
+  normal = normalize((viewMatrix * vec4(nw, 0.)).xyz);
+}
+#endif
+`;
+
+export const FRAG_EMIT = /* glsl */`
+totalEmissiveRadiance += pEmit;
+`;
+
+// v13, before the haze: the lakes mirror the campus (a second, smaller render from below the water,
+// app.js mirror), mixed in by the Fresnel term and bent a little by the ripples
+export const FRAG_MIRROR = /* glsl */`
+#ifdef PMS_MIRROR
+if (uMirrorOn > .001 && pN.y > .5) {
+  vec4 rc = uMirrorMat * vec4(pW, 1.);
+  vec2 ruv = rc.xy / rc.w + pWaterN.xz * .2;
+  vec3 refl = texture2D(uMirror, ruv).rgb;
+  float cosT = clamp(dot(normalize(cameraPosition - pW), pWaterN), 0., 1.);
+  float fr = .02 + .98 * pow(1. - cosT, 5.);
+  outgoingLight = mix(outgoingLight, refl * .92, clamp(fr * 1.15 + .06, 0., .96) * uMirrorOn);
+}
+#endif
+`;
+
+// before #include <opaque_fragment>: aerial haze (Blender G.haze) and rain mist
+export const FRAG_HAZE = /* glsl */`
+{
+  float pd = distance(pW, cameraPosition);
+  float beyond=max(pd-max(330.,cameraPosition.y*1.42),0.);
+  float hz = min(1.-exp(-beyond*.00016 - pow(beyond*.00053,2.)),.96);
+  float mi = uMist * (1. - exp(-pd / 650.));
+  outgoingLight = mix(outgoingLight, uFogCol * vec3(.84,.95,1.05), max(hz, mi));
+}
+`;
+
+// ---------------------------------------------------------------- sky (camera-facing and for the environment map)
+export const SKY_VERT = /* glsl */`
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = vec4(p.xy, p.w * 0.99999, p.w);
+}
+`;
+
+export const SKY_FRAG = /* glsl */`
+uniform vec3 uHor, uMid, uZen, uGround, uSunDir, uSunCol, uCloudLit, uCloudShade, uTint;
+uniform float uCover, uTime, uStars, uEnv, uEnvK, uNoiseK;
+varying vec3 vDir;
+float sH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float sN(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 w = f * f * (3. - 2. * f);
+  return mix(mix(sH(i), sH(i + vec2(1, 0)), w.x), mix(sH(i + vec2(0, 1)), sH(i + vec2(1, 1)), w.x), w.y);
+}
+float sF(vec2 p) { float s = 0., a = .5, n = 0.; for (int i = 0; i < 6; i++) { s += a * sN(p); n += a; p = p * 2. + vec2(1.7, 9.2); a *= .62; } return s / n; }
+void main() {
+  vec3 d = normalize(vDir);
+  float h = d.y;
+  vec3 col = h < .10 ? mix(uHor, uMid, smoothstep(0., .10, h)) : mix(uMid, uZen, smoothstep(.10, .55, h));
+  if (h < 0.) col = mix(uHor, uGround, smoothstep(0., -.06, h));
+  float cs = dot(d, uSunDir);
+  float amt = 0.;
+  if (h > .004) {
+    // same projection as the Blender world (PMS_CloudProj / Map / Noise): sky plane at height 1
+    vec2 q = vec2(d.x, -d.z) / h;
+    q = q * vec2(1., 1.3) + vec2(3.7, -1.3) + uTime * vec2(.006, .002);
+    float n = (sF(q * .7) - .5) * uNoiseK + .5;
+    amt = smoothstep(uCover, uCover + .14, n) * smoothstep(.012, .12, h);
+    float shade = smoothstep(uCover + .04, uCover + .32, n);
+    vec3 cc = mix(uCloudLit, uCloudShade, shade);
+    cc += uSunCol * pow(max(cs, 0.), 12.) * .25 * (1. - shade) * (1. - uEnv);
+    col = mix(col, cc, amt);
+  }
+  if (uEnv < .5) {
+    col += uSunCol * (pow(max(cs, 0.), 6.) * .15 + pow(max(cs, 0.), 90.) * .8) * (1. - amt * .8);
+    col += uSunCol * 25. * smoothstep(.99985, .99995, cs) * (1. - amt);
+    if (uStars > 0. && h > 0.) {
+      vec3 g = floor(d * 420.);
+      float s = sH(g.xy + g.z * 17.31);
+      col += vec3(.9, .95, 1.) * step(.9975, s) * uStars * (1. - amt) * .25 * smoothstep(0., .2, h);
+    }
+  } else col *= uTint * uEnvK;
+  gl_FragColor = vec4(col, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+// ---------------------------------------------------------------- rain streaks (world-anchored, wrap around the view)
+export const RAIN_VERT = /* glsl */`
+attribute vec4 aSeed;
+uniform float uTime, uBox, uH, uLen, uSpeed;
+uniform vec3 uCenter;
+varying float vA;
+void main() {
+  vec3 s = aSeed.xyz;
+  vec3 p;
+  p.x = uCenter.x + (fract(s.x - uCenter.x / uBox) - .5) * uBox;
+  p.z = uCenter.z + (fract(s.z - uCenter.z / uBox) - .5) * uBox;
+  p.y = fract(s.y - uTime * uSpeed / uH) * uH;
+  p += normalize(vec3(-.10, 1., -.03)) * aSeed.w * uLen;
+  vA = aSeed.w;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}
+`;
+
+export const RAIN_FRAG = /* glsl */`
+uniform vec3 uCol;
+uniform float uAlpha;
+varying float vA;
+void main() {
+  gl_FragColor = vec4(uCol, uAlpha * (.25 + .75 * vA));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+// ---------------------------------------------------------------- route ribbon (animated arrows) and beacons
+export const ROUTE_VERT = /* glsl */`
+attribute vec3 aPerp;
+attribute float aDist;
+attribute float aSide;
+attribute float aCover;
+uniform float uHalfW;
+varying float vD; varying float vS; varying float vCov;
+void main() {
+  vD = aDist; vS = aSide; vCov = aCover;
+  vec3 p = position + aPerp * aSide * uHalfW;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+}
+`;
+
+export const ROUTE_FRAG = /* glsl */`
+uniform float uTime, uHalfW, uHidden;
+uniform vec3 uCol;
+uniform vec3 uColCov;
+varying float vD; varying float vS; varying float vCov;
+void main() {
+  float edge = smoothstep(1., .75, abs(vS));
+  vec3 baseC = mix(uCol, uColCov, step(.5, vCov));
+  if (uHidden > .5) {
+    float dash = step(.45, fract(vD / (uHalfW * 2.5) - uTime * .3));
+    gl_FragColor = vec4(baseC * 1.18 + .12, .46 * edge * dash);
+  } else {
+    float s = fract(vD / (uHalfW * 5.) - uTime * .9 - abs(vS) * .35);
+    float chev = smoothstep(0., .12, s) * smoothstep(.5, .32, s);
+    vec3 c = mix(baseC * 1.28, vec3(1.) * 2.15, chev * .62);
+    gl_FragColor = vec4(c, (.76 + .24 * chev) * edge);
+  }
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+export const BEACON_VERT = /* glsl */`
+varying float vH;
+void main() { vH = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }
+`;
+
+export const BEACON_FRAG = /* glsl */`
+uniform vec3 uCol; uniform float uTime;
+varying float vH;
+void main() {
+  float a = (1. - vH) * (.55 + .2 * sin(uTime * 3. - vH * 6.));
+  gl_FragColor = vec4(uCol * 2.5, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
