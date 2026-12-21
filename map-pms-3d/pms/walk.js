@@ -1,0 +1,273 @@
+// v16 | First-Person Ground Walk Mode (1.75 m eye level, WASD/Arrows, drag-to-look, mobile D-pad, 6 landmark presets)
+export const WALK_SPOT_IDS = ['gate', 'ring', 'jetty', 'pi', 'jrkv', 'dewan'];
+
+function defaultSpots(anchors = {}) {
+  // Static curated spots in Three.js Y-up coords (x = bx, z = -by); dynamic anchors override jetty/pi/dewan with exact world coords!
+  const lookYaw = (x0, z0, x1, z1) => Math.atan2(-(x1 - x0), -(z1 - z0));
+  return {
+    gate: { x: -51.5, y: 0.0, z: -240.0, yaw: lookYaw(-51.5, -240.0, -33.0, -228.5), pitch: 0.03 },
+    ring: { x: 64.5, y: 0.0, z: -164.5, yaw: lookYaw(64.5, -164.5, 84.8, -167.2), pitch: 0.04 },
+    jetty: anchors.jetty
+      ? { ...anchors.jetty, pitch: -0.02 }
+      : { x: -16.0, y: 0.2, z: 12.0, yaw: lookYaw(-16.0, 12.0, -34.0, 26.0), pitch: -0.02 },
+    pi: anchors.pi
+      ? { ...anchors.pi, pitch: 0.08 }
+      : { x: 52.0, y: 0.24, z: 95.0, yaw: lookYaw(52.0, 95.0, 38.0, 88.0), pitch: 0.08 },
+    jrkv: { x: 184.5, y: 0.16, z: -190.5, yaw: lookYaw(184.5, -190.5, 174.0, -193.0), pitch: 0.06 },
+    dewan: anchors.dewan
+      ? { ...anchors.dewan, pitch: 0.09 }
+      : { x: 96.0, y: 0.0, z: -222.0, yaw: lookYaw(96.0, -222.0, 92.0, -246.0), pitch: 0.09 },
+  };
+}
+
+export function createWalkController({
+  THREE, camera, controls, canvas, anchors,
+  wake, closeSheets, pauseTour, stopRide, clearRoute,
+  resetTilt, flyTo, toast, getStr, reduceMotion,
+}) {
+  const EYE_H = 1.75;
+  const WALK_SPEED = 5.8;
+  const SPRINT_SPEED = 12.5;
+  const BOUNDS = { minX: -430, maxX: 430, minZ: -440, maxZ: 340 };
+
+  const spots = defaultSpots(anchors);
+  const keys = new Set();
+  const pad = { fwd: 0, back: 0, left: 0, right: 0 };
+  const vel = new THREE.Vector3();
+  const pos = new THREE.Vector3();
+  const fwdVec = new THREE.Vector3();
+  const rightVec = new THREE.Vector3();
+
+  let active = false;
+  let yaw = 0;
+  let pitch = 0.03;
+  let baseGroundY = 0;
+  let sprintToggle = false;
+  let bobPhase = 0;
+  let lastT = 0;
+  let drag = null;
+  let currentSpot = 'gate';
+  let savedFov = 42;
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  function syncCamera(bob = 0) {
+    camera.position.set(pos.x, baseGroundY + EYE_H + bob, pos.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(pitch, yaw, 0);
+    // Keep OrbitControls target 14 m ahead so sun shadow box, LOD, mirror, and detail streaming follow smoothly
+    fwdVec.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+    controls.target.set(pos.x + fwdVec.x * 14, baseGroundY + 1.5, pos.z + fwdVec.z * 14);
+  }
+
+  function highlightSpot(id) {
+    currentSpot = id || '';
+    document.querySelectorAll('#walkSpots button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.spot === currentSpot);
+    });
+  }
+
+  function teleport(spotId, customPose = null) {
+    const sp = customPose || spots[spotId] || spots.gate;
+    pos.set(clamp(sp.x, BOUNDS.minX, BOUNDS.maxX), 0, clamp(sp.z, BOUNDS.minZ, BOUNDS.maxZ));
+    baseGroundY = sp.y || 0;
+    yaw = sp.yaw ?? 0;
+    pitch = clamp(sp.pitch ?? 0.03, -0.68, 0.92);
+    vel.set(0, 0, 0);
+    bobPhase = 0;
+    highlightSpot(customPose ? '' : spotId);
+    syncCamera(0);
+    wake();
+  }
+
+  function enter(spotId = 'gate', customPose = null, silent = false) {
+    closeSheets();
+    pauseTour();
+    stopRide();
+    clearRoute();
+    resetTilt(false);
+    if (!active) {
+      savedFov = camera.fov;
+      active = true;
+      controls.enabled = false;
+      document.body.classList.add('walking');
+      const hud = document.getElementById('walkHud');
+      if (hud) hud.hidden = false;
+      camera.fov = window.innerWidth < 760 ? 64 : 56;
+      camera.near = 0.22;
+      camera.updateProjectionMatrix();
+    }
+    teleport(spotId, customPose);
+    lastT = performance.now();
+    if (!silent && toast) toast(getStr().walkEnterToast);
+  }
+
+  function exit(flyOut = true) {
+    if (!active) return;
+    active = false;
+    keys.clear();
+    pad.fwd = pad.back = pad.left = pad.right = 0;
+    sprintToggle = false;
+    drag = null;
+    document.getElementById('walkSprintBtn')?.classList.remove('on');
+    document.body.classList.remove('walking');
+    const hud = document.getElementById('walkHud');
+    if (hud) hud.hidden = true;
+    camera.rotation.order = 'XYZ';
+    camera.fov = savedFov;
+    camera.near = 0.5;
+    camera.updateProjectionMatrix();
+    controls.enabled = true;
+    const center = new THREE.Vector3(pos.x, 2, pos.z);
+    if (flyOut) {
+      flyTo(center, 74, { polar: 1.08, azim: yaw, dur: 820 });
+    } else {
+      controls.target.copy(center);
+      controls.update();
+    }
+    wake();
+  }
+
+  function teleportXZ(x, z) {
+    if (!active) return;
+    pos.set(clamp(x, BOUNDS.minX, BOUNDS.maxX), 0, clamp(z, BOUNDS.minZ, BOUNDS.maxZ));
+    baseGroundY = 0;
+    vel.set(0, 0, 0);
+    highlightSpot('');
+    syncCamera(0);
+    wake();
+  }
+
+  function step(now) {
+    if (!active) return false;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+    lastT = now;
+
+    const inFwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + pad.fwd
+      - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - pad.back;
+    const inStrafe = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) + pad.right
+      - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - pad.left;
+
+    const sprinting = sprintToggle || keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const spd = sprinting ? SPRINT_SPEED : WALK_SPEED;
+
+    fwdVec.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+    rightVec.set(Math.cos(yaw), 0, -Math.sin(yaw));
+
+    let tx = fwdVec.x * inFwd + rightVec.x * inStrafe;
+    let tz = fwdVec.z * inFwd + rightVec.z * inStrafe;
+    const mag = Math.hypot(tx, tz);
+    if (mag > 1) { tx /= mag; tz /= mag; }
+    tx *= spd; tz *= spd;
+
+    const damp = 1 - Math.exp(-11 * dt);
+    vel.x += (tx - vel.x) * damp;
+    vel.z += (tz - vel.z) * damp;
+
+    const curSpeed = Math.hypot(vel.x, vel.z);
+    if (curSpeed > 0.02) {
+      pos.x = clamp(pos.x + vel.x * dt, BOUNDS.minX, BOUNDS.maxX);
+      pos.z = clamp(pos.z + vel.z * dt, BOUNDS.minZ, BOUNDS.maxZ);
+      // Softly relax elevated deck/courtyard height back to ground once user walks away
+      if (baseGroundY > 0.02 && curSpeed > 0.5) baseGroundY = Math.max(0, baseGroundY - dt * 0.18);
+      if (!reduceMotion()) bobPhase += dt * (sprinting ? 11.5 : 8.2);
+      wake();
+    } else {
+      vel.set(0, 0, 0);
+    }
+
+    const bob = (!reduceMotion() && curSpeed > 0.25) ? Math.sin(bobPhase) * 0.045 * Math.min(1, curSpeed / 4) : 0;
+    syncCamera(bob);
+    return true;
+  }
+
+  function refreshUI() {
+    const L = getStr();
+    const exitBtn = document.getElementById('walkExitBtn');
+    if (exitBtn) exitBtn.textContent = L.walkExit;
+    const hint = document.getElementById('walkHint');
+    if (hint) hint.textContent = window.innerWidth < 900 ? L.walkHintMobile : L.walkHint;
+    const spBtn = document.getElementById('walkSprintBtn');
+    if (spBtn) spBtn.title = spBtn.ariaLabel = L.walkSprint;
+    const btnWalk = document.getElementById('btnWalk');
+    if (btnWalk) btnWalk.title = btnWalk.ariaLabel = L.walkTitle;
+    const host = document.getElementById('walkSpots');
+    if (host) {
+      host.innerHTML = WALK_SPOT_IDS.map((id) =>
+        `<button type="button" data-spot="${id}" class="${id === currentSpot ? 'on' : ''}">${L.walkSpots?.[id] || id}</button>`
+      ).join('');
+      host.querySelectorAll('button').forEach((b) => {
+        b.addEventListener('click', () => teleport(b.dataset.spot));
+      });
+    }
+  }
+
+  // Keyboard movement (only while Walk Mode is active & no input focused)
+  window.addEventListener('keydown', (e) => {
+    if (!active) return;
+    if (e.target.matches('input,select,textarea')) return;
+    if (e.key === 'Escape') { e.preventDefault(); exit(true); return; }
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+      keys.add(e.code);
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      wake();
+    }
+  });
+  window.addEventListener('keyup', (e) => { keys.delete(e.code); });
+  window.addEventListener('blur', () => { keys.clear(); drag = null; pad.fwd = pad.back = pad.left = pad.right = 0; });
+
+  // Canvas drag-to-look (smooth natural drag without pointer-lock traps)
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!active || e.button !== 0) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!active || !drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    yaw -= dx * 0.0042;
+    pitch = clamp(pitch - dy * 0.0034, -0.68, 0.92);
+    syncCamera(0);
+    wake();
+  });
+  const endDrag = (e) => {
+    if (drag && e.pointerId === drag.id) {
+      drag = null;
+      try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    }
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // Wire HUD buttons & mobile on-screen D-pad
+  document.getElementById('walkExitBtn')?.addEventListener('click', () => exit(true));
+  document.getElementById('walkSprintBtn')?.addEventListener('click', (e) => {
+    sprintToggle = !sprintToggle;
+    e.currentTarget.classList.toggle('on', sprintToggle);
+  });
+  document.querySelectorAll('#walkPad button[data-dir]').forEach((b) => {
+    const dir = b.dataset.dir;
+    const setD = (v) => { pad[dir] = v; b.classList.toggle('on', !!v); if (v) wake(); };
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setD(1); });
+    b.addEventListener('pointerup', () => setD(0));
+    b.addEventListener('pointerleave', () => setD(0));
+    b.addEventListener('pointercancel', () => setD(0));
+  });
+
+  refreshUI();
+
+  return {
+    get active() { return active; },
+    get yaw() { return yaw; },
+    get pos() { return pos; },
+    enter,
+    exit,
+    teleport,
+    teleportXZ,
+    step,
+    refreshUI,
+  };
+}
