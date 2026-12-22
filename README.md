@@ -10,7 +10,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 ## Features · 核心功能
 
 - **Real-Site 3D Campus Landmarks（实景建筑建模）**
-  - Reconstructed campus landmarks based on on-site & aerial photography: **Main Gate** (black granite monument, 3 flagpoles & guardhouse), **Dewan Besar**, **Pusat Islam** (7-arch clerestory drum & U-shaped sunken courtyard annex), **HEP & Central Circular Red Walkway Ring**, **JPH / Ivory Inn & Tasik PMS Lake Jetty**, **JRKV Fan Complex & 2-Storey Circular Rotunda**, **JKM Industrial Workshops**, **Cafeteria & Cafe Akademik**, **Swimming Pool**, **Kamsis Hostels**, and **5 campus car parks**.
+  - Reconstructed campus landmarks based on on-site & aerial photography: **Main Gate** (black granite monument, 3 flagpoles & guardhouse), **Dewan Besar**, **JP / JPA / Library teaching ring** (curved wings with open corridors), **Pusat Islam** (prayer hall, front porch with canopy over the road, foyer, open courtyard & lakeside vehicle shed), **HEP & Central Circular Red Walkway Ring**, **JPH / Ivory Inn & Tasik PMS Lake Jetty** (barrel canopies & open viewing deck), **Kompleks Sukan** (mast-hung entrance canopy, louvred hall & rear store), **JRKV Fan Complex & 2-Storey Circular Rotunda**, **JKM Industrial Workshops**, **Cafeteria & Cafe Akademik**, **Swimming Pool**, **Kamsis Hostels**, and **5 campus car parks**.
   - Unified Malaysian Colorbond standing-seam metal roof shaders with slope-aligned corrugations and sky Fresnel sheen.
 - **First-Person Ground Walk Mode（第一人称地面漫游）**
   - Switch into `1.75 m` eye-level ground exploration (`WASD` / Arrow keys + `Shift` sprint, drag to look 360°, touch D-pad on mobile).

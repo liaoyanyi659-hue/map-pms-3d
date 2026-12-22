@@ -402,10 +402,11 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   float dAng = floor(atan(fN.z, fN.x) / .5235988 + .5) * .5235988;
   float sl = length(fN.xz);
   vec2 dd = sl > .05 ? vec2(cos(dAng), sin(dAng)) : vec2(1., 0.);
+  if (uP.x > .5) dd = normalize(pW.xz - uP.yz);   // curved wings of the teaching ring: sheets point at its centre
   pDeck = dd;
   vec2 pp = vec2(-dd.y, dd.x);
-  float uAcross = dot(pW.xz, pp);
-  float vDown = dot(pW.xz, dd);
+  float uAcross = uP.x > .5 ? atan(pW.z - uP.z, uP.y - pW.x) * 100. : dot(pW.xz, pp);
+  float vDown = uP.x > .5 ? length(pW.xz - uP.yz) : dot(pW.xz, dd);
   // Standing-seam ribs every 0.30 m perpendicular to eaves
   float ribPhase = fract(uAcross / .30);
   float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.4, 0., 1.) * (1. - .8 * smoothstep(35., 100., distance(cameraPosition, pW)));   // from the air the sheets read as one surface
@@ -635,7 +636,7 @@ if (uP.z + uP.x > 0.) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
 {
   vec2 dd = pDeck;
   vec2 pp = vec2(-dd.y, dd.x);
-  float uAcross = dot(pW.xz, pp);
+  float uAcross = uP.x > .5 ? atan(pW.z - uP.z, uP.y - pW.x) * 100. : dot(pW.xz, pp);
   float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.6, 0., 1.) * (1. - .8 * smoothstep(35., 100., distance(cameraPosition, pW)));
   float ribP = fract(uAcross / .30);
   float dRib = smoothstep(.08, .15, ribP) * (1. - smoothstep(.15, .22, ribP))

@@ -3,6 +3,8 @@
 // Blender ground (bx, by) <-> Three.js (x = bx, z = -by, y = height).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { buildSculptedVehicle } from 'pms/v16_props.js';
+import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock } from 'pms/v16_ring.js';
+import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
 
@@ -1128,104 +1130,66 @@ function fixJPH(root, M, patch, K) {
   islTop.receiveShadow = true;
   g.add(islTop);
 
-  // === LAKEFRONT JETTY (user's lake photo): covered ramp -> barrel-roofed kayak deck on concrete piers over the water,
-  //     silver railing, life jackets, paddles, kayaks, and a floating modular dock with a boat ===
+  // === LAKEFRONT JETTY (photo from the JPH steps + satellite): gabled canopy down to the lake path, open crossing, two
+  //     overlapping barrel canopies, then an uncovered railed deck. (An earlier photo shows this deck roofed, with kayaks.)
   const lakeSign = -frontSign; // faces SW toward Tasik PMS
   const lz = lakeSign * halfW;
-  const jetLen = 33.5, jetW = 3.2, jx = -2.0;
-  const pierL = 12.0, pierW = 7.0, deckY = 0.39;
-  const pierZ = lz + lakeSign * (jetLen + pierL * 0.5);
+  const jetW = 3.0, jx = -2.0, pathD = 28.6, deckD = 33.5, deckL = 9.0, deckW = 7.0, deckY = 0.39;
   {
-    const B = makeBatch();
-    const std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, ...o }); patch(m, { kind: K.GENERIC }); return m; };
+    const B = makeBatch(), std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, ...o }); patch(m, { kind: K.GENERIC }); return m; };
     const Zd = (d) => lz + lakeSign * d;                         // d = metres from the JPH wall towards the lake
-    // ramp deck, low walls, posts
-    B.box(M.concreteLight, jetW, 0.32, jetLen, jx, 0.16, Zd(jetLen / 2));
-    for (const s of [-1, 1]) B.box(M.creamWall, 0.18, 0.92, jetLen, jx + s * jetW * 0.48, 0.55, Zd(jetLen / 2));
-    for (let i = 1; i <= 9; i++) {
-      for (const s of [-1, 1]) B.rod(M.steelDark, [jx + s * jetW * 0.44, 0.2, Zd(i * 3.6)], [jx + s * jetW * 0.44, 2.78, Zd(i * 3.6)], 0.055, 8);
-      B.box(M.steelDark, jetW * 0.9, 0.08, 0.08, jx, 2.74, Zd(i * 3.6));
-      if (i % 2) B.box(M.lampTube, 0.16, 0.06, 1.15, jx, 2.95, Zd(i * 3.6));
-    }
-    // kayak deck
-    const d0 = jetLen, d1 = jetLen + pierL, hx = pierW / 2;
-    B.box(M.concreteLight, pierW, 0.32, pierL, jx, deckY - 0.16, pierZ);
-    B.box(M.concrete, pierW - 0.5, 0.35, pierL - 0.6, jx, deckY - 0.48, pierZ);
-    for (const s of [-1, 0, 1]) for (const d of [d0 + 1, (d0 + d1) / 2, d1 - 1]) B.box(M.concreteDark, 0.45, 1.9, 0.6, jx + s * (hx - 0.5), -0.75, Zd(d));
-    for (const s of [-1, 1]) for (let i = 0; i <= 4; i++) B.rod(M.steelDark, [jx + s * (hx - 0.12), deckY, Zd(d0 + 0.2 + i * (pierL - 0.4) / 4)], [jx + s * (hx - 0.12), 3.05, Zd(d0 + 0.2 + i * (pierL - 0.4) / 4)], 0.055, 8);
-    for (const s of [-1, 1]) B.box(M.steelDark, 0.08, 0.1, pierL, jx + s * (hx - 0.12), 3.02, pierZ);
-    for (let i = 0; i <= 4; i++) B.box(M.steelDark, pierW - 0.2, 0.08, 0.08, jx, 3.02, Zd(d0 + 0.2 + i * (pierL - 0.4) / 4));
-    // railing: posts, two rails, thin bars and a diamond in every panel; a 1.6 m gap leads to the floating dock
-    const top = deckY + 1.05;
-    const rail = (ax, ad, bx, bd) => {
-      const L = Math.hypot(bx - ax, bd - ad), n = Math.max(1, Math.round(L / 1.9)), P = (t, y) => [ax + (bx - ax) * t, y, Zd(ad + (bd - ad) * t)];
-      B.rod(M.steelPost, P(0, top), P(1, top), 0.03); B.rod(M.steelPost, P(0, deckY + 0.14), P(1, deckY + 0.14), 0.02, 5); B.rod(M.steelPost, P(0, top - 0.16), P(1, top - 0.16), 0.018, 5);
-      for (let i = 0; i <= n; i++) B.rod(M.steelPost, P(i / n, deckY), P(i / n, top), 0.034);
-      const m = Math.round(L / 0.16);
-      for (let i = 1; i < m; i++) B.rod(M.steelPost, P(i / m, deckY + 0.14), P(i / m, top - 0.16), 0.008, 3);
-      for (let i = 0; i < n; i++) {
-        const c = (i + 0.5) / n, w = 0.17 / L, y = (deckY + 0.14 + top - 0.16) / 2, q = [P(c - w, y), P(c, y + 0.2), P(c + w, y), P(c, y - 0.2)];
-        for (let j = 0; j < 4; j++) B.rod(M.steelPost, q[j], q[(j + 1) % 4], 0.016, 4);
+    const steel = std({ color: 0x6f7c7d, roughness: 0.55, metalness: 0.15 }), d1 = deckD + deckL, hx = deckW / 2;
+    B.box(M.concreteLight, jetW, 0.3, deckD, jx, 0.15, Zd(deckD / 2));
+    B.box(M.concreteLight, deckW, 0.32, deckL, jx, deckY - 0.16, Zd(deckD + deckL / 2));
+    B.box(M.concrete, deckW - 0.5, 0.35, deckL - 0.6, jx, deckY - 0.48, Zd(deckD + deckL / 2));
+    for (const s of [-1, 0, 1]) for (const d of [deckD + 1, deckD + deckL / 2, d1 - 1]) B.box(M.concreteDark, 0.45, 1.9, 0.6, jx + s * (hx - 0.5), -0.75, Zd(d));
+    // railing: posts, rails, thin bars and four linked diamonds in every panel
+    const rail = (ax, ad, bx, bd, y0) => {
+      const L = Math.hypot(bx - ax, bd - ad), n = Math.max(1, Math.round(L / 1.9)), P = (t, y) => [ax + (bx - ax) * t, y0 + y, Zd(ad + (bd - ad) * t)];
+      B.rod(steel, P(0, 1.05), P(1, 1.05), 0.038); B.rod(steel, P(0, 0.14), P(1, 0.14), 0.02, 5); B.rod(steel, P(0, 0.88), P(1, 0.88), 0.018, 5);
+      for (let i = 0; i <= n; i++) B.rod(steel, P(i / n, 0), P(i / n, 1.05), 0.034);
+      const m = Math.round(L / 0.17);
+      for (let i = 1; i < m; i++) B.rod(steel, P(i / m, 0.14), P(i / m, 0.88), 0.008, 3);
+      for (let i = 0; i < n; i++) for (const [c, y] of [[0, 0.66], [0, 0.36], [-0.1, 0.51], [0.1, 0.51]]) {
+        const m0 = (i + 0.5) / n + c / L, w = 0.1 / L, q = [P(m0 - w, y), P(m0, y + 0.14), P(m0 + w, y), P(m0, y - 0.14)];
+        for (let j = 0; j < 4; j++) B.rod(steel, q[j], q[(j + 1) % 4], 0.014, 3);
       }
     };
-    rail(jx - hx + 0.1, d0 + 0.1, jx - hx + 0.1, d1 - 0.1); rail(jx + hx - 0.1, d0 + 0.1, jx + hx - 0.1, d1 - 0.1);
-    rail(jx - hx + 0.1, d0 + 0.1, jx - jetW / 2, d0 + 0.1); rail(jx + jetW / 2, d0 + 0.1, jx + hx - 0.1, d0 + 0.1);
-    rail(jx - 0.8, d1 - 0.1, jx - hx + 0.1, d1 - 0.1); rail(jx + 0.8, d1 - 0.1, jx + hx - 0.1, d1 - 0.1);
-
-    // life jackets hung over the rail
-    const vestO = std({ color: 0xc25533, roughness: 0.85 }), vestG = std({ color: 0x86a344, roughness: 0.85 }), black = std({ color: 0x1f2124 });
-    const vest = (x, d, m, ry) => {
-      B.box(m, 0.46, 0.5, 0.1, x, top - 0.2, Zd(d), 0, ry); B.box(black, 0.47, 0.04, 0.115, x, top - 0.14, Zd(d), 0, ry); B.box(black, 0.47, 0.04, 0.115, x, top - 0.32, Zd(d), 0, ry);
-    };
-    for (let i = 0; i < 8; i++) { vest(jx + hx - 0.1, d0 + 1.2 + i * 0.72 + (i > 3 ? 3.4 : 0), i % 5 === 3 ? vestG : vestO, Math.PI / 2); if (i < 6) vest(jx - hx + 0.1, d0 + 4.2 + i * 0.75, i % 3 === 2 ? vestG : vestO, Math.PI / 2); }
-
-    // hull shaped from an ellipsoid: pointed ends, flat top with seat wells
-    const kOrange = std({ color: 0xc07a28, roughness: 0.42 }), kMaroon = std({ color: 0x6e2134, roughness: 0.42 }), kPink = std({ color: 0xa84a58, roughness: 0.42 });
-    const kayak = (m, x, y, d, ry, rx = 0, len = 3.6) => {
-      const k = new THREE.SphereGeometry(1, 14, 8), p = k.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const X = p.getX(i), Y = p.getY(i), Zz = p.getZ(i), taper = Math.pow(Math.max(0, 1 - Math.abs(Zz) ** 2.2), 0.35);
-        p.setXYZ(i, X * 0.38 * (0.35 + 0.65 * taper), (Y > 0 ? Y * 0.07 : Y * 0.22) + Math.abs(Zz) ** 3 * 0.12, Zz * len / 2);
-      }
-      k.computeVertexNormals();
-      const mt = B.at(x, y, Zd(d), rx, ry);
-      B.put(m, k, mt);
-      for (const s of [-0.62, 0.5]) B.put(black, new THREE.CylinderGeometry(0.2, 0.17, 0.05, 10), mt.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.075, s)));
-    };
-    kayak(kOrange, jx + 2.75, deckY + 0.42, d0 + 6.2, 0, 0, 3.9);
-    kayak(kMaroon, jx + 2.15, deckY + 0.24, d0 + 6.6, 0.03);
-    kayak(kMaroon, jx - 2.6, deckY + 0.24, d0 + 7.4, -0.04);
-    kayak(kOrange, jx - 2.6, deckY + 0.55, d0 + 7.2, 0.02);
-    // paddles standing in a drum
-    B.put(M.steelDark, new THREE.CylinderGeometry(0.3, 0.3, 0.75, 12), B.at(jx - 2.5, deckY + 0.375, Zd(d0 + 3.2)));
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2, bx = jx - 2.5, bz = Zd(d0 + 3.2), e = [bx + Math.cos(a) * 0.42, deckY + 1.9, bz + Math.sin(a) * 0.42];
-      B.rod(M.steelPost, [bx + Math.cos(a) * 0.12, deckY + 0.1, bz + Math.sin(a) * 0.12], e, 0.018, 5);
-      B.box(i % 3 ? black : M.whiteWall, 0.17, 0.42, 0.03, e[0], e[1] + 0.18, e[2], 0, a);
+    for (const s of [-1, 1]) {
+      const x = jx + s * (jetW / 2 - 0.08), X = jx + s * (hx - 0.1);
+      rail(x, 0.4, x, pathD - 1.9, 0.3); rail(x, pathD + 2.1, x, deckD - 0.1, 0.3);
+      rail(X, deckD + 0.1, X, d1 - 0.1, deckY); rail(jx + s * jetW / 2, deckD + 0.1, X, deckD + 0.1, deckY); rail(jx + s * 0.75, d1 - 0.1, X, d1 - 0.1, deckY);
+      for (const d of [pathD - 1.7, pathD + 1.9]) { B.box(M.whiteWall, 0.46, 0.95, 0.46, x, 0.62, Zd(d)); B.box(M.concrete, 0.54, 0.08, 0.54, x, 1.12, Zd(d)); }
+      for (const d of [deckD + 0.45, deckD + 3.2, deckD + 6, d1 - 0.5]) B.box(M.whiteWall, 0.3, 0.8, 0.3, jx + s * (hx - 0.42), deckY + 0.4, Zd(d));   // stubs of the former deck roof
     }
-    // floating dock of grey plastic cubes, two kayaks on it and an aluminium boat alongside (water level -0.40)
-    const cube = std({ color: 0x55595d, roughness: 0.7 }), alu = std({ color: 0x9a9b93, roughness: 0.45, metalness: 0.35, side: THREE.DoubleSide });
-    const fd = d1 + 0.15;
-    for (let i = 0; i < 9; i++) for (let j = 0; j < 12; j++) B.box(cube, 0.485, 0.4, 0.485, jx - 2 + i * 0.5, -0.24, Zd(fd + 0.25 + j * 0.5));
-    B.box(cube, 1.4, 0.2, 0.5, jx, 0.08, Zd(d1 + 0.3));          // step down from the deck
-    kayak(kOrange, jx - 1.5, 0.16, d1 + 3.6, 0.06); kayak(kPink, jx + 1.55, 0.16, d1 + 3.9, -0.08);
-    const hull = new THREE.Shape();
-    hull.moveTo(-0.7, -1.9); hull.lineTo(0.7, -1.9); hull.lineTo(0.72, 0.7); hull.quadraticCurveTo(0.6, 1.6, 0, 2.1); hull.quadraticCurveTo(-0.6, 1.6, -0.72, 0.7); hull.closePath();
-    const floorG = new THREE.ShapeGeometry(hull, 6); floorG.rotateX(-Math.PI / 2);
-    B.put(alu, floorG, B.at(jx + 3.3, -0.3, Zd(d1 + 3.4)));
-    const pts = hull.getPoints(6);
-    pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length], L = Math.hypot(b.x - a.x, b.y - a.y); if (L > 0.01) B.box(alu, L + 0.02, 0.46, 0.03, jx + 3.3 + (a.x + b.x) / 2, -0.2, Zd(d1 + 3.4) - (a.y + b.y) / 2, 0, Math.atan2(b.y - a.y, b.x - a.x)); });
-    for (const o of [-0.9, 0.4]) B.box(M.tanTrim, 1.35, 0.05, 0.3, jx + 3.3, -0.06, Zd(d1 + 3.4) - o);
-    B.box(M.lampTube, 0.16, 0.06, 1.25, jx, 3.3, Zd(d0 + 3)); B.box(M.lampTube, 0.16, 0.06, 1.25, jx, 3.3, Zd(d0 + 9));
-    B.flush(g, '', [M.concrete, M.concreteDark]);
-
-    const rampRoof = makeArchedRoof(jetLen - 0.3, jetW + 0.9, 0.92, M.brightRedRoof, true, 16);
-    rampRoof.position.set(jx, 2.75, Zd((jetLen - 0.3) / 2)); g.add(rampRoof);
-    const deckRoof = makeArchedRoof(pierL + 0.7, pierW + 0.7, 1.75, M.brightRedRoof, true, 20);
-    deckRoof.position.set(jx, 3.0, pierZ); g.add(deckRoof);
-    addGlowPool(g, jx, pierZ, 7.5, M, deckY + 0.02);
-    addNightLight(g, jx, 3.0, pierZ, 28, 46, 0xffd088);
-    addWalkAnchor('jetty', g, jx + 0.4, Zd(d0 - 4.5), jx, Zd(d1 + 6), 0.32);
+    // gabled canopy from the building to the path
+    const e = 2.75, r = 3.35, half = jetW / 2 + 0.4, L = pathD - 1.3, sl = Math.hypot(half, r - e), a = Math.atan2(r - e, half), n = 7;
+    for (let i = 0; i <= n; i++) {
+      const d = 0.5 + (i / n) * (L - 0.8), y0 = i === n ? 1.15 : 0.2;
+      for (const s of [-1, 1]) { B.rod(steel, [jx + s * (jetW / 2 - 0.08), y0, Zd(d)], [jx + s * (jetW / 2 - 0.08), e, Zd(d)], 0.06, 8); B.bar(steel, [jx + s * half, e, Zd(d)], [jx, r - 0.05, Zd(d)], 0.06); }
+      B.bar(steel, [jx - half, e, Zd(d)], [jx + half, e, Zd(d)], 0.07); B.bar(steel, [jx, e, Zd(d)], [jx, r - 0.05, Zd(d)], 0.05);
+      if (i % 2) B.box(M.lampTube, 0.16, 0.06, 1.15, jx, e - 0.07, Zd(d + 1.6));
+    }
+    for (const s of [-1, 1]) { B.box(M.brightRedRoof, sl + 0.05, 0.05, L, jx + s * half / 2, (e + r) / 2 + 0.07, Zd(L / 2), 0, 0, -s * a); B.box(M.roofUnder, sl, 0.03, L - 0.1, jx + s * half / 2, (e + r) / 2 + 0.03, Zd(L / 2), 0, 0, -s * a); }
+    // two barrel canopies over the ramp, the second one a little higher, on trussed arches
+    for (const [da, db, y] of [[pathD + 1.7, pathD + 4.1, 2.5], [pathD + 3.7, deckD + 1.0, 2.72]]) {
+      for (const d of [da + 0.15, db - 0.15]) {
+        const N = 10, P = (i) => { const t = (i / N) * 2 - 1; return [jx + t * 1.95, y + Math.cos(t * Math.PI / 2) * 0.88 - 0.04, Zd(d)]; };
+        for (let i = 0; i < N; i++) B.bar(steel, P(i), P(i + 1), 0.07);
+        B.bar(steel, [jx - 1.95, y, Zd(d)], [jx + 1.95, y, Zd(d)], 0.08); B.bar(steel, [jx, y, Zd(d)], [jx, y + 0.84, Zd(d)], 0.06);
+        for (const s of [-1, 1]) { B.bar(steel, [jx, y, Zd(d)], [jx + s * 1.1, y + 0.55, Zd(d)], 0.05); B.rod(steel, [jx + s * (jetW / 2 - 0.08), 0.3, Zd(d)], [jx + s * (jetW / 2 - 0.08), y, Zd(d)], 0.055, 8); }
+      }
+      const roof = makeArchedRoof(db - da, 4.0, 0.9, M.brightRedRoof, true, 16);
+      roof.position.set(jx, y, Zd((da + db) / 2)); g.add(roof);
+    }
+    // painted drum used as a bin, two chairs
+    B.put(std({ color: 0xc9a21f }), new THREE.CylinderGeometry(0.29, 0.29, 0.5, 12), B.at(jx + lakeSign * 2.2, deckY + 0.67, Zd(d1 - 1.1))); B.put(std({ color: 0x2c5f94 }), new THREE.CylinderGeometry(0.29, 0.29, 0.42, 12), B.at(jx + lakeSign * 2.2, deckY + 0.21, Zd(d1 - 1.1)));
+    const seat = std({ color: 0x3a4f63 });
+    for (const d of [deckD + 1.5, deckD + 2.5]) { const x = jx - lakeSign * 2.3; B.box(seat, 0.44, 0.04, 0.44, x, deckY + 0.44, Zd(d)); B.box(seat, 0.04, 0.42, 0.42, x - lakeSign * 0.22, deckY + 0.7, Zd(d)); for (const p of [-0.18, 0.18]) for (const q of [-0.18, 0.18]) B.rod(M.steelDark, [x + p, deckY, Zd(d) + q], [x + p, deckY + 0.44, Zd(d) + q], 0.014, 4); }
+    B.flush(g, '', [M.concrete, M.concreteDark, M.roofUnder]);
+    addGlowPool(g, jx, Zd(pathD + 3), 5.0, M, 0.33);
+    addNightLight(g, jx, 2.6, Zd(pathD + 4), 24, 40, 0xffd088);
+    addWalkAnchor('jetty', g, jx, Zd(6), jx, Zd(d1 + 6), 0.32);
   }
   addGlowPool(g, 0, fz + frontSign * 4.2, 8.5, M, 0.24);
 
@@ -1241,481 +1205,6 @@ function fixJPH(root, M, patch, K) {
   addWakafGazebo(root, -8.5, -26.5, M, 2.5, 2.5);
 
   jph.add(g);
-}
-
-// #06 Remake Pusat Islam to match Photo #10 (v16-pi-drone.jpg) & Photo #6 (v16-jph-jetty.jpg):
-// - Main prayer hall: lower red sloped skirt roof inside cream parapet + 7-arch clerestory drum on ALL 4 sides + upper red hipped roof
-// - East annex: TRUE U-shaped 1-storey courtyard building wrapping 3 sides around a SUNKEN OPEN-AIR SQUARE TILED COURTYARD,
-//   with RED PITCHED METAL ROOFS inside the cream outer parapet, white bolted FRP water-tank grid (4x3 panels) on SE bay,
-//   grand pointed-arch courtyard portal, SW lakefront red covered walkway, and NE paved parking lot!
-function fixPusatIslam(root, M, patch, K) {
-  const pi = root.getObjectByName('BLD_roof_020_pusat_islam');
-  if (!pi) return;
-  const fullObb = computeOBB(pi);
-  if (!fullObb) return;
-  const v15Main = root.getObjectByName('V15_main_roof_020');
-
-  pi.traverse((o) => { if (o.isMesh) o.visible = false; });
-
-  // Orient +U along fullObb's long axis pointing ESE toward the annex & east road (84.4, -80.6)
-  const eastRoad = b2t(84.4, -80.6, 0);
-  const dotE = (eastRoad.x - fullObb.cx) * fullObb.ux + (eastRoad.z - fullObb.cz) * fullObb.uz;
-  const dir = dotE >= 0 ? 1 : -1;
-  const ux = fullObb.ux * dir, uz = fullObb.uz * dir;
-  const vx = -uz, vz = ux;
-  const ry = Math.atan2(-uz, ux);
-
-  const halfL = fullObb.len * 0.5;
-  let splitU = halfL - 25.0;
-  if (v15Main) {
-    let maxMainU = -Infinity;
-    const tv = new THREE.Vector3();
-    v15Main.updateMatrixWorld(true);
-    v15Main.traverse((m) => {
-      if (!m.isMesh || !m.geometry?.attributes?.position) return;
-      const p = m.geometry.attributes.position;
-      for (let i = 0; i < p.count; i += 4) {
-        tv.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
-        const u = (tv.x - fullObb.cx) * ux + (tv.z - fullObb.cz) * uz;
-        if (u > maxMainU) maxMainU = u;
-      }
-    });
-    if (Number.isFinite(maxMainU)) splitU = Math.min(halfL - 21.0, Math.max(0.0, maxMainU - 0.5));
-  }
-  const annexLen = halfL - splitU;
-
-  // neSign = NE / parking & road side; -neSign = SW / lake & gazebo side
-  const accPt = b2t(75.3, -81.7, 0);
-  const neSign = ((accPt.x - fullObb.cx) * vx + (accPt.z - fullObb.cz) * vz) >= 0 ? 1 : -1;
-
-  const g = new THREE.Group();
-  g.name = 'V16_PusatIslam_Complete';
-  g.position.set(fullObb.cx, 0, fullObb.cz);
-  g.rotation.y = ry;
-
-  const annexWallMat = new THREE.MeshStandardMaterial({ color: 0xeae2d4, roughness: 0.85, metalness: 0 });
-  patch(annexWallMat, { kind: K.GENERIC });
-  const corniceMat = new THREE.MeshStandardMaterial({ color: 0xf1eadc, roughness: 0.82, metalness: 0 });
-  patch(corniceMat, { kind: K.GENERIC });
-  const parGreyMat = new THREE.MeshStandardMaterial({ color: 0xc2beb6, roughness: 0.88, metalness: 0 });
-  patch(parGreyMat, { kind: K.GENERIC });
-
-  // === PART A: Main Prayer Hall (NW half) — Red Skirt Roof + 7-Arch Clerestory Drum + Upper Red Hipped Roof ===
-  const mainLen = splitU - (-halfL);
-  const mainCx = -halfL + mainLen * 0.5;
-  const mainW = fullObb.wid - 1.6;
-
-  // Close east upper facade of main prayer hall above annex level + perimeter cream parapet cap
-  addBox(g, 0.70, 9.8, mainW - 0.6, splitU - 0.35, 4.9, 0, annexWallMat);
-  addBox(g, 0.82, 1.05, mainW + 0.4, splitU - 0.30, 9.65, 0, corniceMat);
-
-  // Lower bright-red metal sloped skirt roof inside V15_main_roof_020's cream parapet (Photo #10 & #6!)
-  const drumL = Math.min(20.5, mainLen * 0.54);
-  const drumW = Math.min(20.5, mainW * 0.54);
-  const drumCx = mainCx - 1.5;
-  const lowerSkirt = makeHipRoof(mainLen - 1.4, mainW - 1.4, drumL + 0.6, drumW + 0.6, 9.35, 11.45, M.brightRedRoof);
-  lowerSkirt.position.x = mainCx;
-  g.add(lowerSkirt);
-
-  // Raised cream clerestory drum with 7 small dark pointed-arch windows on ALL 4 FACES (exact Photo #10 & #6 detail!)
-  const drumH = 2.15, drumY0 = 11.35;
-  const drumTex = makeCanvasTex(512, 128, (c, w, h) => {
-    c.fillStyle = '#efe8da'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#d3c8b2'; c.fillRect(0, 0, w, 12); c.fillRect(0, h - 10, w, 10);
-    const n = 7, pad = 22, slot = (w - pad * 2) / n;
-    for (let i = 0; i < n; i++) {
-      const cx = pad + (i + 0.5) * slot;
-      const aw = slot * 0.56, ah = h * 0.64, top = h * 0.18;
-      // Dark pointed arch opening
-      c.fillStyle = '#252c32';
-      c.beginPath();
-      c.moveTo(cx - aw * 0.5, top + ah);
-      c.lineTo(cx - aw * 0.5, top + ah * 0.42);
-      c.quadraticCurveTo(cx - aw * 0.5, top + 6, cx, top);
-      c.quadraticCurveTo(cx + aw * 0.5, top + 6, cx + aw * 0.5, top + ah * 0.42);
-      c.lineTo(cx + aw * 0.5, top + ah);
-      c.closePath();
-      c.fill();
-      // Delicate recessed molding outline
-      c.strokeStyle = '#c5b79f'; c.lineWidth = 3; c.stroke();
-    }
-  });
-  const drumEmissiveTex = makeCanvasTex(512, 128, (c, w, h) => {
-    c.fillStyle = '#000000'; c.fillRect(0, 0, w, h);
-    const n = 7, pad = 22, slot = (w - pad * 2) / n;
-    for (let i = 0; i < n; i++) {
-      const cx = pad + (i + 0.5) * slot;
-      const aw = slot * 0.54, ah = h * 0.62, top = h * 0.19;
-      c.fillStyle = '#ffd584';
-      c.beginPath();
-      c.moveTo(cx - aw * 0.5, top + ah);
-      c.lineTo(cx - aw * 0.5, top + ah * 0.42);
-      c.quadraticCurveTo(cx - aw * 0.5, top + 6, cx, top);
-      c.quadraticCurveTo(cx + aw * 0.5, top + 6, cx + aw * 0.5, top + ah * 0.42);
-      c.lineTo(cx + aw * 0.5, top + ah);
-      c.closePath();
-      c.fill();
-    }
-  });
-  const drumMat = new THREE.MeshStandardMaterial({
-    map: drumTex, roughness: 0.72,
-    emissive: new THREE.Color(0xffd796), emissiveMap: drumEmissiveTex, emissiveIntensity: 0.0,
-  });
-  drumMat.userData.v16Night = 'louver';
-  patch(drumMat, { kind: K.GENERIC });
-
-  addBox(g, drumL, drumH, drumW, drumCx, drumY0 + drumH * 0.5, 0, corniceMat);
-  for (const s of [-1, 1]) {
-    addBox(g, drumL - 0.6, drumH - 0.15, 0.12, drumCx, drumY0 + drumH * 0.5, s * (drumW * 0.5 + 0.06), drumMat, false);
-    addBox(g, 0.12, drumH - 0.15, drumW - 0.6, drumCx + s * (drumL * 0.5 + 0.06), drumY0 + drumH * 0.5, 0, drumMat, false);
-  }
-
-  // Upper bright-red pyramidal/hipped metal roof atop the 7-arch clerestory drum
-  const upperRoof = makeHipRoof(drumL + 2.6, drumW + 2.6, 2.2, 1.4, drumY0 + drumH - 0.08, drumY0 + drumH + 4.35, M.brightRedRoof);
-  upperRoof.position.x = drumCx;
-  g.add(upperRoof);
-  const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.15, 1.45, 8), M.tanTrim);
-  spire.position.set(drumCx, drumY0 + drumH + 4.95, 0);
-  g.add(spire);
-
-  // Projecting cream porticoes on BOTH NE (parking) & SW (lake) flanks of Main Prayer Hall (Photo #10 & #6!)
-  for (const s of [-1, 1]) {
-    const px = mainCx + 3.5;
-    const pz = s * (mainW * 0.5 + 1.8);
-    addBox(g, 7.6, 1.15, 4.2, px, 8.75, pz, corniceMat);
-    addBox(g, 7.0, 0.16, 3.6, px, 9.35, pz, parGreyMat, false);
-    for (const dx of [-3.1, 0, 3.1]) {
-      addBox(g, 0.54, 8.3, 0.54, px + dx, 4.15, pz + s * 1.65, M.whiteWall);
-    }
-  }
-
-  // === PART B: U-Shaped 1-Storey Courtyard Annex (SE half, exact Photo #10 v16-pi-drone.jpg!) ===
-  const axW = fullObb.wid - 1.8; // spans full width cleanly
-  const axH = 4.45;
-  const parH = 0.82;
-  const frontX = splitU + annexLen;
-
-  // Central sunken open-air square tiled courtyard dimensions
-  const courtL = Math.max(11.5, Math.min(14.8, annexLen * 0.54));
-  const courtW = Math.max(13.0, Math.min(16.0, axW * 0.42));
-  const sideWingW = (axW - courtW) * 0.5;
-  const endWingL = annexLen - courtL;
-  const courtCx = splitU + courtL * 0.5;
-
-  // Courtyard patterned sandstone tile floor (visible from drone angle!)
-  const tileTex = makeCanvasTex(256, 256, (c, w, h) => {
-    c.fillStyle = '#c8beae'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#9e9585'; c.lineWidth = 2;
-    for (let i = 0; i <= 8; i++) {
-      c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32, h); c.stroke();
-      c.beginPath(); c.moveTo(0, i * 32); c.lineTo(w, i * 32); c.stroke();
-    }
-    c.strokeStyle = '#756f64'; c.lineWidth = 5; c.strokeRect(10, 10, w - 20, h - 20);
-  });
-  const courtFloorMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.78 });
-  patch(courtFloorMat, { kind: K.GENERIC });
-  addBox(g, courtL + 1.0, 0.24, courtW + 1.0, courtCx, 0.12, 0, courtFloorMat, false);
-
-  // Grand central pointed-arch portal connecting Main Prayer Hall into the courtyard (Photo #10 center!)
-  const portalTex = makeCanvasTex(384, 192, (c, w, h) => {
-    c.fillStyle = '#ebe3d4'; c.fillRect(0, 0, w, h);
-    // Flanking arches + large central mosque arch
-    const arches = [
-      { x: w * 0.14, aw: 56, ah: 118, top: 64 },
-      { x: w * 0.30, aw: 52, ah: 118, top: 64 },
-      { x: w * 0.50, aw: 108, ah: 132, top: 52 },
-      { x: w * 0.70, aw: 52, ah: 118, top: 64 },
-      { x: w * 0.86, aw: 56, ah: 118, top: 64 },
-    ];
-    for (const a of arches) {
-      c.fillStyle = '#2c2620';
-      c.beginPath();
-      c.moveTo(a.x - a.aw * 0.5, h);
-      c.lineTo(a.x - a.aw * 0.5, a.top + a.ah * 0.42);
-      c.quadraticCurveTo(a.x - a.aw * 0.5, a.top + 8, a.x, a.top);
-      c.quadraticCurveTo(a.x + a.aw * 0.5, a.top + 8, a.x + a.aw * 0.5, a.top + a.ah * 0.42);
-      c.lineTo(a.x + a.aw * 0.5, h);
-      c.closePath();
-      c.fill();
-    }
-    c.fillStyle = '#d4c8b4'; c.fillRect(0, 0, w, 24);
-  });
-  const portalEmTex = makeCanvasTex(384, 192, (c, w, h) => {
-    c.fillStyle = '#000000'; c.fillRect(0, 0, w, h);
-    const arches = [
-      { x: w * 0.14, aw: 54, ah: 116, top: 65 },
-      { x: w * 0.30, aw: 50, ah: 116, top: 65 },
-      { x: w * 0.50, aw: 104, ah: 130, top: 53 },
-      { x: w * 0.70, aw: 50, ah: 116, top: 65 },
-      { x: w * 0.86, aw: 54, ah: 116, top: 65 },
-    ];
-    for (const a of arches) {
-      c.fillStyle = '#ffcf7a';
-      c.beginPath();
-      c.moveTo(a.x - a.aw * 0.5, h);
-      c.lineTo(a.x - a.aw * 0.5, a.top + a.ah * 0.42);
-      c.quadraticCurveTo(a.x - a.aw * 0.5, a.top + 8, a.x, a.top);
-      c.quadraticCurveTo(a.x + a.aw * 0.5, a.top + 8, a.x + a.aw * 0.5, a.top + a.ah * 0.42);
-      c.lineTo(a.x + a.aw * 0.5, h);
-      c.closePath();
-      c.fill();
-    }
-  });
-  const portalMat = new THREE.MeshStandardMaterial({
-    map: portalTex, roughness: 0.78,
-    emissive: new THREE.Color(0xffcf7a), emissiveMap: portalEmTex, emissiveIntensity: 0.0,
-  });
-  portalMat.userData.v16Night = 'louver';
-  patch(portalMat, { kind: K.GENERIC });
-  addBox(g, 0.18, 4.8, courtW + 0.4, splitU + 0.08, 2.45, 0, portalMat, false);
-  // Warm mosque courtyard corner lantern bollards + PointLight + tiled courtyard glow pool
-  for (const cx of [splitU + 2.4, splitU + courtL - 2.0]) {
-    for (const cz of [-courtW * 0.36, courtW * 0.36]) {
-      addBollardLamp(g, cx, cz, M, 0.24, 1.12);
-    }
-  }
-  addGlowPool(g, courtCx, 0, Math.max(courtL, courtW) * 0.65, M, 0.27);
-  addNightLight(g, courtCx, 4.6, 0, 30, 48, 0xffcc7e);
-  addWalkAnchor('pi', g, courtCx + courtL * 0.28, 0, splitU - 6.0, 0, 0.24);
-  // Central projecting portal pavilion canopy & upper parapet over the main arch (Photo #10!)
-  addBox(g, 3.2, 1.35, 6.4, splitU + 1.5, 6.2, 0, corniceMat);
-  for (const sz of [-2.8, 2.8]) addBox(g, 0.55, 5.8, 0.55, splitU + 2.8, 2.9, sz, annexWallMat);
-
-  // Inner courtyard colonnade arches + grey inner parapet rim around the 3 U-wings
-  for (const s of [-1, 1]) {
-    const zIn = s * (courtW * 0.5);
-    addBox(g, courtL, 0.85, 0.45, courtCx, axH + 0.35, zIn, parGreyMat);
-    for (let i = 0; i < 4; i++) {
-      const px = splitU + 1.6 + (i / 3) * (courtL - 3.2);
-      addBox(g, 0.42, axH, 0.42, px, axH * 0.5, zIn, annexWallMat);
-    }
-  }
-  addBox(g, 0.45, 0.85, courtW + 0.8, splitU + courtL, axH + 0.35, 0, parGreyMat);
-
-  // The photo facade (V15_main / V15_fine) runs in front of the wing: take the glass, mullions, dado, sill and low bars out of the
-  // one arcade bay the passage uses. Its piers and the lattice above 2.9 m stay.
-  function openFacadeBay(s, uMin, uMax) {
-    g.updateMatrixWorld(true);
-    const inv = g.matrixWorld.clone().invert(), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
-    for (const name of ['V15_main_roof_020', 'V15_fine_roof_020']) {
-      root.getObjectByName(name)?.traverse((m) => {
-        const idx = m.isMesh && m.geometry.index;
-        if (!idx) return;
-        const pos = m.geometry.attributes.position, keep = [];
-        const pane = /Umber|Smoke/.test(m.material.name);
-        m4.multiplyMatrices(inv, m.matrixWorld);
-        for (let i = 0; i < idx.count; i += 3) {
-          let u0 = Infinity, u1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-          for (let k = 0; k < 3; k++) {
-            v.fromBufferAttribute(pos, idx.getX(i + k)).applyMatrix4(m4);
-            u0 = Math.min(u0, v.x); u1 = Math.max(u1, v.x); y1 = Math.max(y1, v.y); z0 = Math.min(z0, v.z * s); z1 = Math.max(z1, v.z * s);
-          }
-          const mid = (u0 + u1) * 0.5, low = y1 < 1.1 || (y1 < 3.02 && u1 - u0 < 0.12);
-          const inBay = z0 > axW * 0.5 - 2.4 && mid > uMin && mid < uMax && u1 - u0 < 4;
-          if (!(inBay && (pane || low || z1 < axW * 0.5 - 1.2))) keep.push(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2));
-        }
-        if (keep.length < idx.count) m.geometry.setIndex(keep);
-      });
-    }
-  }
-  // Way in and out of the courtyard: pointed-arch passage through the lakeside wing, beside the main hall, where the
-  // lake photo (pusat-islam.jpg) shows the railed ramp. Centred between the first two colonnade pillars.
-  function buildCourtPassage(s) {
-    const zMid = s * (courtW * 0.5 + sideWingW * 0.5);
-    const pillarGap = (courtL - 3.2) / 3;
-    const cx = splitU + 1.6 + pillarGap * 0.5;
-    const half = Math.min(1.1, pillarGap * 0.5 - 0.32), bay = half + 0.25, spring = 1.95, apex = 2.82;
-    const u0 = splitU - 0.3, u1 = splitU + courtL + 0.3;
-    addBox(g, cx - bay - u0, axH, sideWingW, (u0 + cx - bay) * 0.5, axH * 0.5, zMid, annexWallMat);
-    addBox(g, u1 - cx - bay, axH, sideWingW, (u1 + cx + bay) * 0.5, axH * 0.5, zMid, annexWallMat);
-    const archway = (out, top) => {                    // wall bay (or trim band) with the arch cut out of it
-      const o = half + out, sh = new THREE.Shape();
-      sh.moveTo(-o, 0); sh.lineTo(-half, 0); sh.lineTo(-half, spring);
-      sh.quadraticCurveTo(-half, apex - 0.35, 0, apex);
-      sh.quadraticCurveTo(half, apex - 0.35, half, spring);
-      sh.lineTo(half, 0); sh.lineTo(o, 0);
-      if (top) { sh.lineTo(o, top); sh.lineTo(-o, top); } else {
-        sh.lineTo(o, spring);
-        sh.quadraticCurveTo(o, apex - 0.35 + out, 0, apex + out * 1.25);
-        sh.quadraticCurveTo(-o, apex - 0.35 + out, -o, spring);
-      }
-      return sh;
-    };
-    const addArch = (shape, depth, z, mat) => {
-      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 }), mat);
-      m.position.set(cx, 0, z - depth * 0.5);
-      m.castShadow = m.receiveShadow = true;
-      g.add(m);
-    };
-    addArch(archway(0.25, axH), sideWingW, zMid, annexWallMat);
-    for (const e of [-1, 1]) addArch(archway(0.2, 0), 0.14, zMid + e * (sideWingW * 0.5 + 0.05), M.tanTrim);
-    openFacadeBay(s, cx - half - 0.55, cx + half + 0.1);
-    // tiled floor through the wing, then a path to the lakeside covered walkway
-    addBox(g, half * 2, 0.24, sideWingW + 0.3, cx, 0.12, zMid, M.tileFloor, false);
-    const zOut = courtW * 0.5 + sideWingW, zWalk = axW * 0.5 + 3.8 - 1.9;
-    addBox(g, half * 2 + 0.5, 0.18, zWalk - zOut + 0.2, cx, 0.09, s * (zOut + zWalk) * 0.5, M.concrete, false);
-    for (const k of [-0.25, 0.25]) addBox(g, 0.12, 0.05, 0.9, cx, apex - 0.2, zMid + k * sideWingW, M.lampTube, false);
-  }
-
-  // Build the 3 solid 1-storey annex wing bodies (SW wing, NE wing, SE end wing)
-  const wingZOff = courtW * 0.5 + sideWingW * 0.5;
-  for (const s of [-1, 1]) {
-    // SW & NE side wings along courtyard
-    if (s === -neSign) buildCourtPassage(s);
-    else addBox(g, courtL + 0.6, axH, sideWingW, courtCx, axH * 0.5, s * wingZOff, annexWallMat);
-    // Outer cream parapet rim
-    addBox(g, annexLen + 0.4, parH, 0.48, splitU + annexLen * 0.5, axH + parH * 0.45, s * (axW * 0.5 + 0.05), corniceMat);
-  }
-  // SE end connecting wing spanning full width axW
-  const endCx = splitU + courtL + endWingL * 0.5;
-  addBox(g, endWingL, axH, axW, endCx, axH * 0.5, 0, annexWallMat);
-  addBox(g, 0.52, parH, axW + 0.6, frontX + 0.05, axH + parH * 0.45, 0, corniceMat);
-
-  // === BRIGHT RED PITCHED METAL ROOFS INSIDE THE U-SHAPED CREAM PARAPET (Photo #10 exact look!) ===
-  const roofY0 = axH + 0.12;
-  const roofY1 = axH + 2.15;
-  // SW & NE side wing pitched red roofs (extend seamlessly into the SE end roof hip!)
-  for (const s of [-1, 1]) {
-    const rLen = annexLen - 1.2;
-    const rWid = sideWingW - 0.8;
-    const sideRoof = makeHipRoof(rLen, rWid, rLen - rWid * 0.65, 0.35, roofY0, roofY1, M.brightRedRoof);
-    sideRoof.position.set(splitU + annexLen * 0.5, 0, s * wingZOff);
-    g.add(sideRoof);
-  }
-  // SE end wing wide hipped red roof uniting both wings cleanly
-  const endRoof = makeHipRoof(endWingL - 0.8, axW - 1.0, 0.5, axW - endWingL * 0.95, roofY0, roofY1 + 0.06, M.brightRedRoof);
-  endRoof.position.set(endCx, 0, 0);
-  g.add(endRoof);
-
-  // === WHITE BOLTED SECTIONAL FRP WATER TANK (4x3 panel grid, Photo #10 foreground!) ===
-  const tankTex = makeCanvasTex(256, 192, (c, w, h) => {
-    c.fillStyle = '#edf0f2'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#9aa3aa'; c.lineWidth = 4;
-    const cols = 4, rows = 3, cw = w / cols, ch = h / rows;
-    for (let r = 0; r < rows; r++) {
-      for (let k = 0; k < cols; k++) {
-        c.strokeRect(k * cw + 2, r * ch + 2, cw - 4, ch - 4);
-        c.fillStyle = '#dde2e6';
-        c.fillRect(k * cw + 10, r * ch + 10, cw - 20, ch - 20);
-      }
-    }
-  });
-  const tankMat = new THREE.MeshStandardMaterial({ map: tankTex, roughness: 0.42, metalness: 0.05 });
-  patch(tankMat, { kind: K.GENERIC });
-  const tankX = frontX - 2.3, tankZ = neSign * 2.0;
-  // Steel support platform + bolted white tank + parapet recess bay
-  addBox(g, 5.4, 0.28, 6.2, tankX, axH + 0.45, tankZ, M.steelDark);
-  addBox(g, 4.4, 2.35, 5.2, tankX, axH + 1.72, tankZ, tankMat);
-  addBox(g, 4.5, 0.14, 5.3, tankX, axH + 2.94, tankZ, M.whiteWall, false);
-
-  // Pointed-arch louvered windows & DOA SELEPAS WUDUK panel along outer NE & SE walls
-  const archTex = makeCanvasTex(128, 192, (c, w, h) => {
-    c.fillStyle = '#eae2d4'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#bfa07d';
-    c.beginPath(); c.moveTo(8, h - 6); c.lineTo(8, h * 0.44);
-    c.quadraticCurveTo(8, 12, w * 0.5, 4);
-    c.quadraticCurveTo(w - 8, 12, w - 8, h * 0.44);
-    c.lineTo(w - 8, h - 6); c.closePath(); c.fill();
-    c.fillStyle = '#2d3b44';
-    c.beginPath(); c.moveTo(18, h - 14); c.lineTo(18, h * 0.47);
-    c.quadraticCurveTo(18, 24, w * 0.5, 16);
-    c.quadraticCurveTo(w - 18, 24, w - 18, h * 0.47);
-    c.lineTo(w - 18, h - 14); c.closePath(); c.fill();
-    c.fillStyle = '#c8cfd2';
-    for (let y = 32; y < h - 16; y += 13) c.fillRect(20, y, w - 40, 3);
-    c.fillStyle = '#dfd6c5'; c.fillRect(16, h * 0.56, w - 32, 7);
-  });
-  const archEmTex = makeCanvasTex(128, 192, (c, w, h) => {
-    c.fillStyle = '#000000'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#ffd082';
-    c.beginPath(); c.moveTo(19, h - 15); c.lineTo(19, h * 0.47);
-    c.quadraticCurveTo(19, 25, w * 0.5, 17);
-    c.quadraticCurveTo(w - 19, 25, w - 19, h * 0.47);
-    c.lineTo(w - 19, h - 15); c.closePath(); c.fill();
-  });
-  const archMat = new THREE.MeshStandardMaterial({
-    map: archTex, roughness: 0.72,
-    emissive: new THREE.Color(0xffd082), emissiveMap: archEmTex, emissiveIntensity: 0.0,
-  });
-  archMat.userData.v16Night = 'louver';
-  patch(archMat, { kind: K.GENERIC });
-
-  const doaTex = makeCanvasTex(768, 512, (c, w, h) => {
-    c.fillStyle = '#e9e6df'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#39454c'; c.fillRect(w * 0.08, 26, w * 0.62, 62);                       // six-pane strip window
-    c.fillStyle = '#b9c2c4'; for (let i = 0; i <= 6; i++) c.fillRect(w * 0.08 + (i / 6) * (w * 0.62 - 6), 22, 6, 70);
-    c.fillRect(w * 0.08, 22, w * 0.62, 5); c.fillRect(w * 0.08, 87, w * 0.62, 5);
-    c.fillStyle = '#26292c'; c.font = 'bold 26px Georgia, serif'; c.textAlign = 'center';
-    c.fillText('DOA SELEPAS WUDUK', w * 0.44, 132);
-    c.fillStyle = '#6b6d6e';                                                                 // prayer text, only hinted at
-    for (let r = 0; r < 6; r++) c.fillRect(w * (0.12 + (r % 2) * 0.05), 152 + r * 19, w * (0.64 - (r % 3) * 0.08), 4);
-    const sky = c.createLinearGradient(0, 290, 0, h);
-    sky.addColorStop(0, 'rgba(217,170,142,0)'); sky.addColorStop(0.35, '#d3a68c'); sky.addColorStop(1, '#b98a74');
-    c.fillStyle = sky; c.fillRect(20, 290, w - 40, h - 300);
-    const range = (y, a, col, k) => { c.fillStyle = col; c.beginPath(); c.moveTo(20, h - 10); for (let x = 20; x <= w - 20; x += 12) c.lineTo(x, y - Math.abs(Math.sin(x * k) * a + Math.sin(x * k * 2.7) * a * 0.4)); c.lineTo(w - 20, h - 10); c.fill(); };
-    range(430, 44, '#8b7d78', 0.011); range(468, 40, '#5d5a5a', 0.017); range(496, 22, '#3a3b3c', 0.05);
-    c.fillStyle = '#3a3b3c'; for (const [x, y, r] of [[70, 440, 30], [120, 456, 22], [660, 446, 30], [610, 462, 20]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.fillRect(x - 3, y, 6, 60); }
-  });
-  const doaMat = new THREE.MeshStandardMaterial({ map: doaTex, roughness: 0.84 });
-  patch(doaMat, { kind: K.GENERIC });
-
-  // Outer SE front wall windows + horizontal top louver band (Photo #10!)
-  addBox(g, 0.16, 0.75, axW - 2.0, frontX + 0.08, 3.65, 0, M.louver, false);
-  for (let i = 0; i < 7; i++) {
-    const wz = -axW * 0.42 + (i / 6) * (axW * 0.84);
-    addBox(g, 0.14, 2.35, 1.9, frontX + 0.08, 2.0, wz, archMat, false);
-  }
-  // Outer NE (road/parking) wall: DOA mural + pointed-arch windows + stormwater drain & footbridge
-  const neWallZ = neSign * (axW * 0.5);
-  {
-    const B = makeBatch(), z = (o) => neWallZ + neSign * o;
-    const peach = new THREE.MeshStandardMaterial({ color: 0xd6b79c, roughness: 0.86 });
-    patch(peach, { kind: K.GENERIC });
-    const mx = splitU + annexLen - 4.2;
-    B.box(doaMat, 6.2, 3.4, 0.14, mx, 1.85, z(0.08));
-    // arched windows on a peach wall, a white pilaster after every second one, under a deep cream fascia
-    const a0 = splitU + 0.6, a1 = mx - 3.5, n = Math.max(4, Math.round((a1 - a0) / 2.15)), st = (a1 - a0) / n;
-    B.box(peach, a1 - a0, 3.35, 0.1, (a0 + a1) / 2, 1.83, z(0.05));
-    for (let i = 0; i < n; i++) B.box(archMat, 1.3, 2.3, 0.14, a0 + (i + 0.5) * st, 2.1, z(0.08));
-    for (let i = 0; i <= n; i += 2) B.box(M.whiteWall, 0.42, 3.4, 0.34, a0 + i * st, 1.85, z(0.17));
-    for (const x of [mx - 3.3, mx + 3.3]) B.box(M.whiteWall, 0.46, 3.4, 0.42, x, 1.85, z(0.2));
-    B.box(M.creamWall, annexLen + 0.6, 0.85, 0.95, splitU + annexLen / 2, 3.95, z(0.45));
-    B.box(M.concrete, annexLen + 0.7, 0.08, 1.05, splitU + annexLen / 2, 4.41, z(0.45));
-    // clipped shrubs along the foot of the wall
-    for (let x = a0 + 0.8; x < mx + 2.6; x += 1.5) {
-      const k = Math.abs(Math.sin(x * 12.9)), r = 0.25 + k * 0.06;      // knee high, so the footpath stays walkable
-      B.put(M.foliage, new THREE.DodecahedronGeometry(r, 1), B.at(x, 0.16 + r * 0.5, z(0.5 + k * 0.12), k, x));
-    }
-    B.flush(g);
-  }
-  // Concrete footpath & drain border along NE wall (full multi-row car park built right outside by buildPusatIslamJPHCarPark!)
-  addBox(g, annexLen + 2.0, 0.16, 2.6, splitU + annexLen * 0.5, 0.08, neWallZ + neSign * 1.45, M.concrete, false);
-
-  // === SW (LAKEFRONT) LONG RED COVERED WALKWAY NEXT TO LAKE GAZEBO (Photo #10 left side!) ===
-  const swZ = -neSign * (axW * 0.5 + 3.8);
-  const swL = annexLen + 3.5, swW = 3.8, swH = 2.80;
-  addBox(g, swL, 0.18, swW, splitU + annexLen * 0.5 + 0.6, 0.09, swZ, M.concrete, false);
-  const swRoof = new THREE.Mesh(new THREE.BoxGeometry(swL + 0.8, 0.09, swW + 0.9), M.brightRedRoof);
-  swRoof.position.set(splitU + annexLen * 0.5 + 0.6, swH + 0.25, swZ);
-  swRoof.rotation.x = -neSign * 0.12;
-  swRoof.castShadow = true; swRoof.receiveShadow = true;
-  g.add(swRoof);
-  const swPostGeo = new THREE.CylinderGeometry(0.068, 0.068, swH, 8);
-  for (let i = 0; i <= 6; i++) {
-    const px = splitU - 0.6 + (i / 6) * swL;
-    for (const ds of [-1, 1]) {
-      const p = new THREE.Mesh(swPostGeo, M.steelPost);
-      p.position.set(px, swH * 0.5, swZ + ds * (swW * 0.42));
-      p.castShadow = true; g.add(p);
-    }
-    if (i > 0 && i < 6 && i % 2 === 1) {
-      addBox(g, 1.2, 0.06, 0.16, px, swH + 0.10, swZ, M.lampTube, false);
-      addGlowPool(g, px, swZ, 5.2, M, 0.21);
-    }
-  }
-
-  g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_020_pusat_islam'; });
-  pi.add(g);
 }
 
 // Shared realistic Malaysian low-poly parked car helper (uses unified sculpted builder from v16_props.js!)
@@ -3823,7 +3312,7 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
 
   // Satellite Photo 11: Direct straight red barrel-arched covered walkway connecting JPH NE -> JP/JPA across the road!
   addWalkwaySegment(det, 2.0, 42.0, 11.5, 58.0, M, { arched: true, bright: true, overhead: true, width: 3.1, eaveH: 3.95 });
-  addWalkwaySegment(det, 11.0, 57.2, 22.0, 81.5, M, { arched: true, bright: true, width: 2.7, eaveH: 2.80 });
+  addWalkwaySegment(det, 11.0, 57.2, 15.7, 59.0, M, { arched: true, bright: true, width: 2.7, eaveH: 2.80 });
 
   // 2. PHOTO 5 — JTMK (BLD_roof_033_jtmk): curved building uses its native curved facade (no straight OBB pillars!);
   //    keep Photo 5 foreground curved interlocking brick footpath & wooden picnic benches on lawn north of JTMK.
@@ -4152,7 +3641,11 @@ function remakeKompleksSukan(root, M, patch, K) {
   const win = (...a) => std(windowTex(...a), {
     roughness: 0.2, metalness: 0.1, emissive: new THREE.Color(0xffdca8), emissiveMap: windowTex(...a, true), emissiveIntensity: 0,
   }, 'glass');
-  const winLow = win(5, 1, 0.3), winHall = win(4, 3, 0), doorMat = win(2, 1, 0.62);
+  const winLow = win(5, 1, 0.3), winHall = win(3, 2, 0), doorMat = win(2, 1, 0.62);
+  const steelDoor = std(makeCanvasTex(128, 192, (c, w, h) => {              // blue-grey double door with two small panes
+    c.fillStyle = '#8796a3'; c.fillRect(0, 0, w, h); c.strokeStyle = '#5f6c78'; c.lineWidth = 5; c.strokeRect(3, 3, w - 6, h - 6);
+    c.fillStyle = '#56626d'; c.fillRect(w / 2 - 2, 0, 4, h); c.fillStyle = '#1d262d'; c.fillRect(26, 24, 18, 52); c.fillRect(w - 44, 24, 18, 52);
+  }), { roughness: 0.55 });
   // rain streaks and algae: heavy on the bare concrete masts in every photo
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -4168,11 +3661,12 @@ function remakeKompleksSukan(root, M, patch, K) {
   const mastMat = std(stain('#b9b4a8', '38,38,36', 60, 0.5), { roughness: 0.93 });
   const muralMat = std(makeCanvasTex(512, 192, (c, w, h) => {
     c.fillStyle = '#39434d'; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++) {
-      const a = rnd() * 0.28;
-      c.fillStyle = rnd() > 0.45 ? `rgba(168,174,176,${a})` : `rgba(18,22,26,${a})`;
-      c.beginPath(); c.ellipse(rnd() * w, rnd() * h, 8 + rnd() * 46, 5 + rnd() * 26, rnd() * 3, 0, 7); c.fill();
+    const ink = ['176,186,184', '92,142,158', '150,96,116', '188,168,126', '20,24,30'];       // faded mural of players over a blue river
+    for (let i = 0; i < 150; i++) {
+      c.fillStyle = `rgba(${ink[i % 5]},${0.12 + rnd() * 0.4})`;
+      c.beginPath(); c.ellipse((0.1 + rnd() * 0.8) * w, (0.2 + rnd() * 0.6) * h, 4 + rnd() * 26, 3 + rnd() * 11, rnd() * 3, 0, 7); c.fill();
     }
+    c.strokeStyle = 'rgba(96,150,172,.75)'; c.lineWidth = 9; c.beginPath(); c.moveTo(30, h * 0.8); c.bezierCurveTo(w * 0.35, h * 0.62, w * 0.6, h * 0.95, w - 30, h * 0.78); c.stroke();
     c.strokeStyle = '#20272d'; c.lineWidth = 8; c.strokeRect(4, 4, w - 8, h - 8);
   }), { roughness: 0.9 });
   const signTex = (lines, w, h, px) => makeCanvasTex(w, h, (c) => {
@@ -4185,8 +3679,8 @@ function remakeKompleksSukan(root, M, patch, K) {
   const signMat = (t) => std(t, { roughness: 0.6, emissive: new THREE.Color(0xfff1d0), emissiveMap: t, emissiveIntensity: 0.16 }, 'sign');
   const wallSign = signMat(signTex(['KOMPLEKS', 'SUKAN'], 256, 192, 44));
   const edgeSign = signMat(signTex(['KOMPLEKS SUKAN'], 512, 72, 46));
-  const posterMat = std(null, { color: 0x3b3f66 });
-  const doorBlue = std(null, { color: 0x2f3f58, roughness: 0.6 });
+  const posterMat = std(null, { color: 0x4a3a63 });
+  const doorBlue = std(null, { color: 0x1b1e22, roughness: 0.5 }), boardBlue = std(null, { color: 0x2b5a9c, roughness: 0.8 });
 
   // --- batching: everything of one material ends up in one mesh ---
   const parts = new Map(), mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
@@ -4224,7 +3718,7 @@ function remakeKompleksSukan(root, M, patch, K) {
   const AW = 3.4, AH = 6.5, CH = 7.35;       // awning, annex parapet, centre parapet
   const HOOD = 10.35, HH = 12.9;             // hall sun-hood, hall parapet
   const WHITE = M.whiteWall;
-  const PINK = std(null, { color: 0xcba698, roughness: 0.87 }), BACK = std(null, { color: 0xb08373, roughness: 0.87 });
+  const PINK = std(null, { color: 0xcba698, roughness: 0.87 }), BACK = std(null, { color: 0xd3a088, roughness: 0.87 }), CREAM = std(null, { color: 0xf7e8d8, roughness: 0.87 });
   // ground storey: washed from above by the tubes under the covered walk (campus-sports-dusk.jpg)
   const LOW = std(null, {
     color: 0xb08373, roughness: 0.87, emissive: new THREE.Color(0xb07a55), emissiveIntensity: 0,
@@ -4234,7 +3728,7 @@ function remakeKompleksSukan(root, M, patch, K) {
       c.fillStyle = gr; c.fillRect(0, 0, w, h);
     }),
   }, 'hall');
-  const soffit = std(null, { color: 0xe9e6de, emissive: new THREE.Color(0x1d1c19), roughness: 0.75 });
+  const soffit = std(null, { color: 0xe9e6de, emissive: new THREE.Color(0x35332f), roughness: 0.75 });
 
   // ---------- masses ----------
   box(LOW, AX, 0, 0, AW, -HW, HW);
@@ -4251,17 +3745,19 @@ function remakeKompleksSukan(root, M, patch, K) {
   box(M.redFascia, -0.05, 0.12, CH - 0.32, CH, -CZ - 0.1, CZ + 0.1);
   box(LOW, BX, AX, 0, AW, -HW, HW);
   box(BACK, BX - 0.03, BX, 0, AW, -HW, HW);
+  box(CREAM, BX - 0.03, BX, AW, HH - 0.75, -HW, HW);
   box(PINK, BX, AX, AW, HH - 0.9, -HW, HW);
   for (const s of [-1, 1]) {
     box(PINK, BX, AX, HH - 0.9, HH, s * (HW - 0.25), s * HW);
     box(WHITE, BX - 0.12, AX + 0.12, HH, HH + 0.18, s * (HW - 0.33), s * (HW + 0.12));
   }
-  for (const [a, b] of [[AX - 0.25, AX], [BX, BX + 0.25]]) {
+  for (const [a, b] of [[AX - 0.25, AX]]) {
     box(PINK, a, b, HH - 0.9, HH, -HW, HW);
     box(WHITE, a - 0.1, b + 0.1, HH, HH + 0.18, -HW, HW);
   }
   const ridge = (AX + BX) / 2;
-  slab(M.brightRedRoof, BX + 0.25, HH - 0.75, ridge, HH - 0.15, 0.08, -HW + 0.25, HW - 0.25);
+  slab(M.brightRedRoof, BX - 0.75, HH - 0.8, ridge, HH - 0.15, 0.08, -HW + 0.25, HW - 0.25);          // runs out over the back wall
+  box(M.redFascia, BX - 0.95, BX - 0.75, HH - 1.02, HH - 0.76, -HW - 0.1, HW + 0.1);                    // with a red gutter
   slab(M.brightRedRoof, ridge, HH - 0.15, AX - 0.25, HH - 0.75, 0.08, -HW + 0.25, HW - 0.25);
 
   // ---------- front: two framed bays each side of the canopy ----------
@@ -4275,8 +3771,14 @@ function remakeKompleksSukan(root, M, patch, K) {
       rod(WHITE, [-0.1, AH, pz], [-0.1, AH + 0.75, pz], 0.06);
     }
     const wz = s * (CZ + bayW * 1.48);
-    box(winLow, 0, 0.07, 0.95, 2.6, wz - 2.05, wz + 2.05);
-    box(WHITE, 0, 0.2, 0.82, 0.95, wz - 2.15, wz + 2.15);
+    if (s < 0) {
+      box(winLow, 0, 0.07, 0.95, 2.6, wz - 2.05, wz + 2.05);
+      box(WHITE, 0, 0.2, 0.82, 0.95, wz - 2.15, wz + 2.15);
+    } else {                                                         // south wing: blue notice board and an outdoor unit
+      box(M.steelDark, 0, 0.05, 1.2, 2.5, wz - 1.1, wz + 1.1); box(boardBlue, 0.05, 0.08, 1.26, 2.44, wz - 1.04, wz + 1.04);
+      box(WHITE, 0.05, 0.42, 2.3, 2.85, wz - 2.3, wz - 1.5); box(M.steelDark, 0.42, 0.44, 2.35, 2.8, wz - 2.2, wz - 1.75);
+    }
+    box(M.concrete, 2.65, 2.85, 0, 0.95, Math.min(s * 9.3, s * 13.6), Math.max(s * 9.3, s * 13.6));   // low ramp wall
     // white entrance portal next to the outer mast
     const pz = s * (CZ + 1.95);
     for (const e of [-1, 1]) box(WHITE, 0, 0.75, 0, AW - 0.25, pz + e * 1.55 - 0.32, pz + e * 1.55 + 0.32);
@@ -4294,6 +3796,8 @@ function remakeKompleksSukan(root, M, patch, K) {
     box(winLow, 0, 0.07, 1.0, 2.75, s * 2.9 - 0.95, s * 2.9 + 0.95);
     box(posterMat, 0, 0.05, 1.45, 2.4, s * 5.4 - 0.75, s * 5.4 + 0.75);
   }
+  for (const z of [3.3, -1.5]) { box(WHITE, 0.05, 0.42, 3.0, 3.55, z - 0.42, z + 0.42); box(M.steelDark, 0.42, 0.44, 3.05, 3.5, z - 0.32, z + 0.14); }
+  box(M.brownRail, 0.7, 1.1, 0.55, 0.62, -4.6, -1.2); for (const z of [-4.3, -1.5]) box(M.steelDark, 0.72, 1.08, 0.16, 0.55, z - 0.04, z + 0.04);
   const plane = (mat, w, h, x, y, z) => {
     const p = new THREE.PlaneGeometry(w, h);
     p.rotateY(Math.PI / 2); p.translate(x, y, z);
@@ -4319,8 +3823,8 @@ function remakeKompleksSukan(root, M, patch, K) {
   slab(soffit, X0, Y0 - 0.07, X1 - 0.1, top(X1 - 0.1) - 0.07, 0.07, -KZ + 0.1, KZ - 0.1);
   for (const s of [-1, 1]) slab(M.redFascia, X0, Y0 + 0.05, X1 + 0.06, Y1 + 0.05, 0.36, s * KZ - 0.06, s * KZ + 0.06);
   box(M.redFascia, X1 - 0.06, X1 + 0.06, Y1 - 0.31, Y1 + 0.05, -KZ, KZ);
-  box(M.steelDark, X1 + 0.05, X1 + 0.1, Y1 - 0.3, Y1 + 0.28, 0.6, 5.0);
-  plane(edgeSign, 4.2, 0.5, X1 + 0.11, Y1 - 0.01, 2.8);
+  box(M.steelDark, X1 + 0.05, X1 + 0.1, Y1 - 0.3, Y1 + 0.28, -1.9, 2.5);
+  plane(edgeSign, 4.2, 0.5, X1 + 0.11, Y1 - 0.01, 0.3);
   for (const z of masts) {
     const N = 9, xa = MX + 0.33, xb = X1 - 0.35;
     const lower = [], upper = [];
@@ -4386,22 +3890,21 @@ function remakeKompleksSukan(root, M, patch, K) {
         f(winLow, c + 0.5, c + 1.5, 1.1, 2.4, 0.07);
       }
     }
-    const n = 4, w = (AX - BX) / n;
+    const n = 3, w = (AX - BX) / n;
     f(WHITE, AX - 0.55, AX, 0, HOOD - 0.1, 0.22);
     for (let i = 0; i < n; i++) {
       const x1 = AX - i * w, x0 = x1 - w, c = (x0 + x1) / 2;
       f(PINK, x0, x0 + 0.5, 0, HOOD - 0.1, 0.22);
-      f(winHall, c - 1.15, c + 1.15, 7.35, 9.85, 0.07);
-      f(M.tanTrim, c - 1.3, c + 1.3, 7.2, 7.35, 0.16);
+      f(winHall, c - 1.35, c + 1.35, 8.0, 10.1, 0.07);
+      f(M.tanTrim, c - 1.5, c + 1.5, 7.85, 8.0, 0.16);
       f(WHITE, x0 + 0.75, x1 - 0.75, 6.4, 6.52, 0.08);
       f(WHITE, x0 + 0.75, x1 - 0.75, 4.0, 4.12, 0.08);
-      f(i % 2 ? M.shutter : WHITE, c - 0.95, c + 0.95, 0.16, 2.4, 0.07);
+      f(steelDoor, c - 0.95, c + 0.95, 0.16, 2.5, 0.07);
     }
   }
   // sun-hood all round the hall, hung on short rods, over louvres on the front and back
   const hood = (x0, x1, z0, z1) => box(M.shutter, x0, x1, HOOD, HOOD + 0.12, z0, z1);
   hood(AX, AX + 1.3, -HW - 1.3, HW + 1.3);
-  hood(BX - 1.3, BX, -HW - 1.3, HW + 1.3);
   for (const s of [-1, 1]) {
     hood(BX, AX, Math.min(s * HW, s * (HW + 1.3)), Math.max(s * HW, s * (HW + 1.3)));
     for (let i = 0; i < 5; i++) {
@@ -4412,26 +3915,65 @@ function remakeKompleksSukan(root, M, patch, K) {
   const lb = (HW * 2) / 8;
   for (let i = 0; i < 8; i++) {
     const z = -HW + (i + 0.5) * lb;
-    for (const [wall, out] of [[AX, 1], [BX, -1]]) {
+    for (const [wall, out] of [[AX, 1]]) {
       box(M.louver, wall, wall + out * 0.06, 8.35, 10.0, z - lb / 2 + 0.45, z + lb / 2 - 0.45);
       box(PINK, wall, wall + out * 0.2, out > 0 ? AH : 0, HOOD, z + lb / 2 - 0.3, z + lb / 2 + (i < 7 ? 0.3 : 0));
       rod(M.redFascia, [wall, HOOD + 1.3, z], [wall + out * 1.15, HOOD + 0.1, z], 0.03, 5);
     }
   }
 
+  // ---------- back (photo from the field): low band, two beams, high louvres, door with a small canopy, store at the north ----------
+  const blades = std(makeCanvasTex(64, 128, (c, w, h) => { for (let j = 0; j < 10; j++) { const gr = c.createLinearGradient(0, j * h / 10, 0, (j + 1) * h / 10); gr.addColorStop(0, '#b4bab9'); gr.addColorStop(0.75, '#858d8e'); gr.addColorStop(1, '#4a5153'); c.fillStyle = gr; c.fillRect(0, j * h / 10, w, h / 10 + 1); } }), { roughness: 0.6 });
+  for (let i = 0; i < 8; i++) {
+    const z0 = -HW + i * lb, c = z0 + lb / 2, a = z0 + 0.3, b = z0 + lb - 0.3;
+    box(blades, BX - 0.08, BX, 9.0, 10.15, a + 0.3, b - 0.3);
+    for (let k = 0; k <= 7; k++) box(WHITE, BX - 0.12, BX, 8.95, 10.2, a + 0.27 + k * (b - a - 0.6) / 7, a + 0.33 + k * (b - a - 0.6) / 7);
+    box(CREAM, BX - 0.16, BX, 6.0, 6.2, a, b); box(CREAM, BX - 0.16, BX, AW - 0.08, AW + 0.12, a, b);
+    if (i < 7) { box(CREAM, BX - 0.34, BX, 0, HH - 1.2, z0 + lb - 0.28, z0 + lb + 0.28); rod(CREAM, [BX - 0.45, 10.7, z0 + lb], [BX - 0.45, HH - 1.0, z0 + lb], 0.07); }
+    if (i === 6) {
+      box(steelDoor, BX - 0.1, BX, 0.16, 2.5, c - 0.95, c + 0.95);
+      slab(M.brightRedRoof, BX - 1.0, 3.0, BX, 3.4, 0.06, c - 1.35, c + 1.35);
+      for (const e of [-1.2, 1.2]) rod(M.steelDark, [BX, 2.75, c + e], [BX - 0.8, 3.0, c + e], 0.03, 5);
+    }
+  }
+  {
+    const SX = BX - 15, Z0 = -HW, Z1 = 5, E = 2.95, T = 5.7, Y = (x) => E + (T - E) * (x - SX) / (BX - SX);
+    box(BACK, SX, BX, 0, E, Z0, Z1);
+    slab(M.brightRedRoof, SX - 1.1, Y(SX - 1.1), BX, T, 0.07, Z0 - 0.5, Z1 + 1.1); slab(M.roofUnder, SX - 1.05, Y(SX - 1.05) - 0.08, BX, T - 0.08, 0.03, Z0 - 0.45, Z1 + 1.05);
+    for (const z of [Z0 - 0.5, Z1 + 1.1]) slab(WHITE, SX - 1.1, Y(SX - 1.1) + 0.02, BX, T + 0.02, 0.26, z - 0.04, z + 0.04);
+    box(WHITE, SX - 1.16, SX - 1.08, Y(SX - 1.1) - 0.24, Y(SX - 1.1) + 0.02, Z0 - 0.5, Z1 + 1.1);
+    for (const z of [Z0 + 0.03, Z1 - 0.03]) { const g3 = new THREE.BufferGeometry(); const t = [[SX, E, z], [BX, E, z], [BX, T - 0.1, z]]; g3.setAttribute('position', new THREE.Float32BufferAttribute([...t[0], ...t[1], ...t[2], ...t[0], ...t[2], ...t[1]], 3)); g3.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2)); g3.computeVertexNormals(); put(M.redFascia, g3); }
+    box(M.concreteLight, SX - 1.6, BX, 0, 0.16, Z0 - 0.6, Z1 + 1.6);
+    const pane = win(3, 1, 0);
+    for (const z of [-17, -11.5, -6, -0.5]) box(pane, SX - 0.06, SX, 1.55, 2.35, z - 1.1, z + 1.1);
+    for (let i = 0; i < 4; i++) box(pane, BX - 12.6 + i * 3.2, BX - 11.5 + i * 3.2, 1.6, 2.35, Z1, Z1 + 0.06);
+    // black stands with rolled mats leaning on them, stacked crates, a loose goal net and frame
+    const mats = [0xb9b6ae, 0xa35a70, 0x2f6fae, 0xc7c3ba].map((color) => std(null, { color, roughness: 0.95 }));
+    for (let i = 0; i < 5; i++) {
+      const z = -13 + i * 3.4, x = SX - 1.0;
+      for (const e of [-0.75, 0.75]) { rod(M.steelDark, [x - 0.45, 0.16, z + e], [x - 0.05, 2.0, z + e * 0.7], 0.04, 5); rod(M.steelDark, [x + 0.45, 0.16, z + e], [x - 0.05, 2.0, z + e * 0.7], 0.04, 5); }
+      rod(M.steelDark, [x - 0.05, 2.0, z - 0.55], [x - 0.05, 2.0, z + 0.55], 0.04, 5); rod(M.steelDark, [x - 0.3, 0.9, z - 0.7], [x - 0.3, 0.9, z + 0.7], 0.035, 5);
+      slab(mats[i % 4], SX - 0.75, 0.2, SX - 0.15, 1.1, 0.14, z + 0.9, z + 2.1);
+    }
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 5; k++) box(i % 2 ? WHITE : M.concreteLight, BX - 2.6 - i * 1.3, BX - 1.5 - i * 1.3, 0.18 + k * 0.27, 0.42 + k * 0.27, Z1 + 0.35 + (k % 2) * 0.05, Z1 + 1.25);
+    for (const z of [15.6, 18.4]) { rod(M.steelDark, [BX - 0.5, 0, z], [BX - 0.5, 1.5, z], 0.03, 5); rod(M.steelDark, [BX - 1.5, 0, z], [BX - 0.5, 1.5, z], 0.03, 5); }
+    rod(M.steelDark, [BX - 0.5, 1.5, 15.6], [BX - 0.5, 1.5, 18.4], 0.03, 5);
+  }
+
   // ---------- island across the drive: flagpole plinth and picnic tables ----------
   const plinth = new THREE.CylinderGeometry(1.15, 1.6, 0.85, 4);
-  plinth.rotateY(Math.PI / 4); plinth.scale(0.7, 1, 1.3); plinth.translate(15.2, 0.48, 12.6);
+  plinth.rotateY(Math.PI / 4); plinth.scale(0.7, 1, 1.3); plinth.translate(15.2, 0.48, -4.8);
   put(WHITE, plinth);
-  for (const z of [11.9, 13.3]) rod(M.steelPost, [15.2, 0.85, z], [15.2, 6.6, z], 0.045, 8);
-  for (const z of [6.4, 9.6]) {
-    const x = 12.6;
-    box(M.brownRail, x - 0.42, x + 0.42, 0.78, 0.86, z - 0.95, z + 0.95);
+  for (const z of [-5.5, -4.1]) rod(M.walkPost, [15.2, 0.85, z], [15.2, 6.6, z], 0.045, 8);
+  const logTop = std(null, { color: 0xb06f38, roughness: 0.6 }), logLeg = std(null, { color: 0x3b2c22, roughness: 0.9 });
+  for (const z of [0.9, -9.6]) {
+    const x = 16;
+    box(logTop, x - 0.42, x + 0.42, 0.78, 0.86, z - 0.95, z + 0.95);
     for (const e of [-1, 1]) {
-      box(M.brownRail, x + e * 0.95 - 0.19, x + e * 0.95 + 0.19, 0.46, 0.53, z - 0.95, z + 0.95);
-      box(M.brownRail, x + e * 1.12 - 0.03, x + e * 1.12 + 0.03, 0.72, 1.02, z - 0.95, z + 0.95);
-      box(M.brownRail, x - 1.1, x + 1.1, 0.4, 0.47, z + e * 0.7 - 0.05, z + e * 0.7 + 0.05);
-      for (const d of [-1, 1]) box(M.brownRail, x + d * 0.75 - 0.05, x + d * 0.75 + 0.05, 0.05, 0.8, z + e * 0.7 - 0.05, z + e * 0.7 + 0.05);
+      box(logTop, x + e * 0.95 - 0.19, x + e * 0.95 + 0.19, 0.46, 0.53, z - 0.95, z + 0.95);
+      box(logTop, x + e * 1.12 - 0.03, x + e * 1.12 + 0.03, 0.72, 1.02, z - 0.95, z + 0.95);
+      box(logLeg, x - 1.1, x + 1.1, 0.4, 0.47, z + e * 0.7 - 0.05, z + e * 0.7 + 0.05);
+      for (const d of [-1, 1]) box(logLeg, x + d * 0.75 - 0.05, x + d * 0.75 + 0.05, 0.05, 0.8, z + e * 0.7 - 0.05, z + e * 0.7 + 0.05);
     }
   }
 
@@ -4602,6 +4144,43 @@ export function patchInstancesBuffer(S, buf) {
     }
   }
 
+  // Teaching ring: props of the old blocks that now stand inside a rebuilt wing or hang where a wall used to be
+  for (const [kind, info] of Object.entries(S.instances)) {
+    const room = /TREE_|palm/.test(kind) ? 2.6 : 0.5;
+    for (let i = 0; i < info.count; i++) {
+      const o = info.offset + i * stride;
+      if (insideTeachingRing(buf[o], buf[o + 2], room) || (kind === 'PROTO_ac_unit' && onOldTeachingBlock(buf[o], buf[o + 2]))) buf[o + 1] = -40;
+    }
+  }
+
+  // Pusat Islam: nothing may stand in the rebuilt halls, porches, lane or shed; two trees and the gazebo move aside
+  for (const [kind, info] of Object.entries(S.instances)) {
+    for (let i = 0; i < info.count; i++) {
+      const o = info.offset + i * stride, [u, v] = worldToPi(buf[o], buf[o + 2]);
+      if (u < -48 || u > 64 || Math.abs(v) > 40 || buf[o + 1] < -5) continue;
+      const to = kind === 'PROTO_ac_unit' ? (Math.abs(v) < 28 && u > -40 && u < 40 ? 'gone' : null)
+        : kind === 'TREE_Broadleaf' && Math.abs(u + 17.8) < 1 && v > 18 ? [-1.5, 29.5] : kind === 'TREE_Broadleaf' && Math.abs(u - 41.7) < 1 && v > -12 ? [42.5, -15.5]
+          : kind === 'PROTO_wakaf_gazebo' && Math.abs(u) < 2 ? [17, 32.2] : insidePusatIslam(buf[o], buf[o + 2], 0.4) ? 'gone' : null;
+      if (to === 'gone') buf[o + 1] = -40;
+      else if (to) [buf[o], buf[o + 2]] = piToWorld(...to);
+    }
+  }
+
+  // Kompleks Sukan (photos of the front, the back and the north side): no units on the back wall, clear front, trees off the store
+  for (const [kind, info] of Object.entries(S.instances)) {
+    const c = Math.cos(0.0175), n = Math.sin(0.0175);
+    for (let i = 0; i < info.count; i++) {
+      const o = info.offset + i * stride, X = buf[o] + 247.2, Z = buf[o + 2] - 309.6, x = X * c - Z * n, z = X * n + Z * c;
+      if (x < -60 || x > 26 || Math.abs(z) > 32) continue;
+      const at = (a, b) => Math.hypot(x - a, z - b) < 1.2;
+      let to = null;
+      if (kind === 'PROTO_ac_unit' && x < 2) buf[o + 1] = -40;
+      else if (/^PROTO_car/.test(kind) && x > 9 && x < 13 && z > -5 && z < 5) buf[o + 1] = -40;
+      else if (kind === 'TREE_Broadleaf') to = at(20, 2) ? [20.5, 17] : at(-39.2, 11.6) ? [-60, 13] : at(-52.2, -5.3) ? [-59, -3.5] : at(-41.8, -22.6) ? [-57.5, -22] : null;
+      if (to) { buf[o] = -247.2 + to[0] * c + to[1] * n; buf[o + 2] = 309.6 - to[0] * n + to[1] * c; }
+    }
+  }
+
   // #02 Bizz Mall props: apply identical transform so they stay attached to moved walls
   for (const kind of ['PROTO_ac_unit', 'PROTO_student_male', 'PROTO_student_female', 'PROTO_shrub']) {
     const info = S.instances[kind];
@@ -4662,8 +4241,8 @@ export function applyV16CampusFixes(root, patch, K) {
   // #04 JPH / IVORY INN + red metal roof + lakefront covered jetty & pier
   fixJPH(root, M, patch, K);
 
-  // #06 Pusat Islam: 7-arch clerestory drum + red skirt roof + U-shaped open-courtyard red-roofed annex + bolted FRP water tank
-  fixPusatIslam(root, M, patch, K);
+  // #06 Pusat Islam: prayer hall, courtyard annex, porches, motorcycle shed and the canopy over the road
+  buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, makeHipRoof, addGlowPool, addNightLight, addWalkAnchor });
 
   // #08 Cafeteria & Cafe Akademik: matching 1-storey open-air dining halls + Cafe Akademik adjoining car park
   fixCafeteria(root, M, patch, K);
@@ -4676,6 +4255,7 @@ export function applyV16CampusFixes(root, patch, K) {
   remakeJRKVComplex(root, M, patch, K);
   replaceKamsisCourtWithSeatingLawn(root, M);
   upgradeJP_JTMK_Kamsis(root, M, patch, K);
+  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
   upgradeAcademicAndWorkshops(root, M, patch, K);
   buildPusatIslamJPHCarPark(root, M, patch, K);
   buildExtraCampusCarParks(root, M, patch, K);
