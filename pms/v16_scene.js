@@ -11,6 +11,7 @@ import { buildDewan } from 'pms/v16_dewan.js';
 import { buildAkademik, placeAkademikProps } from 'pms/v16_akademik.js';
 import { buildGateCarPark, placeCarParkProps } from 'pms/v16_carpark.js';
 import { buildNorthBlocks, placeNorthProps } from 'pms/v16_north.js';
+import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -267,13 +268,13 @@ export function collectV16NightMaterials(scene) {
   });
 }
 export function setV16Night(lampK, winK) {
-  const on = lampK > 0.015;
+  const on = lampK > 0.015, dusk = Math.min(1, Math.max(0, (winK - 0.2) / 0.3)), paneK = winK * 0.78 * dusk * dusk * (3 - 2 * dusk);   // panes stay dark in the afternoon
   for (const m of _nightList) {
     const kind = m.userData.v16Night;
     if (kind === 'lamp') m.emissiveIntensity = lampK * 2.7;
     else if (kind === 'lantern') m.emissiveIntensity = lampK * 3.1;
     else if (kind === 'hall') m.emissiveIntensity = Math.max(lampK * 0.54, winK * 0.84);
-    else if (kind === 'glass') m.emissiveIntensity = winK * 0.78;
+    else if (kind === 'glass') m.emissiveIntensity = paneK;
     else if (kind === 'louver') m.emissiveIntensity = winK * 1.15;
     else if (kind === 'room') m.emissiveIntensity = m.userData.v16Day + (m.userData.v16Lit - m.userData.v16Day) * Math.min(1, lampK);
     else if (kind === 'sign') m.emissiveIntensity = 0.16 + lampK * 0.78;
@@ -3361,6 +3362,7 @@ export function patchInstancesBuffer(S, buf) {
   placeAkademikProps(S, buf);
   placeCarParkProps(S, buf);
   placeNorthProps(S, buf);
+  placeAdminProps(S, buf);
   placeQuartersProps(S, buf);
   placePoolProps(S, buf);
 
@@ -3465,6 +3467,7 @@ export function applyV16CampusFixes(root, patch, K) {
   replaceKamsisCourtWithSeatingLawn(root, M);
   upgradeJP_JTMK_Kamsis(root, M, patch, K);
   buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
+  buildAdmin(root, M, patch, K, { makeBatch, addGlowPool });
   upgradeAcademicAndWorkshops(root, M, patch, K);
   buildPusatIslamJPHCarPark(root, M, patch, K);
   buildExtraCampusCarParks(root, M, patch, K);

@@ -121,6 +121,11 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   for (const [a, r] of [[130, 106], [100, 96], [53, 100.5]]) { const [x, z] = at(a, r); addNightLight(walks, x, 4.2, z, 22, 34, 0xffd084); addGlowPool(walks, x, z, 6, M, 0.2); }
 }
 
+// the covered walk from the west end of the admin block to the north lawn stays whole
+const onAdminWalk = (x, z) => {
+  const t = Math.min(1, Math.max(0, ((x - 36.6) * 13.8 - (z + 188.8) * 11.6) / 325));
+  return Math.hypot(x - 36.6 - 13.8 * t, z + 188.8 + 11.6 * t) < 1.7;
+};
 // Porches, posts and old walkway pieces of the base model that belonged to the old blocks
 function clearLooseParts(root) {
   root.updateMatrixWorld(true);
@@ -132,7 +137,7 @@ function clearLooseParts(root) {
     for (let t = 0; t < idx.count; t += 3) {
       let x = 0, z = 0;
       for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, idx.getX(t + k)).applyMatrix4(o.matrixWorld); x += v.x / 3; z += v.z / 3; }
-      if (!onOldTeachingBlock(x, z)) keep.push(idx.getX(t), idx.getX(t + 1), idx.getX(t + 2));
+      if (!onOldTeachingBlock(x, z) || onAdminWalk(x, z)) keep.push(idx.getX(t), idx.getX(t + 1), idx.getX(t + 2));
     }
     if (keep.length < idx.count) o.geometry.setIndex(keep);
   });
