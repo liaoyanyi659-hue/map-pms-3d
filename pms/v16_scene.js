@@ -6,6 +6,7 @@ import { buildSculptedVehicle } from 'pms/v16_props.js';
 import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock } from 'pms/v16_ring.js';
 import { buildQuarters, placeQuartersProps } from 'pms/v16_quarters.js';
 import { buildPool, placePoolProps } from 'pms/v16_pool.js';
+import { buildJPHFront, placeJPHProps } from 'pms/v16_jph.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -961,85 +962,6 @@ function fixJPH(root, M, patch, K) {
   g.rotation.y = obb.ry;
 
   const halfW = obb.wid * 0.5;
-  const fz = frontSign * halfW;
-  const porchD = 7.4, porchW = 10.6, colH = 5.0;
-
-  // Front IVORY INN lobby + stairs + wheelchair ramp + barrel-vault porte-cochère
-  addBox(g, porchW + 8.0, 2.0, 0.5, 0, 1.0, fz + frontSign * 0.15, M.glass, false);
-  addBox(g, porchW + 8.0, 2.6, 0.5, 0, 3.65, fz + frontSign * 0.15, M.glass, false);
-  addBox(g, porchW + 6.0, 0.35, 3.4, 0, 2.05, fz + frontSign * 1.6, M.concreteLight);
-
-  const stairW = 4.6, stairStart = fz + frontSign * 5.6, stairEnd = fz + frontSign * 2.1;
-  const steps = 10;
-  for (let i = 0; i < steps; i++) {
-    const t = (i + 0.5) / steps;
-    const sz = stairStart + (stairEnd - stairStart) * t;
-    const sh = ((i + 1) / steps) * 2.15;
-    addBox(g, stairW, sh, Math.abs(stairEnd - stairStart) / steps + 0.08, 0, sh * 0.5, sz, M.tileFloor);
-  }
-  addBox(g, porchW + 1.2, 0.12, 2.2, 0, 0.06, fz + frontSign * 6.8, M.tileFloor, false);
-
-  for (const s of [-1, 1]) {
-    addBox(g, 0.14, 1.15, 3.8, s * (stairW * 0.5 + 0.12), 1.65, fz + frontSign * 3.85, M.brownRail);
-    addBox(g, 2.6, 1.0, 0.12, s * (stairW * 0.5 + 1.45), 2.70, fz + frontSign * 3.1, M.brownRail);
-    addBox(g, 0.45, 0.55, 0.45, s * (stairW * 0.5 + 0.55), 2.50, fz + frontSign * 2.75, M.brownRail, false);
-    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), M.foliage);
-    bush.position.set(s * (stairW * 0.5 + 0.55), 3.05, fz + frontSign * 2.75);
-    g.add(bush);
-  }
-
-  const rampSide = -frontSign;
-  const rampDeck = addBox(g, 6.8, 0.22, 1.6, rampSide * (porchW * 0.5 + 3.2), 1.15, fz + frontSign * 2.8, M.concreteDark);
-  rampDeck.rotation.z = rampSide * -0.22;
-  addBox(g, 7.0, 0.95, 0.10, rampSide * (porchW * 0.5 + 3.2), 1.65, fz + frontSign * 3.55, M.brownRail);
-
-  for (const sx of [-porchW * 0.44, porchW * 0.44]) {
-    addBox(g, 0.46, colH, 0.46, sx, colH * 0.5, fz + frontSign * (porchD - 0.5), M.creamWall);
-    addBox(g, 0.46, colH, 0.46, sx, colH * 0.5, fz + frontSign * 1.2, M.creamWall);
-    addBox(g, 0.48, 0.52, porchD, sx, colH + 0.1, fz + frontSign * (porchD * 0.5), M.creamWall);
-  }
-  addBox(g, porchW, 0.52, 0.48, 0, colH + 0.1, fz + frontSign * (porchD - 0.5), M.creamWall);
-
-  const vaultZ = fz + frontSign * (porchD * 0.5 + 0.2);
-  const vRoof = makeArchedRoof(porchD + 1.2, porchW + 1.2, 2.15, M.brightRedRoof, true, 20);
-  vRoof.position.set(0, colH + 0.25, vaultZ);
-  g.add(vRoof);
-
-  const ceilMat = M.hallGlow.clone(); ceilMat.side = THREE.DoubleSide;
-  const vCeil = makeArchedRoof(porchD + 0.8, porchW + 0.6, 2.02, ceilMat, true, 18);
-  vCeil.castShadow = false;
-  vCeil.position.set(0, colH + 0.12, vaultZ);
-  g.add(vCeil);
-  addBox(g, porchW - 0.8, 1.6, 0.28, 0, colH + 1.0, fz + frontSign * 0.8, M.creamWall, false);
-  for (const dx of [-2.4, 2.4]) for (const dz of [2.5, 5.2]) {
-    addBox(g, 0.28, 0.08, 0.28, dx, colH + 1.65, fz + frontSign * dz, M.lampTube, false);
-  }
-
-  const signTex = makeCanvasTex(256, 112, (c, w, h) => {
-    c.fillStyle = '#d4a328'; c.fillRect(0, 0, w, h * 0.74);
-    c.strokeStyle = '#997014'; c.lineWidth = 4; c.strokeRect(2, 2, w - 4, h * 0.74 - 4);
-    c.fillStyle = '#2d261a'; c.font = 'bold 34px system-ui, sans-serif';
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('IVORY INN', w * 0.5, h * 0.38);
-    c.fillStyle = '#256947'; c.fillRect(w * 0.15, h * 0.78, w * 0.70, h * 0.20);
-    c.fillStyle = '#eff5f0'; c.font = 'bold 13px system-ui, sans-serif';
-    c.fillText('JABATAN PELANCONGAN & HOSPITALITI', w * 0.5, h * 0.88);
-  });
-  const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.48 });
-  patch(signMat, { kind: K.GENERIC });
-  addBox(g, 2.3, 1.05, 0.10, 0, 4.75, fz + frontSign * 0.55, signMat, false);
-
-  const isl = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.4, 0.26, 20), M.kerbMat);
-  isl.scale.set(1.5, 1, 0.72);
-  isl.position.set(0, 0.13, fz + frontSign * 13.5);
-  isl.receiveShadow = true;
-  g.add(isl);
-  const islTop = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.9, 0.06, 20), M.turf);
-  islTop.scale.set(1.5, 1, 0.72);
-  islTop.position.set(0, 0.28, fz + frontSign * 13.5);
-  islTop.receiveShadow = true;
-  g.add(islTop);
-
   // === LAKEFRONT JETTY (photo from the JPH steps + satellite): gabled canopy down to the lake path, open crossing, two
   //     overlapping barrel canopies, then an uncovered railed deck. (An earlier photo shows this deck roofed, with kayaks.)
   const lakeSign = -frontSign; // faces SW toward Tasik PMS
@@ -1101,15 +1023,6 @@ function fixJPH(root, M, patch, K) {
     addNightLight(g, jx, 2.6, Zd(pathD + 4), 24, 40, 0xffd088);
     addWalkAnchor('jetty', g, jx, Zd(6), jx, Zd(d1 + 6), 0.32);
   }
-  addGlowPool(g, 0, fz + frontSign * 4.2, 8.5, M, 0.24);
-
-  // Side red arched covered walkway connecting right from porte-cochère (Photo 2 right side)
-  const wStart = new THREE.Vector3(-rampSide * (porchW * 0.5 + 0.2), 0, fz + frontSign * 5.0);
-  const wEnd = new THREE.Vector3(-rampSide * (porchW * 0.5 + 14.0), 0, fz + frontSign * 5.0);
-  g.updateMatrixWorld(true);
-  wStart.applyMatrix4(g.matrixWorld); wEnd.applyMatrix4(g.matrixWorld);
-  addWalkwaySegment(root, wStart.x, -wStart.z, wEnd.x, -wEnd.z, M, { arched: true, bright: true, width: 2.5, eaveH: 2.85 });
-
   // Flanking red octagonal lakeside gazebos (wakaf) on grass slope (Photo #6!)
   addWakafGazebo(root, -33.5, 7.5, M, 2.5, 2.5);
   addWakafGazebo(root, -8.5, -26.5, M, 2.5, 2.5);
@@ -3220,10 +3133,6 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
   const det = new THREE.Group();
   det.name = 'V16_JP_JTMK_Kamsis_Details';
 
-  // Satellite Photo 11: Direct straight red barrel-arched covered walkway connecting JPH NE -> JP/JPA across the road!
-  addWalkwaySegment(det, 2.0, 42.0, 11.5, 58.0, M, { arched: true, bright: true, overhead: true, width: 3.1, eaveH: 3.95 });
-  addWalkwaySegment(det, 11.0, 57.2, 15.7, 59.0, M, { arched: true, bright: true, width: 2.7, eaveH: 2.80 });
-
   // 2. PHOTO 5 — JTMK (BLD_roof_033_jtmk): curved building uses its native curved facade (no straight OBB pillars!);
   //    keep Photo 5 foreground curved interlocking brick footpath & wooden picnic benches on lawn north of JTMK.
   const pathPts = [[126, 78], [134, 86], [146, 92], [160, 94]];
@@ -4111,6 +4020,7 @@ export function patchInstancesBuffer(S, buf) {
       }
     }
   }
+  return placeJPHProps(S, buf);
 }
 
 // Generic porches and walkway posts of the base model that run into halls you can now enter: take out the triangles
@@ -4175,6 +4085,7 @@ export function applyV16CampusFixes(root, patch, K) {
   remakeKompleksSukan(root, M, patch, K);
   buildQuarters(root, M, patch, K, { makeBatch });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
+  buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addGlowPool });
 
   clearOldPartsInside(root, 'V16_DewanBesar', 46.6, 23.6, ['Life_Entrances']);
   clearOldPartsInside(root, 'V16_DewanBesar', 46.6, 21.3, ['Walkways']);

@@ -12,6 +12,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 - **Real-Site 3D Campus Landmarks（实景建筑建模）**
   - Reconstructed campus landmarks based on on-site & aerial photography: **Main Gate** (black granite monument, 3 flagpoles & guardhouse), **Dewan Besar**, **JP / JPA / Library teaching ring** (curved wings with open corridors), **Pusat Islam** (prayer hall, front porch with canopy over the road, foyer, open courtyard & lakeside vehicle shed), **HEP & Central Circular Red Walkway Ring**, **JPH / Ivory Inn & Tasik PMS Lake Jetty** (barrel canopies & open viewing deck), **Kompleks Sukan** (mast-hung entrance canopy, louvred hall & rear store), **JRKV Fan Complex & 2-Storey Circular Rotunda**, **JKM Industrial Workshops**, **Cafeteria & Cafe Akademik**, **Swimming Pool**, **Kamsis Hostels**, and **5 campus car parks**.
   - **Swimming pool** laid out from satellite imagery and two site photos: 25 × 12 m basin, L-shaped building with curved roof, arched entrance canopy, baluster wall and fan palms (heights and rooms are estimates).
+  - **JPH front**: vaulted drive-through porch, forecourt with planted island, and the straight barrel-roofed walkway over the road to the JP / Cafe Koi blocks, from satellite imagery and site photos (heights, column spacing and the covered stretch between the two blocks are estimates).
   - Staff quarters, the far south blocks and the small campus buildings follow the straight wings and hipped roofs seen on public satellite imagery; their floor counts and heights are estimates.
   - Unified Malaysian Colorbond standing-seam metal roof shaders with slope-aligned corrugations and sky Fresnel sheen.
 - **First-Person Ground Walk Mode（第一人称地面漫游）**
@@ -21,6 +22,8 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - Includes **9 instant landmark teleport presets** (Main Gate, Central Ring, JPH Lake Jetty, Pusat Islam Courtyard, Cafeteria, Cafe Akademik, JRKV Rotunda, Dewan Besar plaza, Dewan Besar hall) and live mini-map teleport.
 - **Sheltered Walking Route Finder（步行路线与有盖走廊导航）**
   - Compare **Shortest** vs **Prefer Covered Walkway** routes side-by-side with color-coded ribbons (emerald = covered/indoor, blue = open road), shelter percentage, camera ride-along preview, and shareable route links.
+- **Three languages（三语界面）**
+  - 中文 / English / Bahasa Melayu for the whole interface, including place cards, route list, messages and the About page.
 - **Dynamic Day / Dusk / Night & Weather（昼夜光影、天气与夜景氛围）**
   - Continuous 06:00–23:00 sun slider + live Malaysia Time (`UTC+8`) sync, Clear / Cloudy / Rain weather modes, planar lake reflections on **Tasik PMS**, warm courtyard & lakeside pier lanterns, and glowing architectural signage at night.
 - **Full Trilingual UI & Search（中 / EN / BM 全三语支持）**

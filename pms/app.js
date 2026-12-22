@@ -6,6 +6,7 @@ import {findPath} from 'pms/path.js';
 import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS} from 'pms/v16_scene.js';
 import {upgradeAllCampusPrototypes} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, SEARCH_ALIASES, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
+import {tr, allNames} from 'pms/i18n_text.js';
 import {createWalkController} from 'pms/walk.js';
 // PMS 3D 校园地图 — web viewer for the Blender campus model (v11: photo colours, floors and uses,
 // tree LOD by map cell, route drawn dashed where buildings hide it).
@@ -124,6 +125,7 @@ const state = {
 if (!QUALITY_MODES[state.quality]) state.quality = 'auto';
 if (!STR[state.lang]) state.lang = 'zh';
 const t = (k) => STR[state.lang][k] ?? STR.zh[k] ?? k;
+const tx = (zh, ...a) => tr(zh, state.lang, ...a);          // any Chinese text of the page or scene.json in the chosen language
 let walk = null;
 const auto = {
   level: clamp(store.get('autoLevel', LADDER.findIndex((o) => o.q === (IS_MOBILE ? 'mid' : 'high'))), 0, LADDER.length - 1),
@@ -257,7 +259,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance' });
 } catch (e) {
-  fail('这个浏览器无法启用 WebGL 2，暂时不能显示 3D 地图。请换用新版 Chrome / Safari / Edge。');
+  fail(tx('这个浏览器无法启用 WebGL 2，暂时不能显示 3D 地图。请换用新版 Chrome / Safari / Edge。'));
   throw e;
 }
 // v13: the Blender file renders with AgX and the "Medium High Contrast" look; three.js only has base
@@ -652,7 +654,7 @@ function standIn(geo, grow = 1) {
 
 const STUDENT_SHIRTS = [[.20,.46,.62],[.78,.84,.88],[.18,.48,.42],[.68,.36,.38],[.36,.44,.58],[.82,.74,.56],[.54,.44,.64],[.30,.46,.32]];
 function setupInstances(protoRoot, buf) {
-  patchInstancesBuffer(S, buf);
+  buf = patchInstancesBuffer(S, buf);
   upgradeAllCampusPrototypes(protoRoot);
   protoRoot.updateMatrixWorld(true);
   const pmats = new Set();
@@ -914,7 +916,7 @@ function buildLabels() {
     const id=ids[0],p=S.places[id],o=S.objects[key],box=pick.boxes.get(key);
     const fallback=short[id]||p?.name||o.label;
     const fn=p?.func||o.function;
-    const name=pinLabel(id,key,state.lang,fallback);
+    const name=pinLabel(id,key,state.lang,tx(fallback));
     const pos=box?box.getCenter(new THREE.Vector3()):b2t(...p.xy);
     pos.y=box?box.max.y+4:16;
     if(id==='tasik')pos.set(-26,4,122);
@@ -928,7 +930,7 @@ function buildLabels() {
 }
 function refreshLabels(){
   for(const l of labels){
-    const name=pinLabel(l.id,l.key,state.lang,l.fallback);
+    const name=pinLabel(l.id,l.key,state.lang,tx(l.fallback));
     const wasHidden=l.el.hidden;
     l.el.innerHTML=badge(l.id,l.fn)+esc(name);
     l.el.title=name;
@@ -995,52 +997,61 @@ function deselect() {
 
 function photoUrl(fn) { return photoFile(fn.replace(/\.[^.]+$/, '') + '.jpg'); }
 
+// second line of a name: the Malay or short name, left out when it only repeats the first line
+function subName(name, ms) {
+  const words = (v) => canon2(v).split(' ').filter(Boolean), have = new Set(words(name)), sub = tx(ms || '');
+  if (words(sub).every((w) => have.has(w))) return '';
+  const rest = sub.startsWith(name) ? sub.slice(name.length).match(/^\s*(?:[·/]\s*(.+)|\((.+)\))$/) : null;   // "Pusat Parcel · Bizz Mall" under "Pusat Parcel" -> "Bizz Mall"
+  return rest ? rest[1] || rest[2] : sub;
+}
+const canon2 = (v) => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
+
 function showCard(key, placeId) {
   const info = key ? S.objects[key] : null;
   let ids = info ? String(info.info_places || '').split(',').map((s) => s.trim()).filter((s) => S.places[s]) : [];
   if (placeId) ids = [placeId, ...ids.filter((i) => i !== placeId)];
   const first = ids.length ? S.places[ids[0]] : null;
   const unnamed = !info || /^Building_\d+$/.test(info.label || '');
-  let title = first ? first.name : info && !unnamed ? info.label : '未命名建筑';
-  if (info && !unnamed && info.label && !placeId) title = info.label;
-  if (unnamed && info && info.function === 'hostel' && !first) title = '宿舍楼';
-  const sub = [first?.ms || info?.label_ms, unnamed && info ? info.label.replace('_', ' ') : ''].filter(Boolean).join(' · ');
+  let name = first ? first.name : info && !unnamed ? info.label : '未命名建筑';
+  if (info && !unnamed && info.label && !placeId) name = info.label;
+  if (unnamed && info && info.function === 'hostel' && !first) name = '宿舍楼';
+  const title = tx(name), sub = [subName(title, first?.ms || info?.label_ms), unnamed && info ? tx('建筑 {0}', info.number || info.label.replace('Building_', '')) : ''].filter(Boolean).join(' · ');
   const chips = [];
   const fn = first?.func || info?.function;
-  if (first?.cat) chips.push(`<span class="chip cat">${esc(first.cat)}</span>`);
-  else if (fn) chips.push(`<span class="chip cat">${esc(FUNC_ZH[fn] || fn)}</span>`);
+  if (first?.cat) chips.push(`<span class="chip cat">${esc(tx(first.cat))}</span>`);
+  else if (fn) chips.push(`<span class="chip cat">${esc(tx(FUNC_ZH[fn] || fn))}</span>`);
   if (info?.building) {
     // v11: floors from data/building_info.csv: seen on a photo, or estimated from the height
     const seen = /^(照片|用户)/.test(info.floors_source || '');
-    if (info.floors) chips.push(`<span class="chip" title="${esc(info.floors_source || '')}">${info.floors} 层${seen ? '（照片）' : '（估计）'}</span>`);
-    if (info.height_m) chips.push(`<span class="chip">约 ${Math.round(info.height_m)} m 高${seen ? '' : '（估计）'}</span>`);
-    if (info.area_m2) chips.push(`<span class="chip">占地约 ${Math.round(info.area_m2).toLocaleString()} m²</span>`);
-  } else if (info?.area_m2) chips.push(`<span class="chip">面积约 ${Math.round(info.area_m2).toLocaleString()} m²</span>`);
+    if (info.floors) chips.push(`<span class="chip" title="${esc(tx(info.floors_source || ''))}">${esc(tx(seen ? '{0} 层（照片）' : '{0} 层（估计）', info.floors))}</span>`);
+    if (info.height_m) chips.push(`<span class="chip">${esc(tx(seen ? '约 {0} m 高' : '约 {0} m 高（估计）', Math.round(info.height_m)))}</span>`);
+    if (info.area_m2) chips.push(`<span class="chip">${esc(tx('占地约 {0} m²', Math.round(info.area_m2).toLocaleString()))}</span>`);
+  } else if (info?.area_m2) chips.push(`<span class="chip">${esc(tx('面积约 {0} m²', Math.round(info.area_m2).toLocaleString()))}</span>`);
   let html = `<div class="title">${esc(title)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}<div class="chips">${chips.join('')}</div>`;
   const openSt = first?.hours?.length ? checkOpenStatus(first.hours) : null;
   if (openSt !== null) html = html.replace('</div><div class="chips">', `</div><div class="chips"><span class="chip ${openSt ? 'open-now' : 'closed-now'}">${openSt ? '● ' + t('openNow') : '○ ' + t('closedNow')}</span>`);
-  if (info?.uses && info.uses !== title) html += `<p class="uses">用途：${esc(info.uses)}</p>`;
+  if (info?.uses && info.uses !== name) html += `<p class="uses">${esc(tx('用途：{0}', tx(info.uses)))}</p>`;
   ids.forEach((id, i) => {
     const p = S.places[id];
-    const head = i === 0 && p.name === title ? '' : `<h3>${ICON_ID[id] || ICON_FN[p.func] || '📍'} ${esc(p.name)} <span class="ms">${esc(p.ms || '')}</span></h3>`;
-    const hours = p.hours?.length ? `<table class="hours">${p.hours.map(([d, t]) => `<tr><td>${esc(d)}</td><td>${esc(t)}</td></tr>`).join('')}</table>` : '';
-    const photos = p.photos?.length ? `<div class="photos">${p.photos.map(([fn, cap]) =>
+    const head = i === 0 && p.name === name ? '' : `<h3>${ICON_ID[id] || ICON_FN[p.func] || '📍'} ${esc(tx(p.name))} <span class="ms">${esc(subName(tx(p.name), p.ms))}</span></h3>`;
+    const hours = p.hours?.length ? `<table class="hours">${p.hours.map(([d, h]) => `<tr><td>${esc(tx(d))}</td><td>${esc(tx(h))}</td></tr>`).join('')}</table>` : '';
+    const photos = p.photos?.length ? `<div class="photos">${p.photos.map(([fn, zh]) => [fn, tx(zh)]).map(([fn, cap]) =>
       `<figure data-src="${esc(photoUrl(fn))}" data-cap="${esc(cap)}"><img loading="lazy" src="${esc(photoUrl(fn))}" alt="${esc(cap)}"><figcaption>${esc(cap)}</figcaption></figure>`).join('')}</div>` : '';
-    html += `<div class="place">${head}${p.desc ? `<p>${esc(p.desc)}</p>` : ''}${hours}${photos}</div>`;
+    html += `<div class="place">${head}${p.desc ? `<p>${esc(tx(p.desc))}</p>` : ''}${hours}${photos}</div>`;
   });
   const sceneNumber=photoTargets.indexOf(info?.roof_id);
   if(info?.facade_note){
-    html+=`<div class="model-info"><strong>实景建模</strong><p>${esc(info.facade_note)}。尺寸和未拍摄面为估计值。</p>${sceneNumber>0?'<button class="ghost" data-compare>照片与模型对照</button>':''}</div>`;
+    html+=`<div class="model-info"><strong>${esc(tx('实景建模'))}</strong><p>${esc(tx('{0}。尺寸和未拍摄面为估计值。', tx(info.facade_note)))}</p>${sceneNumber>0?`<button class="ghost" data-compare>${esc(tx('照片与模型对照'))}</button>`:''}</div>`;
   }
   const extra={BLD_Building_34:'2-lake-male-hostel-A.jpg',BLD_Building_27:'7-female-hostel-1-cafe.jpg',
     BLD_Building_35:'6-behind-male-hostels.jpg',BLD_roof_041_jp_jpa_jmsk:'3-teaching-jp-jpa.jpg',
     BLD_roof_020_pusat_islam:'5-pusat-islam-lake.jpg',BLD_roof_006_sukan:'4-kompleks-sukan.jpg',
     BLD_Building_26:'v16-block34-walkway.jpg',BLD_roof_023h_hostel:'v16-block34-walkway.jpg'}[key];
-  if(extra)html+=`<div class="photos"><figure data-src="${photoFile(extra)}" data-cap="现场参考照片"><img src="${photoFile(extra)}" alt="现场参考照片"><figcaption>现场参考照片 · 点击放大</figcaption></figure></div>`;
-  const dest = destFor(key, placeId);
-  html += `<div class="row">${dest ? `<button class="primary" data-act="to">${esc(t('toHere'))}</button><button class="ghost" data-act="from">${esc(t('fromHere'))}</button>` : ''}<button class="ghost" data-act="link" title="复制链接" aria-label="复制链接">${icon('link',17)}</button><button class="ghost heart" aria-label="收藏地点" title="收藏地点">${icon('heart',17)}</button></div>`;
-  if (info?.source) html += `<p class="muted small">数据：${esc(info.outline_redrawn && !['roof_006','roof_020'].includes(info.roof_id)?'根据标注卫星图手工重描（v13），位置为估计值':SOURCE_ZH[info.source] || info.source)}${info.floors_source ? `；层数：${esc(info.floors_source)}` : ''}</p>`;
-  else if (!info) html += `<p class="muted small">位置按导览底图标注，示意。</p>`;
+  if(extra)html+=`<div class="photos"><figure data-src="${photoFile(extra)}" data-cap="${esc(tx('现场参考照片'))}"><img src="${photoFile(extra)}" alt="${esc(tx('现场参考照片'))}"><figcaption>${esc(tx('现场参考照片 · 点击放大'))}</figcaption></figure></div>`;
+  const dest = destFor(key, placeId || ids[0]);
+  html += `<div class="row">${dest ? `<button class="primary" data-act="to">${esc(t('toHere'))}</button><button class="ghost" data-act="from">${esc(t('fromHere'))}</button>` : ''}<button class="ghost" data-act="link" title="${esc(tx('复制链接'))}" aria-label="${esc(tx('复制链接'))}">${icon('link',17)}</button><button class="ghost heart" aria-label="${esc(tx('收藏地点'))}" title="${esc(tx('收藏地点'))}">${icon('heart',17)}</button></div>`;
+  if (info?.source) html += `<p class="muted small">${esc(tx('数据：{0}', tx(info.outline_redrawn && !['roof_006','roof_020'].includes(info.roof_id)?'根据标注卫星图手工重描（v13），位置为估计值':SOURCE_ZH[info.source] || info.source)))}${info.floors_source ? esc(tx('；层数：{0}', tx(info.floors_source))) : ''}</p>`;
+  else if (!info) html += `<p class="muted small">${esc(tx('位置按导览底图标注，示意。'))}</p>`;
   const body = $('#cardBody');
   body.innerHTML = html;
   favoriteButton(body,placeId || ids[0] || key);
@@ -1053,7 +1064,7 @@ function showCard(key, placeId) {
   body.querySelector('[data-act="to"]')?.addEventListener('click', () => startRoute(null, dest[0]));
   body.querySelector('[data-act="from"]')?.addEventListener('click', () => startRoute(dest[0], null));
   body.querySelector('[data-act="link"]')?.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(location.href); toast('链接已复制'); } catch { toast(location.href); }
+    try { await navigator.clipboard.writeText(location.href); toast(tx('链接已复制')); } catch { toast(location.href); }
   });
 }
 
@@ -1157,7 +1168,7 @@ function renderCompareSheet(){
   $('#compare').innerHTML=`<div class="index">${esc(t('compareLbl'))}　${num(slide+1)} / ${num(viewpoints.length)}</div>
     <h2>${esc(title)}</h2><p class="muted">${esc(ms)} · ${esc(t('tapZoom'))}</p>
     <button class="picture"><img src="${url}" alt="${esc(title)}"></button>
-    ${model?.facade_note?`<div class="model-info"><strong>${esc(t('modelDetail'))}</strong>${esc(model.facade_note)}</div>`:''}`;
+    ${model?.facade_note?`<div class="model-info"><strong>${esc(t('modelDetail'))}</strong>${esc(tx(model.facade_note))}</div>`:''}`;
   $('#compare .picture').onclick=()=>{pauseTour();openPhoto(url,title+' · '+ms)};
 }
 function showScene(index){
@@ -1182,13 +1193,13 @@ function directory(){
   const rows=[];
   for(const [id,p] of Object.entries(S.places)){
     const o=S.objects[p.obj];
-    rows.push({id,key:p.obj,name:p.name,ms:p.ms,fn:p.func,cat:p.cat,extra:[p.desc,o?.number,o?.roof_id,p.obj,id,SEARCH_ALIASES[id]||''].join(' ')});
+    rows.push({id,key:p.obj,name:p.name,ms:p.ms,fn:p.func,cat:p.cat,extra:[p.desc,tx(p.desc),allNames(p.name),o?.number,o?.roof_id,p.obj,id,SEARCH_ALIASES[id]||''].join(' ')});
   }
   for(const [key,o] of Object.entries(S.objects)){
-    if(!o.building || o.info_places)continue;
+    if(!o.building || o.info_places || o.gone)continue;
     const named=!o.label.startsWith('Building_');
-    rows.push({key,id:null,name:named?o.label:'建筑 '+o.number,ms:o.label_ms||o.label,fn:o.function,
-      cat:named?'学生宿舍':'其他建筑',extra:[key,o.roof_id,o.number, o.label,named?'hostel 宿舍 Kamsis':''].join(' ')});
+    rows.push({key,id:null,name:named?o.label:tx('建筑 {0}',o.number),ms:o.label_ms||o.label.replace('_',' '),fn:o.function,
+      cat:named?'学生宿舍':'其他建筑',extra:[key,o.roof_id,o.number, o.label,allNames(o.label),named?'hostel 宿舍 Kamsis':''].join(' ')});
   }
   return rows;
 }
@@ -1213,12 +1224,12 @@ function buildList(){
     host.insertAdjacentHTML('beforeend',`<div class="grp">${esc(gLbl)} · ${list.length}</div>`);
     list.forEach(x=>host.append(listItem(x)));
   }
-  if(!rows.length)host.innerHTML=`<p class="muted">${filter==='收藏'&&!q?'打开地点卡片，点击爱心即可收藏。':'没有匹配的地点。试试 Blok A 或 JTMK。'}</p>`;
+  if(!rows.length)host.innerHTML=`<p class="muted">${esc(tx(filter==='收藏'&&!q?'打开地点卡片，点击爱心即可收藏。':'没有匹配的地点。试试 Blok A 或 JTMK。'))}</p>`;
   host.scrollTop=0;
 }
 function listItem(x){
   const b=document.createElement('button');
-  b.innerHTML=badge(x.id,x.fn)+`<span><span class="nm">${esc(x.name)}</span><span class="ms">${esc(x.ms)}</span></span>` +icon(favorites.has(x.id||x.key)?'heart':'next',16);
+  b.innerHTML=badge(x.id,x.fn)+`<span><span class="nm">${esc(tx(x.name))}</span><span class="ms">${esc(subName(tx(x.name),x.ms))}</span></span>` +icon(favorites.has(x.id||x.key)?'heart':'next',16);
   b.onclick=()=>select(x.key,x.id);
   return b;
 }
@@ -1235,7 +1246,7 @@ function favoriteButton(body,id){
   btn.onclick=()=>{
     if(favorites.has(id))favorites.delete(id);else favorites.add(id);
     store.set('saved',[...favorites]);sync();
-    toast(favorites.has(id)?'已加入收藏':'已移除收藏');
+    toast(tx(favorites.has(id)?'已加入收藏':'已移除收藏'));
   };sync();
 }
 function fmtHour(h) { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return `${String(hh).padStart(2,'0')}:${String(mm%60).padStart(2,'0')}`; }
@@ -1349,12 +1360,21 @@ function buildRouteGraph() {
   fillRouteSelects();
 }
 
+// name of a start / destination in the chosen language
+function destLabel(d) {
+  const m = d[1].match(/^Building_(\d+) · (.+)$/), p = S.places[d[0]], o = S.objects[d[2]];
+  if (m) return tx('建筑 {0}', m[1]) + ' · ' + tx(m[2]);
+  if (state.lang === 'zh') return d[1];
+  const name = tx(p ? p.name : o.label), sub = subName(name, p ? p.ms : o.label_ms);
+  return sub ? name + ' · ' + sub : name;
+}
+
 function fillRouteSelects(qRaw = '') {
   const q = canon(qRaw);
-  const matchDest = (d) => !q || canon(d[1] + ' ' + d[0] + ' ' + (SEARCH_ALIASES[d[0]] || '') + ' ' + (S.objects[d[2]]?.label_ms || '')).includes(q);
+  const matchDest = (d) => !q || canon(d[1] + ' ' + destLabel(d) + ' ' + allNames(S.places[d[0]]?.name || S.objects[d[2]]?.label) + ' ' + d[0] + ' ' + (SEARCH_ALIASES[d[0]] || '') + ' ' + (S.objects[d[2]]?.label_ms || '')).includes(q);
   const places = R.dests.filter((d) => !d[0].startsWith('BLD_') && matchDest(d));
   const blds = R.dests.filter((d) => d[0].startsWith('BLD_') && matchDest(d)).sort((a,b)=>Number(b[1].includes('宿舍'))-Number(a[1].includes('宿舍')));
-  const opts = (list) => list.map((d) => `<option value="${esc(d[0])}">${esc(d[1])}</option>`).join('');
+  const opts = (list) => list.map((d) => `<option value="${esc(d[0])}">${esc(destLabel(d))}</option>`).join('');
   for (const id of ['#routeFrom', '#routeTo']) {
     const sel = $(id), keep = sel.value;
     let pList = places, bList = blds;
@@ -1362,9 +1382,9 @@ function fillRouteSelects(qRaw = '') {
       const kd = destById.get(keep);
       if (kd) (kd[0].startsWith('BLD_') ? (bList = [kd, ...bList]) : (pList = [kd, ...pList]));
     }
-    const html = (pList.length ? `<optgroup label="地点 / Places">${opts(pList)}</optgroup>` : '') +
-      (bList.length ? `<optgroup label="其他建筑 / Blocks">${opts(bList)}</optgroup>` : '');
-    sel.innerHTML = (id === '#routeFrom' && state.me?.near ? '<option value="__me">📍 我的位置</option>' : '') + html;
+    const html = (pList.length ? `<optgroup label="${esc(tx('地点'))}">${opts(pList)}</optgroup>` : '') +
+      (bList.length ? `<optgroup label="${esc(tx('其他建筑'))}">${opts(bList)}</optgroup>` : '');
+    sel.innerHTML = (id === '#routeFrom' && state.me?.near ? `<option value="__me">📍 ${esc(tx('我的位置'))}</option>` : '') + html;
     sel.insertAdjacentHTML('afterbegin',`<option value="">${esc(id==='#routeFrom'?t('pickFrom'):t('pickTo'))}</option>`);
     sel.value=[...sel.options].some(o=>o.value===keep)?keep:'';
   }
@@ -1461,7 +1481,7 @@ function rideFrame(now){
 }
 const endMarkers= ['起','终'].map((s,i)=>{
   const node=document.createElement('span'); node.className='endpoint '+(i?'end':'');
-  node.textContent=s;node.hidden=true;document.body.append(node);return node;
+  node.textContent=tx(s);node.dataset.zh=s;node.hidden=true;document.body.append(node);return node;
 });
 function drawEnds(){
   let first;
@@ -1481,7 +1501,7 @@ function wireTrip(){
   $('#ride').onclick=()=>{
     if(!trip||riding)return stopRide();
     followTrip(trip.f>=1?0:trip.f,true);
-    riding=true;rideLast=performance.now();$('#ride').textContent='暂停预览';
+    riding=true;rideLast=performance.now();$('#ride').textContent=t('pauseRide');
   };
   $('#scrub').oninput=e=>{stopRide();followTrip(+e.target.value/1000);stopRide()};
   $('#routeStart').onclick=()=>{stopRide();followTrip(0,true);stopRide()};
@@ -1496,10 +1516,10 @@ function wireTrip(){
   $('#routeFilter')?.addEventListener('input', (e) => fillRouteSelects(e.target.value));
   $('#routeCopy')?.addEventListener('click', async () => {
     const f = $('#routeFrom').value, to = $('#routeTo').value;
-    if (!f || !to || f === '__me') return toast('请先选择校内起终点');
+    if (!f || !to || f === '__me') return toast(tx('请先选择校内起终点'));
     const hash = '#r=' + encodeURIComponent(f) + ',' + encodeURIComponent(to) + ',' + mode;
     history.replaceState(null, '', hash);
-    try { await navigator.clipboard.writeText(location.href); toast('路线链接已复制'); } catch { toast(location.href); }
+    try { await navigator.clipboard.writeText(location.href); toast(tx('路线链接已复制')); } catch { toast(location.href); }
   });
 }
 
@@ -1515,7 +1535,7 @@ function clearRoute() {
   for(const b of routeFx.beacons)b.material.dispose();wake();
   for (const c of [...routeFx.group.children]) { c.geometry.dispose(); routeFx.group.remove(c); }   // shared: dispose twice is harmless
   routeFx.beacons = [];
-  $('#routeResult').innerHTML = '沿校园道路和有盖走廊计算最短步行路线（按 4.8 km/h）。';
+  $('#routeResult').textContent = tx('沿校园道路和有盖走廊计算最短步行路线（按 4.8 km/h）。');
 }
 
 function ribbon(points, segs = []) {
@@ -1566,9 +1586,9 @@ function beacon(p, rgb) {
 function runRoute() {
   const from = $('#routeFrom').value, to = $('#routeTo').value;
   clearRoute();
-  if (from==='__me'&&!state.me?.near){$('#routeResult').textContent='请重新定位或选择校内起点。';return}
-  if (!from || !to){$('#routeResult').textContent='请选择起点和终点。';return}
-  if (from === to) { $('#routeResult').textContent = '起点和终点是同一个地方。'; return; }
+  if (from==='__me'&&!state.me?.near){$('#routeResult').textContent = tx('请重新定位或选择校内起点。');return}
+  if (!from || !to){$('#routeResult').textContent = tx('请选择起点和终点。');return}
+  if (from === to) { $('#routeResult').textContent = tx('起点和终点是同一个地方。'); return; }
   const dTo = destById.get(to);
   const targets = new Set(R.access[dTo[2]] || []);
   let sources, startPt = null;
@@ -1579,10 +1599,10 @@ function runRoute() {
   } else {
     sources = (R.access[destById.get(from)[2]] || []).map((i) => [i, 0]);
   }
-  if (!sources.length || !targets.size) { $('#routeResult').textContent = '这个地点还没有连上步行网络。'; return; }
+  if (!sources.length || !targets.size) { $('#routeResult').textContent = tx('这个地点还没有连上步行网络。'); return; }
   const res = findPath(adj,sources,targets,mode==='cover');
-  if (!res) { $('#routeResult').textContent = '没有找到路线。'; return; }
-  if(res.dist<.5){$('#routeResult').textContent='两个地点共用同一出入口，请按现场标示前往。';return}
+  if (!res) { $('#routeResult').textContent = tx('没有找到路线。'); return; }
+  if(res.dist<.5){$('#routeResult').textContent = tx('两个地点共用同一出入口，请按现场标示前往。');return}
   const altMode = mode === 'cover' ? 'short' : 'cover';
   const altRes = findPath(adj, sources, targets, altMode === 'cover');
   const pts = res.path.map((i) => b2t(R.nodes[i][0], R.nodes[i][1], 0.9));
@@ -1620,7 +1640,7 @@ function startRoute(fromId, toId) {
   openSheet('route');
   if (fromId && toId) runRoute();
   else if (toId && state.me?.near) runRoute();
-  else toast(fromId ? '再选一个目的地' : '再选一个出发地点');
+  else toast(tx(fromId ? '再选一个目的地' : '再选一个出发地点'));
 }
 
 // ---------------------------------------------------------------- my location
@@ -1630,10 +1650,10 @@ function nearCampus(x, y) {
   return x > Math.min(...xs) - 400 && x < Math.max(...xs) + 400 && y > Math.min(...ys) - 400 && y < Math.max(...ys) + 400;
 }
 function locate() {
-  if (!('geolocation' in navigator)) return toast('这个浏览器不支持定位');
-  if (!isSecureContext) return toast('定位需要 HTTPS 网址（或在本机 localhost 打开）');
+  if (!('geolocation' in navigator)) return toast(tx('这个浏览器不支持定位'));
+  if (!isSecureContext) return toast(tx('定位需要 HTTPS 网址（或在本机 localhost 打开）'));
   if (state.me?.near) { flyTo(b2t(state.me.x, state.me.y, 0), 220); return; }
-  toast('正在定位…');
+  toast(tx('正在定位…'));
   if (watchId !== null) return;
   watchId = navigator.geolocation.watchPosition((p) => {
     const O = S.origin;
@@ -1662,11 +1682,11 @@ function locate() {
     fillRouteSelects();
     if (firstFix) {
       firstFix = false;
-      if (near) { flyTo(b2t(x, y, 0), 260); toast(`已定位（精度约 ${Math.round(p.coords.accuracy)} m）`); }
-      else toast(`你现在离校园约 ${(Math.hypot(x - S.campus_centre[0], y - S.campus_centre[1]) / 1000).toFixed(1)} km，到校园后蓝点才会出现`, 4200);
+      if (near) { flyTo(b2t(x, y, 0), 260); toast(tx('已定位（精度约 {0} m）', Math.round(p.coords.accuracy))); }
+      else toast(tx('你现在离校园约 {0} km，到校园后蓝点才会出现', (Math.hypot(x - S.campus_centre[0], y - S.campus_centre[1]) / 1000).toFixed(1)), 4200);
     }
   }, (err) => {
-    toast(err.code === 1 ? '没有定位权限：请在浏览器设置里允许定位' : '暂时无法定位，请稍后再试');
+    toast(tx(err.code === 1 ? '没有定位权限：请在浏览器设置里允许定位' : '暂时无法定位，请稍后再试'));
     navigator.geolocation.clearWatch(watchId); watchId = null; firstFix = true;
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
@@ -1684,10 +1704,23 @@ function wireUI() {
     const my = getMalaysiaTime();
     const h = clamp(my.getHours() + my.getMinutes() / 60, 6.0, 23.0);
     state.sunHour = h; applyLook(false);
-    toast(`已同步马来西亚时间 ${fmtHour(my.getHours() + my.getMinutes() / 60)}`);
+    toast(tx('已同步马来西亚时间 {0}', fmtHour(my.getHours() + my.getMinutes() / 60)));
   });
+  // texts and tooltips written in index.html (in Chinese): remembered once, then shown in the chosen language
+  const HAN = /[\u4e00-\u9fff]/, fixed = [];
+  for (const e of document.body.querySelectorAll('*')) {
+    if (e.closest('script,#loading,#labels,#credits,select')) continue;
+    for (const a of ['title', 'aria-label', 'placeholder']) if (HAN.test(e.getAttribute(a) || '')) { const zh = e.getAttribute(a); fixed.push(() => e.setAttribute(a, tx(zh))); }
+    for (const n of e.childNodes) if (n.nodeType === 3 && HAN.test(n.nodeValue)) { const [, a, zh, b] = n.nodeValue.match(/^(\s*)([\s\S]*?)(\s*)$/); fixed.push(() => { n.nodeValue = a + tx(zh) + b; }); }
+  }
+  const credits = () => { $('#credits').innerHTML = [...S.credits,'手工轮廓及实景导览补充照片来自项目提供的标注图与现场照片。'].map(c=>`<li>${esc(tx(c))}</li>`).join(''); };
   function applyLang() {
     store.set('lang', state.lang);
+    document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
+    document.title = tx('PMS 3D 校园地图 v16（非官方）');
+    fixed.forEach((f) => f()); credits();
+    for (const m of endMarkers) m.textContent = tx(m.dataset.zh);
+    if (!trip) $('#routeResult').textContent = tx('沿校园道路和有盖走廊计算最短步行路线（按 4.8 km/h）。');
     const L = STR[state.lang];
     $('#langBtn').innerHTML = icon('globe', 16) + '<span>' + LANG_LABEL[state.lang] + '</span>';
     $('.brand strong').textContent = L.brand;
@@ -1757,7 +1790,7 @@ function wireUI() {
   $('#routeSwap').addEventListener('click', () => {
     const a = $('#routeFrom'), b = $('#routeTo');
     const av = a.value, bv = b.value;
-    if(av==='__me')return toast('定位只能用作起点');
+    if(av==='__me')return toast(tx('定位只能用作起点'));
     const active=!!trip;a.value=bv;b.value=av;clearRoute();if(active)runRoute();
   });
   $('#photoViewer .close').addEventListener('click', () => { $('#photoViewer').hidden = true; });
@@ -1789,8 +1822,6 @@ function wireUI() {
     else { controls.maxPolarAngle = 1.51; flyTo(controls.target, d, { polar: 0.95 }); }
   });
 
-  $('#credits').innerHTML = [...S.credits,'手工轮廓及实景导览补充照片来自项目提供的标注图与现场照片。'].map(c=>`<li>${esc(c)}</li>`).join('');
-
   // tap (not drag) on the map: pick a building or place
   wireExplore();
   walk = createWalkController({
@@ -1813,7 +1844,7 @@ function wireUI() {
     if (moved > 8 || dt > 600) return;
     const r = cv.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    const hit = ray.intersectObjects(pick.meshes, false).find((h) => h.object.visible);
+    const hit = ray.intersectObjects(pick.meshes, false).find((h) => h.object.visible && !S.objects[h.object.userData.key]?.gone);
     const key = hit?.object.userData.key;
     if (key) select(key, null);
     else if ($('#sheet-card').classList.contains('open')) closeSheets();
@@ -1961,9 +1992,9 @@ function frame(now) {
     if ($('#sheet-sky').classList.contains('open')) {
       const i = renderer.info.render;
       const st = LADDER[auto.level];
-      const mode = state.quality === 'auto' ? `自动（${QUALITY[st.q].label}${st.mirror ? '＋倒影' : ''}） · ` : '';
-      const fps = now - wakeT < 1000 ? `${Math.round(frames * 1000 / (now - fpsT))} fps` : '静止时降帧省电';
-      $('#perf').textContent = `${mode}${fps} · ${(i.triangles / 1e6).toFixed(2)} M 三角面 · ${i.calls} 次绘制 · 像素比 ${renderer.getPixelRatio()}`;
+      const mode = state.quality === 'auto' ? tx('自动（{0}）', tx(QUALITY[st.q].label) + (st.mirror ? tx('＋倒影') : '')) + ' · ' : '';
+      const fps = now - wakeT < 1000 ? `${Math.round(frames * 1000 / (now - fpsT))} fps` : tx('静止时降帧省电');
+      $('#perf').textContent = `${mode}${fps} · ${tx('{0} M 三角面 · {1} 次绘制 · 像素比 {2}', (i.triangles / 1e6).toFixed(2), i.calls, renderer.getPixelRatio())}`;
     }
     frames = 0; fpsT = now;
   }
@@ -1971,12 +2002,13 @@ function frame(now) {
 
 // ---------------------------------------------------------------- start
 async function main() {
+  $('#loading strong').textContent = tx('PMS 校园地图'); $('#loadText').textContent = tx('正在加载…');
   const prog = { campus: 0, protos: 0, inst: 0 };
   const WGT = { campus: 0.78, protos: 0.08, inst: 0.14 };
   const upd = () => {
     const p = Object.keys(WGT).reduce((a, k) => a + WGT[k] * prog[k], 0);
     $('#loadBar').style.width = (p * 92).toFixed(0) + '%';
-    $('#loadText').textContent = `正在加载校园 3D 模型… ${(p * 100).toFixed(0)}%`;
+    $('#loadText').textContent = tx('正在加载校园 3D 模型… {0}%', (p * 100).toFixed(0));
   };
   S = await (await fetch(asset(DATA + 'scene.json'))).json();
   R = S.routes;
@@ -1995,14 +2027,14 @@ async function main() {
     fetchBuf(DATA + 'protos.glb', (f) => { prog.protos = f; upd(); }),
     fetchBuf(DATA + 'instances.bin', (f) => { prog.inst = f; upd(); }),
   ]);
-  $('#loadText').textContent = '正在解压模型…';
+  $('#loadText').textContent = tx('正在解压模型…');
   const loader = new GLTFLoader();
   const draco = new DRACOLoader().setDecoderPath({js:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'),wasm:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm')});
   loader.setDRACOLoader(draco);
   const [campus,protos] = await Promise.all([loader.parseAsync(cb, DATA),loader.parseAsync(pb, DATA)]);
   draco.dispose();
   $('#loadBar').style.width = '96%';
-  $('#loadText').textContent = '正在搭建场景…';
+  $('#loadText').textContent = tx('正在搭建场景…');
   await new Promise((r) => setTimeout(r, 0));
 
   setupCampus(campus.scene);
@@ -2075,7 +2107,7 @@ async function main() {
     if (!m) return false;
     let id;try{id=decodeURIComponent(m[2])}catch{return false}
     if (m[1] === 'p' && Object.hasOwn(S.places,id)) { if (state.selPlace !== id) select(S.places[id].obj, id); return true; }
-    if (m[1] === 'o' && Object.hasOwn(S.objects,id)) { if (state.sel !== id || state.selPlace) select(id, null); return true; }
+    if (m[1] === 'o' && Object.hasOwn(S.objects,id) && !S.objects[id].gone) { if (state.sel !== id || state.selPlace) select(id, null); return true; }
     return false;
   };
   addEventListener('hashchange', openHash);
@@ -2086,5 +2118,5 @@ async function main() {
 
 main().catch((e) => {
   console.error(e);
-  fail('加载失败：' + (e.message || e) + '。请换用新版 Chrome / Edge / Safari 重试。');
+  fail(tx('加载失败：{0}。请换用新版 Chrome / Edge / Safari 重试。', e.message || e));
 });
