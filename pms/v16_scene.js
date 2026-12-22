@@ -2102,7 +2102,8 @@ function fixCafeAkademikAndCarPark(root, M, patch, K) {
   cafeAk.add(hall);
 
   // Short red covered walkway connectors into Cafe Akademik from Dewan Besar (node 305) & Building 12 (node 314)
-  addWalkwaySegment(root, 114.8, 246.5, 123.2, 245.4, M, { bright: true, width: 2.5 });
+  addWalkwaySegment(root, 115.8, 246.5, 123.2, 245.4, M, { bright: true, width: 2.5 });
+  addWalkwaySegment(root, 117.0, 255.2, 117.0, 247.8, M, { bright: true, width: 2.3 });   // along the hall to its side door
   addWalkwaySegment(root, 145.0, 220.0, 145.45, 228.6, M, { bright: true, width: 2.5 });
 
   // 2. Full Asphalt Car Park filling the circled NW/N area between Dewan Besar, Cafe Akademik & the NE JKM road!
@@ -2842,7 +2843,7 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
 // Inside of Dewan Besar, from the user's photo: parquet with badminton courts, brick / orange / cream walls with
 // louvre windows, white quilted ceiling, and the stage with maroon curtains at the far end.
 // u runs from the back of the building (-) to the entrance end (+); e = which way that is along local X.
-function buildDewanInterior(g, { L, W, wallH, archRise, e, M, patch, K }) {
+function buildDewanInterior(g, { L, W, wallH, archRise, e, M, patch, K, side }) {
   const B = makeBatch(), F = 0.42;                              // finished floor level = entrance plinth
   const uDoor = L * 0.5 - 13.3, uStage = uDoor - 50, uBack = uStage - 10, hw = W * 0.5 - 0.52;
   const uc = (uDoor + uStage) / 2, len = uDoor - uStage;
@@ -2905,7 +2906,24 @@ function buildDewanInterior(g, { L, W, wallH, archRise, e, M, patch, K }) {
   B.box(M.concreteLight, len + 0.4, F - 0.03, 2 * hw, e * uc, (F - 0.03) / 2, 0);
   B.plane(floorMat, len, 2 * hw, e * uc, F, 0, 0, -Math.PI / 2, len / 4, hw / 2);
   for (const s of [-1, 1]) {
-    B.plane(bayMat, len, H, e * uc, F + H / 2, s * hw, s > 0 ? Math.PI : 0, 0, len / bay, 1);
+    if (s < 0) B.plane(bayMat, len, H, e * uc, F + H / 2, s * hw, 0, 0, len / bay, 1);
+    else {
+      // same wall with the side doorway cut out (seen from inside, so the shape's x runs towards -X)
+      const sh = new THREE.Shape([[0, 0], [len, 0], [len, H], [0, H]].map((p) => new THREE.Vector2(...p)));
+      const c = e * uc + len / 2 - side.x, h = side.w / 2;
+      sh.holes.push(new THREE.Path([[c - h, 0], [c - h, side.top - F], [c + h, side.top - F], [c + h, 0]].map((p) => new THREE.Vector2(...p))));
+      const geo = new THREE.ShapeGeometry(sh), uv2 = geo.attributes.uv;
+      for (let i = 0; i < uv2.count; i++) uv2.setXY(i, uv2.getX(i) / bay, uv2.getY(i) / H);
+      B.put(bayMat, geo, B.at(e * uc + len / 2, F, hw, 0, Math.PI));
+      const z1 = W / 2 + 0.16, zm = (hw + z1) / 2;
+      B.box(M.concreteLight, side.w + 0.1, F, z1 - hw + 0.1, side.x, F / 2, zm);                      // threshold
+      B.box(M.concreteLight, side.w + 0.7, 0.24, 0.6, side.x, 0.12, z1 + 0.3);                        // step outside
+      for (const k of [-1, 1]) {
+        B.box(M.whiteWall, 0.12, side.top - F, z1 - hw, side.x + k * (h + 0.05), (side.top + F) / 2, zm);
+        B.box(M.shutter, 0.06, side.top - F - 0.08, 0.78, side.x + k * (h + 0.1), (side.top + F) / 2, z1 + 0.4);   // open door leaf
+      }
+      B.box(M.whiteWall, side.w + 0.3, 0.12, z1 - hw, side.x, side.top + 0.02, zm);
+    }
     for (let u = uStage; u <= uDoor + 0.1; u += bay) {
       bx(orange, u - 0.3, u + 0.3, 3.2, 8.5, s * hw - 0.22, s * hw + 0.22);
       bx(brick, u - 0.3, u + 0.3, F, 3.2, s * hw - 0.22, s * hw + 0.22);
@@ -3077,7 +3095,16 @@ function remakeDewanBesar(root, M, patch, K) {
   const zIn = W * 0.5 - 0.5;
   const both = (w, h, d, x, y, z, mat, cast = true) => { for (const s of [-1, 1]) addBox(g, w, h, d * 0.5 - zIn, x, y, s * (d * 0.5 + zIn) * 0.5, mat, cast); };
   const doorW = 3.8, doorTop = 3.05;
-  both(L, baseH, W, 0, baseH * 0.5, 0, M.terracottaWall);
+  // side door where the covered walkway from Cafe Akademik arrives: +Z wall, centre of the third interior bay from the
+  // lobby (the other bays there have an outer pilaster in front of the door)
+  const side = { x: southSign * (L * 0.5 - 13.3 - 12.5), w: 1.7, top: 2.62 };
+  {
+    const d = W * 0.5 - zIn, zc = (W * 0.5 + zIn) * 0.5, a = side.x - side.w * 0.5, b = side.x + side.w * 0.5;
+    addBox(g, L, baseH, d, 0, baseH * 0.5, -zc, M.terracottaWall);
+    addBox(g, a + L * 0.5, baseH, d, (a - L * 0.5) * 0.5, baseH * 0.5, zc, M.terracottaWall);
+    addBox(g, L * 0.5 - b, baseH, d, (b + L * 0.5) * 0.5, baseH * 0.5, zc, M.terracottaWall);
+    addBox(g, side.w, baseH - side.top, d, side.x, (baseH + side.top) * 0.5, zc, M.terracottaWall);
+  }
   both(L, wallH - baseH, W, 0, baseH + (wallH - baseH) * 0.5, 0, M.creamWall);
   both(L + 0.55, 0.44, W + 0.55, 0, baseH, 0, M.whiteWall, false);
   both(L + 0.40, 0.28, W + 0.40, 0, 7.05, 0, M.tanTrim, false);
@@ -3094,7 +3121,7 @@ function remakeDewanBesar(root, M, patch, K) {
     addBox(g, 0.80, 0.28, W + 0.40, s * (L * 0.5 - 0.2), 7.05, 0, M.tanTrim, false);
     addBox(g, 0.925, 0.56, W + 0.65, s * (L * 0.5 - 0.1375), wallH - 0.10, 0, M.whiteWall, false);
   }
-  buildDewanInterior(g, { L, W, wallH, archRise, e: southSign, M, patch, K });
+  buildDewanInterior(g, { L, W, wallH, archRise, e: southSign, M, patch, K, side });
 
   // Rhythmic tall white pilasters + mullioned upper windows + projecting brise-soleil hoods along BOTH long facades
   const bays = Math.max(8, Math.round(L / 6.8));
@@ -3111,7 +3138,12 @@ function remakeDewanBesar(root, M, patch, K) {
       both(bayW * 0.72, 0.16, W + 0.52, mx, 7.02, 0, M.creamWall, false);
       // Mid-level recessed acoustic panel & lower ventilated louver bay
       both(bayW * 0.66, 1.95, W + 0.18, mx, 5.15, 0, M.tanTrim, false);
-      both(bayW * 0.64, 1.45, W + 0.24, mx, 1.95, 0, M.louver, false);
+      const lw = bayW * 0.64, zl = (W * 0.5 + 0.12 + zIn) * 0.5, dl = W * 0.5 + 0.12 - zIn;
+      addBox(g, lw, 1.45, dl, mx, 1.95, -zl, M.louver, false);
+      if (Math.abs(side.x - mx) > (lw + side.w) * 0.5 + 0.1) addBox(g, lw, 1.45, dl, mx, 1.95, zl, M.louver, false);
+      else for (const [a, b] of [[mx - lw * 0.5, side.x - side.w * 0.5 - 0.15], [side.x + side.w * 0.5 + 0.15, mx + lw * 0.5]]) {
+        if (b - a > 0.3) addBox(g, b - a, 1.45, dl, (a + b) * 0.5, 1.95, zl, M.louver, false);
+      }
     }
   }
 
