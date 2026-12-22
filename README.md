@@ -63,4 +63,5 @@ Then open `http://localhost:8000/` in Chrome, Edge, or Safari.
 ## Credits & Disclaimer · 致谢与免责声明
 
 - Campus footprint base data derived from OpenStreetMap & campus reference guides; key buildings, covered walkways, car parks, and exterior details refined from on-site reference photographs.
+- Close-up concrete, cement, asphalt and metal surfaces (`data/surf_*.jpg`) are packed from ambientCG materials; plaster relief from Poly Haven.
 - Building heights, interior paths, weather, and operating hours are for reference only — always follow on-site campus signage.

@@ -37,17 +37,24 @@ varying vec2 pUv; varying vec3 pW; varying vec3 pN; varying vec3 pL;
 uniform float uTime, uWet, uWindows, uLamp, uMist, uHazeStart, uHazeScale;
 uniform vec3 uFogCol;
 uniform sampler2D uAtlas;
-#if PMS_KIND == 1 || PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
+#if PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
 uniform sampler2D uDetail, uBump;
 vec3 pT, pB;
 vec2 pDetailUV;
 float pBlend;
 #endif
 uniform sampler2D uLawn; uniform vec4 uLawnBox;   // v12 lawn mask (r tree shade, g trodden) over x0, y0, sx, sy
+#if PMS_SURF > 0
+uniform sampler2D uSurf; uniform vec4 uSP;   // metres per tile, tone, bump, weathering (surface.js SURF)
+vec3 sT = vec3(1., 0., 0.), sB = vec3(0., 1., 0.), sPk = vec3(.5); float sNear = 0.;
+#endif
 uniform float uSel, uSeed, uShare;
 uniform vec4 uP;
 uniform vec3 uCA, uCB;
 float pRough = -1.0;
+vec2 pDeck = vec2(1., 0.);   // v16: down-slope direction of a metal roof sheet
+float pSmooth = 0.;        // v16: 1 on glass and frames, where the wall texture stops
+vec3 pLeafN = vec3(0.);   // v16: tilt of the single leaf (hedges, shrubs, crowns)
 vec3 pEmit = vec3(0.0);
 vec3 pWaterN = vec3(0.0, 1.0, 0.0);   // v13: world normal of the wind ripples (lake reflections)
 #ifdef PMS_MIRROR
@@ -63,6 +70,8 @@ float pmsN(vec2 p) {
 float pmsF(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * pmsN(p); p = p * 2.03 + 7.7; a *= .5; } return s / .9375; }
 // 0..1 inside [lo, hi], antialiased with the pixel footprint
 float pmsBand(float x, float lo, float hi) { float w = max(fwidth(x), 1e-5); return clamp((x - lo) / w + .5, 0., 1.) * clamp((hi - x) / w + .5, 0., 1.); }
+// the same with a given pixel footprint: for fract() values, whose own derivative jumps where they wrap
+float pmsBandW(float x, float lo, float hi, float w) { return clamp((x - lo) / w + .5, 0., 1.) * clamp((hi - x) / w + .5, 0., 1.); }
 // painted line of half width hw at distance d; fades to its coverage when thinner than a pixel
 float pmsLine(float d, float hw) { float w = max(fwidth(d), 1e-5); return clamp((hw - d) / w + .5, 0., 1.) * min(1., 2. * hw / w + .15); }
 // 0 in the middle of a tile, 0.5 on the joint
@@ -150,14 +159,19 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   } else {
     // v13: uP.w = 1: strip windows (JP block), the window box stretched to u .02-.98, v .50-.78
     float fuw = uP.w > .5 ? .17 + (fu - .02) * .6875 : fu, fvw = uP.w > .5 ? .27 + (fv - .5) * 1.6786 : fv;
+    float wu = max(fwidth(u) * (uP.w > .5 ? .6875 : 1.), 1e-5), wv = max(fwidth(v) * (uP.w > .5 ? 1.6786 : 1.), 1e-5);
     float st = smoothstep(.42, .62, pmsN(vec2(hc * 3., pW.y * .15)));
-    float below = pmsBand(fuw, .19, .81) * bay * step(fvw, .255) * smoothstep(.02, .25, fvw);
+    float below = pmsBandW(fuw, .19, .81, wu) * bay * step(fvw, .255) * smoothstep(.02, .25, fvw);
     wall = mix(wall, vec3(.10, .095, .085), st * below * .55 * pAge * aa);
-    wall = mix(wall, uCA, pmsBand(fv, -.01, uP.x) * wm * aa * step(.001, uP.x));
+    wall = mix(wall, uCA, pmsBandW(fv, -1., uP.x, max(fwidth(v), 1e-5)) * wm * aa * step(.001, uP.x));
     wall = mix(wall, wall * .5, step(v, .08) * .7 * wm);
-    float frame = pmsBand(fuw, .17, .83) * pmsBand(fvw, .27, .74) * bay;
-    float glass = pmsBand(fuw, .19, .81) * pmsBand(fvw, .30, .715) * bay;
-    float sill = pmsBand(fuw, .15, .85) * pmsBand(fvw, .255, .285) * bay;
+    // v16: black rain streaks on the pale floor bands and running down from them (reference: JP / JPA block)
+    float run = smoothstep(.48, .78, pmsN(vec2(hc * 1.7, floor(v + .06) * 3.7)) * .55 + pmsN(vec2(hc * 7.3, pW.y * .35)) * .45);
+    float drop = max(pmsBandW(fv, -1., uP.x + .015, max(fwidth(v), 1e-5)), smoothstep(.62, 1., fv) * .62) * wm * step(.5, v);
+    wall = mix(wall, vec3(.085, .08, .07), run * drop * (.3 + .4 * pAge));
+    float frame = pmsBandW(fuw, .17, .83, wu) * pmsBandW(fvw, .27, .74, wv) * bay;
+    float glass = pmsBandW(fuw, .19, .81, wu) * pmsBandW(fvw, .30, .715, wv) * bay;
+    float sill = pmsBandW(fuw, .15, .85, wu) * pmsBandW(fvw, .255, .285, wv) * bay;
     // v12: dark glass louvres onto an unlit room, a curtain behind about half (pms_shaders.facade)
     float slat = fract(v * 30.);
     float gx = (fuw - .19) / .62;
@@ -170,6 +184,10 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     louv = mix(louv, curC * .32 * mix(1., .78 + .22 * sin(gx * 6.2832 * 18.), aa), cur);
     louv = mix(louv, vec3(.10, .11, .12), step(slat, .12) * .5 * aa);
     float mull = step(fract((fuw - .19) / .155), .07);
+    // v16: the reveal, a shaded line where the window sits back into the wall, deepest under the head
+    float reveal = clamp(pmsBandW(fuw, .158, .842, wu) * pmsBandW(fvw, .262, .765, wv) * bay - frame, 0., 1.);
+    wall *= 1. - reveal * (fvw > .74 ? .62 : .30) * aa;
+    pSmooth = max(frame, glass) * aa;
     c = mix(wall, vec3(.74, .74, .70), frame);
     c = mix(c, vec3(.78, .78, .74), sill);
     c = mix(c, mix(louv, vec3(.74, .74, .70), mull), glass);
@@ -177,6 +195,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     float skyShare=pow(1.-clamp(dot(normalize(cameraPosition-pW),pN),0.,1.),3.);
     pEmit+=uFogCol*vec3(.47,.74,.98)*glass*(1.-mull)*aa*(.045+.15*skyShare);
     pRough=mix(.88,.22,glass*(1.-mull)*aa);
+    c *= 1. - .45 * glass * smoothstep(.655, .715, fvw) * aa;
     glow = mix(.27, glass * (1. - mull) * (.75 + .25 * smoothstep(.4, .6, slat)), aa);
   }
   diffuseColor.rgb = c;
@@ -249,6 +268,11 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   c = mix(c, dark * .6, smoothstep(.66, .68, pmsN(pW.xz * .06)) * .6);
   float side = min(v, 1. - v);
   c = mix(c, vec3(.22, .19, .14), smoothstep(.1, 0., side) * pmsN(pW.xz * .8) * .55);
+  // v16: sun-bleached grey with hairline cracks and tar-filled joints
+  c = mix(c, vec3(dot(c, vec3(.333))) * 1.22 + .008, .55);
+  float ck = abs(pmsN(pW.xz * .42 + 2.2 * pmsN(pW.xz * .9)) - .5) + abs(pmsN(pW.zx * 2.6 + 9.) - .5) * .05;
+  float cf = clamp(1. - fwidth(pW.x) * 14., 0., 1.) * smoothstep(.45, .62, pmsN(pW.xz * .11 + 31.));
+  c *= 1. - .55 * cf * (1. - smoothstep(.006, .02, ck));
   float marks = 0.;
   if (uP.x > 0.) marks = max(pmsBand(v, -1., uP.x), pmsBand(v, 1. - uP.x, 2.));
   if (uP.y > 0.) marks = max(marks, pmsBand(abs(v - .5), -1., uP.y) * step(fract(u / uP.z), .5));
@@ -372,14 +396,19 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
 #elif PMS_KIND == 16
 { // v16: realistic slope-aligned Colorbond / Spandek standing-seam corrugated metal roof
   vec3 base = diffuseColor.rgb;
-  float sl = length(pN.xz);
-  vec2 dd = sl > .05 ? (pN.xz / sl) : vec2(1., 0.);
+  // sheets lie straight down their own facet: true face direction in 30 degree steps (smoothed normals made the ribs fan out)
+  vec3 fN = normalize(cross(dFdx(pW), dFdy(pW)));
+  if (fN.y < 0.) fN = -fN;
+  float dAng = floor(atan(fN.z, fN.x) / .5235988 + .5) * .5235988;
+  float sl = length(fN.xz);
+  vec2 dd = sl > .05 ? vec2(cos(dAng), sin(dAng)) : vec2(1., 0.);
+  pDeck = dd;
   vec2 pp = vec2(-dd.y, dd.x);
   float uAcross = dot(pW.xz, pp);
   float vDown = dot(pW.xz, dd);
   // Standing-seam ribs every 0.30 m perpendicular to eaves
   float ribPhase = fract(uAcross / .30);
-  float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.4, 0., 1.);
+  float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.4, 0., 1.) * (1. - .8 * smoothstep(35., 100., distance(cameraPosition, pW)));   // from the air the sheets read as one surface
   float crest = smoothstep(.10, .20, ribPhase) * (1. - smoothstep(.30, .40, ribPhase));
   float trough = smoothstep(.38, .50, ribPhase) * (1. - smoothstep(.62, .74, ribPhase));
   // Individual 1.20 m steel sheets + 4.2 m horizontal lap seams
@@ -432,7 +461,13 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   diffuseColor.rgb = mix(c, base * .7, step(.46, fl) * .5); pRough = .6;
 }
 #elif PMS_KIND == 19
-if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bond, red bands (uCA) on grey (uCB)
+if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny along the middle, damp patches
+  vec3 c = diffuseColor.rgb * (.90 + .2 * pmsN(pW.xz * .35));
+  float damp = smoothstep(.52, .8, pmsF(pW.xz * .23 + 5.));
+  c = mix(c, c * vec3(.60, .58, .54), damp * .7);
+  c = mix(c, vec3(.36, .33, .28), smoothstep(.6, .85, pmsF(pW.xz * .5 + 17.)) * .3);
+  diffuseColor.rgb = c; pRough = mix(.74, .42, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.)));
+} else if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bond, red bands (uCA) on grey (uCB)
   vec2 q = vec2(pW.x, -pW.z);
   float rowf = q.y / .1, row = floor(rowf);
   float xs = q.x / .2 + fract(row * .5), ci = floor(xs);
@@ -463,18 +498,52 @@ if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bon
   diffuseColor.rgb = c; pRough = .85;
 }
 #else
+  if (uP.z > 0.) { // v16 clipped hedges and shrubs: single leaves of uP.z metres, each with its own tint and tilt
+    vec3 an = abs(pN);
+    vec2 q = (an.y > .6 ? pW.xz : an.x > an.z ? pW.zy : pW.xy) / uP.z;
+    float fa = clamp(1.25 - fwidth(q.x) * 1.1 - fwidth(q.y) * 1.1, 0., 1.);
+    if (fa > .01) {
+      vec2 ib = floor(q), fb = fract(q), id = ib; float d1 = 9., d2 = 9.;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 g = vec2(float(i), float(j)), o = vec2(pmsH(ib + g), pmsH(ib + g + 17.3));
+        vec2 r = g + o - fb; float a = pmsH(ib + g + 5.1) * 3.14; r = mat2(cos(a), -sin(a), sin(a), cos(a)) * r;
+        float d = length(r * vec2(1.75, .85)) + .35 * pmsH(ib + g + 8.8);   // long leaves at different heights
+        if (d < d1) { d2 = d1; d1 = d; id = ib + g; } else if (d < d2) d2 = d;
+      }
+      float h = pmsH(id + 3.7), gap = smoothstep(.30, .85, d1);
+      vec3 leaf = diffuseColor.rgb * mix(vec3(.70, .76, .62), vec3(1.40, 1.32, 1.05), h) * (1.15 - .5 * d1);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(leaf, diffuseColor.rgb * .30, gap * .8), fa);
+      pLeafN = (vec3(pmsH(id + 1.1), pmsH(id + 2.2), pmsH(id + 4.4)) - .5) * 1.1 * fa;
+      pRough = mix(.85, .55, fa * (1. - gap));
+    }
+    diffuseColor.rgb *= .8 + .4 * pmsN(pW.xz * 1.6 + pW.y * 1.3);
+  }
+  if (uP.x > 0. && abs(pN.y) < .5) { // v16 roller shutters and steel doors: pressed slats uP.x metres high
+    float sf = pW.y / uP.x, sa = clamp(1.2 - fwidth(sf) * 2., 0., 1.), k = fract(sf);
+    diffuseColor.rgb *= 1. + sa * (.10 - .45 * (1. - smoothstep(.0, .14, k)) + .10 * smoothstep(.5, 1., k));
+    diffuseColor.rgb *= .90 + .18 * pmsN(vec2((pW.x + pW.z) * 2., pW.y * .5));
+    pLeafN = vec3(0., (k - .5) * .7 * sa, 0.);
+  }
+  if (uP.y > 0.) { // v16 glazed floor / step tiles of uP.y metres, square to the building they belong to
+    vec3 ln = abs(normalize(cross(dFdx(pL), dFdy(pL))));
+    vec2 q = (ln.y > .6 ? pL.xz : ln.x > .6 ? pL.zy : pL.xy) / uP.y, fw = fwidth(q);
+    float fa = clamp(1.3 - max(fw.x, fw.y) * 3., 0., 1.);
+    vec2 e = smoothstep(vec2(.484) - fw * .6, vec2(.492) + fw * .6, abs(fract(q) - .5));
+    float joint = max(e.x, e.y) * fa;
+    diffuseColor.rgb *= mix(1., .93 + .14 * pmsH(floor(q) + 3.), fa);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.50, .47, .42), joint);
+    pRough = mix(.36, .85, joint);
+  }
   if (uP.w > .5) diffuseColor.rgb *= .9 + .2 * pmsN(pW.xz * .4 + pW.y * .4);
 #endif
 // v14: local tangent basis in metres. Poly Haven colour is used as relative
 // luminance, preserving the reference palette. Fade microdetail before aliasing.
-#if PMS_KIND == 1 || PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
+#if PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
   pBlend = 1. - smoothstep(55.,235.,distance(cameraPosition,pW));
   pT = length(pN.xz) > .04 ? normalize(vec3(-pN.z,0.,pN.x)) : vec3(1.,0.,0.);
   pB = normalize(cross(pN,pT));
   float scaleM=3.5;
-  #if PMS_KIND == 1
-    pBlend *= .58 * (1. - smoothstep(.1,.65,abs(pN.y)));
-  #elif PMS_KIND == 3
+  #if PMS_KIND == 3
     pBlend *= (1. - step(.5,uP.x));
     scaleM=2.8;
   #else
@@ -485,6 +554,40 @@ if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bon
   float tone=dot(texture2D(uDetail,pDetailUV).rgb,vec3(.30,.59,.11));
   float mid=(PMS_KIND == 5 || PMS_KIND == 3) ? .36 : .53;
   diffuseColor.rgb *= 1.+clamp((tone-mid)*1.55,-.52,.45)*pBlend;
+  #if PMS_KIND == 9
+  { // v16: blades close to the eye (same picture, 1.3 m per tile) and drier tufts
+    float nb = 1. - smoothstep(6., 38., distance(cameraPosition, pW));
+    if (nb > .0) {
+      vec3 bl = texture2D(uDetail, pDetailUV.yx * 3.2 + .31).rgb;
+      diffuseColor.rgb *= 1. + clamp((dot(bl, vec3(.30,.59,.11)) - .53) * 1.9, -.6, .6) * nb;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .235, .10), nb * .30 * smoothstep(.55, .8, pmsN(pW.xz * 5.) * .6 + pmsN(pW.xz * .7) * .4));
+    }
+  }
+  #endif
+#endif
+#if PMS_SURF > 0
+{ // v16: box-projected photo detail (one tile up close, a 4x larger copy hides the repeat), then tropical weathering
+  #if defined(USE_MAP) && PMS_KIND == 0
+  pSmooth = 1. - smoothstep(.03, .14, dot(diffuseColor.rgb, vec3(.3, .59, .11)));   // openings and panes painted on a wall stay clean
+  #endif
+  vec3 an = abs(pN);
+  if (an.y > .72) sB = vec3(0., 0., -1.); else if (an.x > an.z) sT = vec3(0., 0., 1.);
+  float pd = distance(cameraPosition, pW);
+  sNear = 1. - smoothstep(uSP.x * 10., uSP.x * 38., pd);
+  vec2 suv = vec2(dot(pW, sT), dot(pW, sB)) / uSP.x;
+  sPk = texture2D(uSurf, suv).rgb;
+  float big = texture2D(uSurf, suv.yx * .23 + .37).b - .5;
+  float tone = (sPk.b - .5) * 2. * sNear + big * 1.6 * (1. - smoothstep(90., 320., pd));
+  diffuseColor.rgb *= 1. + clamp(tone * uSP.y, -.45, .35) * (1. - pSmooth);
+  sNear *= 1. - pSmooth;
+  if (uSP.w > 0.) {
+    float hw = dot(pW, sT), face = 1. - smoothstep(.35, .7, an.y);
+    float runs = smoothstep(.50, .82, pmsN(vec2(hw * 1.9 + uSeed, pW.y * .16)) * .6 + pmsN(vec2(hw * 8., pW.y * .45)) * .4);
+    float foot = (1. - smoothstep(.02, .30 + .5 * pmsN(vec2(hw * 1.4, 3.)), pW.y)) * .5;
+    float ledge = step(1.6, pW.y) * smoothstep(.72, .95, pN.y) * smoothstep(.28, .7, pmsF(pW.xz * 1.1));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .08, .068), clamp(max(runs * .34, foot) * face + ledge * .5, 0., .7) * uSP.w);
+  }
+}
 #endif
 #if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 8 || PMS_KIND == 6 || PMS_KIND == 20
   vec2 groundUv = vec2(pW.x/700.,-pW.z/1400.)+.5;
@@ -505,24 +608,35 @@ if (abs(pN.y) < .5) diffuseColor.rgb *= .74 + .26 * smoothstep(0., 1.4, pW.y);
 // after #include <roughnessmap_fragment>
 export const FRAG_ROUGH = /* glsl */`
 if (pRough >= 0.) roughnessFactor = pRough;
+#if PMS_SURF > 0
+roughnessFactor = clamp(roughnessFactor - (sPk.b - .5) * .3 * sNear, .05, 1.);
+#endif
 roughnessFactor *= 1. - .75 * pWetF;
 roughnessFactor = mix(roughnessFactor, .04, pPud);
 `;
 
 // after #include <normal_fragment_maps>: wind ripples on water (uP.x = strength)
 export const FRAG_NORMAL = /* glsl */`
-#if PMS_KIND == 1 || PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
+#if PMS_KIND == 0
+if (uP.z + uP.x > 0.) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
+#endif
+#if PMS_SURF > 0
+{
+  vec2 sn = (sPk.rg * 2. - 1.) * uSP.z * sNear;
+  normal = normalize(normal + mat3(viewMatrix) * (sT * sn.x + sB * sn.y));
+}
+#endif
+#if PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
   vec2 localN=texture2D(uBump,pDetailUV).rg*2.-1.;
   vec3 worldDelta=(pT*localN.x + pB*localN.y)*pBlend*.52;
   normal=normalize(normal+mat3(viewMatrix)*worldDelta);
 #endif
 #if PMS_KIND == 16
 {
-  float sl = length(pN.xz);
-  vec2 dd = sl > .05 ? (pN.xz / sl) : vec2(1., 0.);
+  vec2 dd = pDeck;
   vec2 pp = vec2(-dd.y, dd.x);
   float uAcross = dot(pW.xz, pp);
-  float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.6, 0., 1.);
+  float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.6, 0., 1.) * (1. - .8 * smoothstep(35., 100., distance(cameraPosition, pW)));
   float ribP = fract(uAcross / .30);
   float dRib = smoothstep(.08, .15, ribP) * (1. - smoothstep(.15, .22, ribP))
              - smoothstep(.28, .35, ribP) * (1. - smoothstep(.35, .42, ribP));

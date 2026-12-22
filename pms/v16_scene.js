@@ -92,9 +92,10 @@ function makePalette(root, patch, K) {
       if (m.name === 'MAT_WalkwayRoof' && !walkRoofSrc) walkRoofSrc = m;
     }
   });
-  const mk = (color, rough = 0.85, metal = 0, extra = {}) => {
+  // s = close-up surface (surface.js SURF), tile = tile size in metres, kind = shader pattern
+  const mk = (color, rough = 0.85, metal = 0, { s, tile = 0, kind = K.GENERIC, p = [0, tile, 0, 0], a, b, ...extra } = {}) => {
     const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
-    patch(m, { kind: K.GENERIC });
+    patch(m, { kind, p, s, a, b });
     return m;
   };
   // Unified realistic sunlit Malaysian Colorbond / Spandek corrugated metal roof palette (slope-aligned ribs + specular sheen in shaders.js!)
@@ -194,23 +195,36 @@ function makePalette(root, patch, K) {
     brightRedRoof,
     redFascia: mk(0x962c1f, 0.52, 0.05),
     steelDark: mk(0x3a4146, 0.55, 0.25),
-    steelPost: mk(0xd2d5d0, 0.56, 0.16),
+    steelPost: mk(0xd2d5d0, 0.56, 0.16, { s: 'metal' }),
     walkPost,
-    roofUnder: mk(0x87928d, 0.6, 0.1, { emissive: 0x87928d, emissiveIntensity: 0.2 }),
-    concrete: mk(0x959188, 0.88),
-    concreteLight: mk(0xcbc6ba, 0.85),
-    concreteDark: mk(0x4b4c4a, 0.90),
-    asphalt: mk(0x3a3d3f, 0.92),
+    roofUnder: mk(0x87928d, 0.6, 0.1, { kind: K.METAL_DECK, emissive: 0x87928d, emissiveIntensity: 0.2 }),
+    concrete: mk(0x959188, 0.88, 0, { s: 'concrete' }),
+    manhole: mk(0xffffff, 0.62, 0.2, { map: makeCanvasTex(128, 128, (g, w) => {
+      const c = w / 2;
+      g.fillStyle = '#6f6d68'; g.fillRect(0, 0, w, w);
+      g.fillStyle = '#3d3b39'; g.beginPath(); g.arc(c, c, c * 0.88, 0, 7); g.fill();
+      g.strokeStyle = '#575350'; g.lineWidth = 3;
+      for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) if (Math.hypot(i, j) < 7.2) {
+        g.beginPath(); const x = c + i * 7, y = c + j * 7, s = (i + j) % 2 ? 2.4 : -2.4; g.moveTo(x - 2.4, y - s); g.lineTo(x + 2.4, y + s); g.stroke();
+      }
+      g.strokeStyle = '#1f1e1d'; g.lineWidth = 2.5; g.beginPath(); g.arc(c, c, c * 0.88, 0, 7); g.stroke();
+    }), polygonOffset: true, polygonOffsetFactor: -2 }),
+    canvas: mk(0xe8e6df, 0.74, 0, { s: null, side: THREE.DoubleSide }),
+    screed: mk(0x9a9184, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' }),   // covered-walkway floors
+    concreteLight: mk(0xcbc6ba, 0.85, 0, { s: 'concrete' }),
+    concreteDark: mk(0x4b4c4a, 0.90, 0, { s: 'concrete' }),
+    asphalt: mk(0x4a4c4d, 0.92, 0, { s: 'aggregate' }),
     creamWall: mk(0xe4d9c3, 0.85),
     terracottaWall: mk(0xb97c5e, 0.84),
     peachWall: mk(0xd8a88e, 0.85),
     tanTrim: mk(0xb89674, 0.82),
     brownRail: mk(0x4a2f22, 0.65, 0.12),
     whiteWall: mk(0xedeae2, 0.82),
-    tileFloor: mk(0xc8bba3, 0.72),
-    shutter: mk(0x888d90, 0.50, 0.30),
+    tileFloor: mk(0xc8bba3, 0.72, 0, { tile: 0.3, s: null }),
+    shutter: mk(0x8f9496, 0.50, 0.30, { p: [0.09, 0, 0, 0] }),   // rolled steel slats
     redTable: mk(0xa82820, 0.55, 0.05),
-    foliage: mk(0x3b6329, 0.88),
+    foliage: mk(0x426b2d, 0.88, 0, { p: [0, 0, 0.055, 0] }),
+    turf: mk(0xffffff, 0.95, 0, { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.07, 0.135, 0.022], b: [0.2, 0.285, 0.055] }),
     blackGranite: mk(0x16181a, 0.24, 0.18),
     kerbMat,
     lampTube,
@@ -505,7 +519,7 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
   const B = makeBatch();
 
   if (!overhead && opts.floor !== false) {
-    B.box(M.concrete, L + 0.45, 0.18, W, L * 0.5, 0.09, 0);
+    B.box(M.screed, L + 0.45, 0.18, W, L * 0.5, 0.09, 0);
     if (opts.kerb) {
       const side = opts.kerb === 'left' ? -1 : 1;
       const km = M.kerbMat.clone();
@@ -1108,7 +1122,7 @@ function fixJPH(root, M, patch, K) {
   isl.position.set(0, 0.13, fz + frontSign * 13.5);
   isl.receiveShadow = true;
   g.add(isl);
-  const islTop = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.9, 0.06, 20), M.foliage);
+  const islTop = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.9, 0.06, 20), M.turf);
   islTop.scale.set(1.5, 1, 0.72);
   islTop.position.set(0, 0.28, fz + frontSign * 13.5);
   islTop.receiveShadow = true;
@@ -2268,7 +2282,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     km.receiveShadow = true;
     g.add(km);
     // Low grass planter bed behind kerb
-    const turf = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(-5.3 - (x0 + x1) * 0.5), 0.14, segL), M.foliage);
+    const turf = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(-5.3 - (x0 + x1) * 0.5), 0.14, segL), M.turf);
     turf.position.set((-5.3 + (x0 + x1) * 0.5) * 0.5, 0.15, (z0 + z1) * 0.5);
     g.add(turf);
   }
@@ -2788,7 +2802,7 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
   ];
   for (const isl of islands) {
     addBox(g, 2.2, 0.26, isl.len, 54.8, 0.19, -isl.by, M.kerbMat);
-    addBox(g, 1.85, 0.08, isl.len - 0.35, 54.8, 0.33, -isl.by, M.foliage, false);
+    addBox(g, 1.85, 0.08, isl.len - 0.35, 54.8, 0.33, -isl.by, M.turf, false);
     // Twin-arm campus parking lamp post on each planter island!
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 8), M.steelDark);
     pole.position.copy(b2t(54.8, isl.by, 3.2));
@@ -2828,7 +2842,7 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
   }
   // West shade planter strip along bx = 29.0 (between walkway & west parking row)
   addBox(g, 2.0, 0.24, 15.0, 29.2, 0.18, 35.0, M.kerbMat);
-  addBox(g, 1.65, 0.08, 14.6, 29.2, 0.31, 35.0, M.foliage, false);
+  addBox(g, 1.65, 0.08, 14.6, 29.2, 0.31, 35.0, M.turf, false);
 
   // Subtle dashed centerlines down the 2 wide north-south driving aisles (bx = 65.2 & bx = 44.8)
   for (let by = -58; by <= 4; by += 4.5) {
@@ -3223,7 +3237,7 @@ function remakeDewanBesar(root, M, patch, K) {
       const gw = (fW - 0.6 - doorW) * 0.5;
       for (const k of [-1, 1]) addBox(g, 0.35, 4.4, gw, endX + s * 0.14, 2.60, k * (doorW + gw) * 0.5, foyerMat, false);
       addBox(g, 0.35, 4.8 - doorTop, doorW, endX + s * 0.14, (4.8 + doorTop) * 0.5, 0, foyerMat, false);
-      for (const k of [-1, 1]) addBox(g, 1.5, doorTop - 0.45, 0.07, endX + s * 0.95, (doorTop + 0.42) * 0.5, k * (doorW * 0.5 + 0.03), M.shutter, false);   // leaves standing open
+      for (const k of [-1, 1]) addBox(g, 1.5, doorTop - 0.45, 0.07, endX + s * 0.95, (doorTop + 0.42) * 0.5, k * (doorW * 0.5 + 0.03), mullionWinMat, false);   // glazed leaves standing open
       // 4 Paired white structural porte-cochère columns with terracotta bases
       for (const cz of [-fW * 0.44, -fW * 0.16, fW * 0.16, fW * 0.44]) {
         addBox(g, 0.52, 4.85, 0.52, endX + s * (fD - 0.4), 2.80, cz, M.whiteWall);
@@ -3517,7 +3531,7 @@ function remakeJRKVComplex(root, M, patch, K) {
   const ringPat2 = new THREE.Mesh(new THREE.RingGeometry(7.2, 9.0, 36), M.concrete);
   ringPat2.rotation.x = -Math.PI * 0.5; ringPat2.position.y = 0.18; ringPat2.receiveShadow = true; g.add(ringPat2);
   // White tensile pyramid shade canopy inside the open circular courtyard (visible dead-center in Photo 3!)
-  const tent = new THREE.Mesh(new THREE.ConeGeometry(3.2, 1.55, 4), M.whiteWall);
+  const tent = new THREE.Mesh(new THREE.ConeGeometry(3.2, 1.55, 4), M.canvas);
   tent.position.set(-1.5, 3.35, 1.0); tent.castShadow = true; g.add(tent);
   for (const sx of [-2.0, 2.0]) for (const sz of [-2.0, 2.0]) {
     addBox(g, 0.10, 2.6, 0.10, -1.5 + sx * 0.72, 1.35, 1.0 + sz * 0.72, M.steelPost, false);
@@ -4711,4 +4725,143 @@ export function applyV16CampusFixes(root, patch, K) {
 
   root.add(walkGroup);
   flushGlowPools(root, M);
+  addGroundDetails(root, M);
+}
+
+// Where walls meet the ground: a cement apron with an open drain round every building (all the site photos show one),
+// rainwater pipes at the wall ends, and manhole covers in the roads. All of it is read off the finished walls and
+// roads, so it follows any building that is moved or rebuilt.
+function addGroundDetails(root, M) {
+  root.updateMatrixWorld(true);
+  const APRON = 0.85, LIP = 0.10, DRAIN = 0.26, MIN_LEN = 2.4;
+  const isWall = (m) => /^MAT_BLD_|^P15_(Apricot|Buff|Chalk|Ivory|Rose|Salmon|Washed|OldRender|Concrete)/.test(m.name)
+    || m === M.whiteWall || m === M.creamWall || m === M.terracottaWall || m === M.peachWall || (m.userData.pmsSpec?.s === undefined && !m.name && !m.map && m.roughness >= 0.82 && m.color.r > m.color.b);
+  const edges = new Map(), tops = new Map();
+  const v = [0, 1, 2].map(() => new THREE.Vector3()), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+  const at = (p) => `${Math.round(p.x * 10)},${Math.round(p.z * 10)}`;
+  const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || !shown(o)) return;
+    let owner = o;
+    while (owner && !/^(BLD_|V15_main_|V16_)/.test(owner.name)) owner = owner.parent;
+    if (!owner || /V16_(Walkways|MainGate)/.test(owner.name)) return;
+    const mats = [].concat(o.material);
+    if (!mats.some(isWall)) return;
+    const geo = o.geometry, pos = geo.attributes.position, idx = geo.index;
+    const groups = Array.isArray(o.material) ? geo.groups : [{ start: 0, count: idx ? idx.count : pos.count, materialIndex: 0 }];
+    for (const gr of groups) {
+      if (!isWall(mats[gr.materialIndex || 0])) continue;
+      for (let i = gr.start; i < gr.start + gr.count; i += 3) {
+        for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(o.matrixWorld);
+        const lo = Math.min(v[0].y, v[1].y, v[2].y), hi = Math.max(v[0].y, v[1].y, v[2].y);
+        if (hi - lo < 0.4) continue;
+        n.crossVectors(e1.subVectors(v[1], v[0]), e2.subVectors(v[2], v[0])).normalize();
+        if (Math.abs(n.y) > 0.2) continue;
+        for (const p of v) tops.set(at(p), Math.max(tops.get(at(p)) ?? 0, p.y));
+        if (lo > 0.5 || hi - lo < 0.6) continue;
+        const foot = v.filter((p) => p.y < lo + 0.05);
+        if (foot.length !== 2) continue;
+        const [a, b] = foot, L = Math.hypot(b.x - a.x, b.z - a.z);
+        if (L < 0.15) continue;
+        const key = [at(a), at(b)].sort().join('|');
+        if (!edges.has(key)) edges.set(key, { a: a.clone(), b: b.clone(), L, nx: n.x, nz: n.z, bld: /^MAT_BLD_/.test(mats[gr.materialIndex || 0].name) });
+      }
+    }
+  });
+  // the walls come cut up bay by bay: join the pieces that carry on in the same direction
+  const byEnd = new Map(), runs = [];
+  for (const e of edges.values()) for (const p of [e.a, e.b]) {
+    const k = at(p);
+    if (!byEnd.has(k)) byEnd.set(k, []);
+    byEnd.get(k).push(e);
+  }
+  for (const e of edges.values()) {
+    if (e.used) continue;
+    e.used = true;
+    const ux = (e.b.x - e.a.x) / e.L, uz = (e.b.z - e.a.z) / e.L, end = [e.a, e.b];
+    const along = (p) => p.x * ux + p.z * uz;
+    for (let next = true; next;) {
+      next = null;
+      for (const p of end) next ||= (byEnd.get(at(p)) || []).find((f) => !f.used && f.nx * e.nx + f.nz * e.nz > 0.985);
+      if (!next) break;
+      next.used = true;
+      for (const p of [next.a, next.b]) {                                       // pieces may overlap: grow whichever end they pass
+        if (along(p) < along(end[0])) end[0] = p;
+        if (along(p) > along(end[1])) end[1] = p;
+      }
+    }
+    const [a, b] = end, L = Math.hypot(b.x - a.x, b.z - a.z);
+    if (L < MIN_LEN) continue;
+    let nx = (b.z - a.z) / L, nz = -(b.x - a.x) / L;
+    if (nx * e.nx + nz * e.nz < 0) { nx = -nx; nz = -nz; }
+    runs.push({ a, b, L, nx, nz, bld: e.bld });
+  }
+  if (!runs.length) return;
+
+  const g = new THREE.Group();
+  g.name = 'V16_GroundDetail';
+  const strips = [[M.screed, 0, APRON, 0.140, []], [M.concreteDark, APRON, APRON + DRAIN, 0.108, []], [M.concrete, APRON + DRAIN, APRON + DRAIN + LIP, 0.124, []]];
+  const pipes = [];
+  for (const { a, b, L, nx, nz, bld } of runs) {
+    const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
+    for (const [, r0, r1, y, out] of strips) {
+      const P = (t, r) => [a.x + ux * t + nx * r, y, a.z + uz * t + nz * r];
+      const q = [P(-r1, r0), P(L + r1, r0), P(L + r1, r1), P(-r1, r1)];
+      const up = ux * nz - uz * nx < 0;                                         // keep every strip facing the sky
+      for (const k of up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) out.push(...q[k]);
+    }
+    const top = Math.min(tops.get(at(a)) ?? 0, tops.get(at(b)) ?? 0);
+    if (bld && L > 5 && top > 2.8) pipes.push([a.x + ux * 0.26 + nx * 0.075, a.z + uz * 0.26 + nz * 0.075, top - 0.12]);
+  }
+  for (const [mat, , , , out] of strips) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(out.length / 3 * 2), 2));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat);
+    m.receiveShadow = true;
+    g.add(m);
+  }
+
+  const mtx = new THREE.Matrix4(), q0 = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const instanced = (geo, mat, list, place) => {
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((it, i) => { place(it); im.setMatrixAt(i, mtx.compose(p, q0, s)); });
+    im.receiveShadow = true;
+    im.computeBoundingSphere();
+    g.add(im);
+  };
+  if (pipes.length) {
+    instanced(new THREE.CylinderGeometry(0.05, 0.05, 1, 7, 1, true), M.steelPost, pipes, ([x, z, h]) => { p.set(x, 0.14 + h / 2, z); s.set(1, h - 0.14, 1); });
+    const clips = pipes.flatMap(([x, z, h]) => Array.from({ length: Math.max(2, Math.round(h / 2.2)) }, (_, i, l = Math.max(2, Math.round(h / 2.2))) => [x, 0.35 + (h - 0.7) * (i / (l - 1)), z]));
+    instanced(new THREE.CylinderGeometry(0.068, 0.068, 0.06, 6, 1, true), M.steelPost, clips, ([x, y, z]) => { p.set(x, y, z); s.set(1, 1, 1); });
+  }
+
+  // manhole covers: a point every 41 m along each road, off the centre line (road UV: u metres along, v across)
+  const road = root.getObjectByName('Roads_asphalt'), covers = [];
+  road?.traverse((o) => {
+    const uv = o.geometry?.attributes.uv, pos = o.geometry?.attributes.position, idx = o.geometry?.index;
+    if (!uv) return;
+    for (let i = 0; i < (idx ? idx.count : pos.count); i += 3) {
+      const t = [0, 1, 2].map((k) => (idx ? idx.getX(i + k) : i + k)), U = t.map((k) => uv.getX(k)), V = t.map((k) => uv.getY(k));
+      const d = (V[1] - V[2]) * (U[0] - U[2]) + (U[2] - U[1]) * (V[0] - V[2]);
+      if (Math.abs(d) < 1e-6) continue;
+      for (let c = Math.ceil((Math.min(...U) - 17) / 41); 17 + c * 41 <= Math.max(...U); c++) {
+        const pu = 17 + c * 41, pv = c % 2 ? 0.30 : 0.71;
+        const w0 = ((V[1] - V[2]) * (pu - U[2]) + (U[2] - U[1]) * (pv - V[2])) / d, w1 = ((V[2] - V[0]) * (pu - U[2]) + (U[0] - U[2]) * (pv - V[2])) / d;
+        if (w0 < 0 || w1 < 0 || w0 + w1 > 1) continue;
+        p.set(0, 0, 0);
+        [w0, w1, 1 - w0 - w1].forEach((w, k) => p.addScaledVector(v[k].fromBufferAttribute(pos, t[k]), w));
+        p.applyMatrix4(o.matrixWorld);
+        if (covers.every((q) => q.distanceTo(p) > 14)) covers.push(p.clone());
+      }
+    }
+  });
+  if (covers.length) {
+    const lid = new THREE.CircleGeometry(0.42, 24);
+    lid.rotateX(-Math.PI / 2);
+    const at0 = covers.map((c) => c.clone());
+    instanced(lid, M.manhole, at0, (c) => { p.copy(c); p.y += 0.012; s.set(1, 1, 1); });
+  }
+  root.add(g);
 }

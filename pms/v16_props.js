@@ -514,7 +514,7 @@ export function upgradeAllCampusPrototypes(protoRoot) {
     palmTrunk: mk({ color: 0x6f5a47, roughness: 0.92 }, true),
     coconut: mk({ color: 0x6d6930, roughness: 0.72 }, true),
     palmFrond: mk({ color: 0x4c7c32, roughness: 0.78, side: THREE.DoubleSide }, false),
-    shrubLeaf: mk({ color: 0x45732c, roughness: 0.84 }, false),
+    shrubLeaf: mk({ name: 'MAT_Shrub', color: 0x45732c, roughness: 0.84 }, false),
     // Students (only shirts / baju kurung tint per student!)
     shirtM: mk({ color: 0xffffff, roughness: 0.80 }, false),
     shirtF: mk({ color: 0xffffff, roughness: 0.80 }, false),

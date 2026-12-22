@@ -84,10 +84,10 @@ const FLAT = /^(Ground|Ground_Far|Campus_Area|Campus_Boundary|Roads_.*|Pond_.*|Z
 const K = SH.KIND;
 const SPEC = {
   MAT_Awning: { kind: K.AWNING }, MAT_Roof: { kind: K.ROOF }, MAT_RoofTrim: { kind: K.TRIM },
-  MAT_Road_Asphalt: { kind: K.ASPHALT, p: [0.03, 0.02, 6, 0], a: [0.07, 0.07, 0.075] },
-  MAT_Road_Trunk: { kind: K.ASPHALT, p: [0.025, 0.012, 12, 0], a: [0.04, 0.04, 0.045] },
-  MAT_CarPark: { kind: K.ASPHALT, p: [0, 0, 1, 0], a: [0.045, 0.045, 0.048] },
-  MAT_Kerb: { kind: K.BLOCKS, p: [1, 1, 0, 0], a: [0.70, 0.70, 0.66], b: [0.025, 0.025, 0.025] },
+  MAT_Road_Asphalt: { kind: K.ASPHALT, p: [0.03, 0.02, 6, 0], a: [0.085, 0.085, 0.087], s: 'aggregate' },
+  MAT_Road_Trunk: { kind: K.ASPHALT, p: [0.025, 0.012, 12, 0], a: [0.055, 0.055, 0.058], s: 'aggregate' },
+  MAT_CarPark: { kind: K.ASPHALT, p: [0, 0, 1, 0], a: [0.065, 0.065, 0.067], s: 'aggregate' },
+  MAT_Kerb: { kind: K.BLOCKS, p: [1, 1, 0, 0], a: [0.70, 0.70, 0.66], b: [0.025, 0.025, 0.025], s: 'concrete' },
   MAT_SpeedBump: { kind: K.BLOCKS, p: [0.5, 0, 0, 0], a: [0.78, 0.52, 0.02], b: [0.025, 0.025, 0.025] },
   MAT_Boom: { kind: K.BLOCKS, p: [0.5, 0, 0, 0], a: [0.80, 0.80, 0.78], b: [0.60, 0.02, 0.02] },
   MAT_Track: { kind: K.TRACK },
@@ -95,8 +95,10 @@ const SPEC = {
   // v12: lawn colours of the lake photos, lawn mask and mowing stripes; the lake bank with its water line
   MAT_Campus: { kind: K.GRASS, p: [0.012, 1, 0, 0], a: [0.075, 0.14, 0.022], b: [0.22, 0.31, 0.055] },
   MAT_Bank: { kind: K.GRASS, p: [0.012, 0, 1, -0.4], a: [0.06, 0.12, 0.02], b: [0.18, 0.27, 0.05] },
-  MAT_LakePath: { kind: K.PAVING },
-  MAT_WalkwayFloor: { kind: K.PAVING, p: [1, 0, 0, 0], a: [0.28, 0.07, 0.05], b: [0.27, 0.265, 0.25] },   // v13 pavers
+  MAT_LakePath: { kind: K.PAVING, s: 'screed' },
+  MAT_WalkwayFloor: { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' },   // v16: cement screed (photos 13 and block34)
+  MAT_Drain: { kind: K.GENERIC, s: 'concrete' }, MAT_LifePad: { kind: K.GENERIC, s: 'screed' }, MAT_PorchWhite: { kind: K.GENERIC, s: 'plaster' },
+  MAT_WalkwaySteel: { kind: K.GENERIC, s: 'metal' }, MAT_Leaves: { kind: K.GENERIC, p: [0, 0, 0.16, 0] }, MAT_Shrub: { kind: K.GENERIC, p: [0, 0, 0.055, 0] }, MAT_Riprap: { kind: K.GENERIC, s: 'concrete' },
   MAT_Ground: { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.03, 0.065, 0.014], b: [0.085, 0.11, 0.04] },
   MAT_FarEstate: { kind: K.GRASS, p: [0.004, 0, 0, 0], a: [0.035, 0.063, 0.018], b: [0.06, 0.11, 0.03] },
   MAT_PoolTiles: { kind: K.POOL_TILES }, MAT_PoolDeck: { kind: K.POOL_DECK }, MAT_LaneRope: { kind: K.LANE_ROPE },
@@ -109,7 +111,7 @@ const SPEC = {
   MAT_WaterTank: { kind: K.TANK },
 };
 const TRIM_WHITE = [0.70, 0.70, 0.66];
-const specFor = (name) => SPEC[name] || (name.startsWith('MAT_BLD_') ? { kind: K.FACADE, p: [0.035, 0, 0, 0], a: TRIM_WHITE } : { kind: K.GENERIC });
+const specFor = (name) => SPEC[name] || (name.startsWith('MAT_BLD_') ? { kind: K.FACADE, p: [0.035, 0, 0, 0], a: TRIM_WHITE, s: 'facade' } : { kind: K.GENERIC });
 
 // ---------------------------------------------------------------- state
 const state = {
@@ -158,6 +160,23 @@ const mirror = {
   U: { uMirror: { value: null }, uMirrorMat: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 } },
 };
 
+// v16: which close-up surface a material gets (surface.js SURF): named in its spec, else pale rough plain
+// colours count as painted render; glass, leaves, people, cars and pictures keep their own look
+function surfOf(mat, spec, o) {
+  if (spec.s !== undefined) return spec.s;
+  if (spec.kind === K.FACADE) return 'facade';
+  if (spec.kind === K.PHOTO) {
+    if (/Alloy|Steel/.test(mat.name)) return 'metal';
+    return /Smoke|Louvre|Shadow|Wine|Claret/.test(mat.name) ? null : /Concrete|OldRender/.test(mat.name) ? 'concrete' : 'render';
+  }
+  if (spec.kind !== K.GENERIC || o.instanced || mat.transparent || mat.name) return null;
+  if (mat.map) return mat.roughness >= 0.72 && !mat.alphaTest && mat.metalness < 0.05 ? 'facade' : null;   // painted walls: relief only
+  if (mat.roughness < 0.8) return null;
+  const c = mat.color;
+  if (c.g > c.r || lumA([c.r, c.g, c.b]) < 0.12) return null;
+  return mat.userData.v16Night === 'room' ? 'render' : 'plaster';
+}
+
 function patch(mat, spec, o = {}) {
   const U = {
     uSel: { value: 0 }, uSeed: { value: o.seed ?? 0 }, uShare: { value: o.share ?? 0.3 },
@@ -168,11 +187,12 @@ function patch(mat, spec, o = {}) {
   if (spec.kind === K.GENERIC && !mat.map && !o.instanced) U.uP.value.w = 1;   // mottle plain static surfaces
   mat.userData.pmsSpec = spec;
   MAT_U.set(mat, U);
-  mat.defines = Object.assign({}, mat.defines, { PMS_KIND: spec.kind });
+  const surf = surfOf(mat, spec, o);
+  mat.defines = Object.assign({}, mat.defines, { PMS_KIND: spec.kind, PMS_SURF: surf ? 1 : 0 });
   const mirrored = mat.name === 'MAT_Water';
   if (mirrored) { mat.defines.PMS_MIRROR = 1; Object.assign(U, mirror.U); }
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, SHARED, U, surfaceUniforms(spec.kind));
+    Object.assign(sh.uniforms, SHARED, U, surfaceUniforms(spec.kind, surf));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + SH.VERT_DECL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SH.VERT_BODY);
@@ -184,7 +204,7 @@ function patch(mat, spec, o = {}) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + SH.FRAG_EMIT)
       .replace('#include <opaque_fragment>', SH.FRAG_MIRROR + SH.FRAG_HAZE + '\n#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => 'pms' + spec.kind + (mirrored ? 'm' : '');
+  mat.customProgramCacheKey = () => 'pms' + spec.kind + (surf ? 's' : '') + (mirrored ? 'm' : '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -353,7 +373,7 @@ function applyLook(skipPmrem = false) {
   const skyc = T.sky.map((c) => (W.grey ? greyC(c, W.grey) : c));
   skyU.uHor.value.setRGB(...skyc[0]); skyU.uMid.value.setRGB(...skyc[1]); skyU.uZen.value.setRGB(...skyc[2]);
   const gl = lumA(skyc[0]) * 0.25;
-  skyU.uGround.value.setRGB(gl * 0.8, gl, gl * 0.7);
+  skyU.uGround.value.setRGB(gl * 0.97, gl, gl * 0.86);   // v16: less green under the eaves
   skyU.uSunCol.value.copy(sun.color).multiplyScalar(energy * W.sun / 3.6);
   skyU.uCloudLit.value.setRGB(...greyC(lit, W.grey * 0.8, 0.75));
   skyU.uCloudShade.value.setRGB(...greyC(shade, W.grey, 0.8));
@@ -804,11 +824,13 @@ function updateDetail(dist) {
 // v13 auto quality: called once per drawn frame with the time since the last drawn frame (ms)
 function autoStep(dt, now) {
   if(state.quality!=='auto' || document.hidden || now-auto.last<1500)return;
+  if (dt > 120 && !auto.hitch) { auto.hitch = 1; return; }   // v16: one stall (a download, a shader) is not a slow machine
   dt=Math.min(dt,260);
   auto.sum += dt; auto.n++;
   if (auto.sum < 1200 || auto.n < 10) return;
   const avg = auto.sum / auto.n;
-  auto.sum = 0; auto.n = 0;
+  auto.sum = 0; auto.n = 0; auto.hitch = 0;
+  if (now - auto.last > 25000 && auto.ceil < LADDER.length - 1 && avg < 14) { auto.ceil++; auto.last = now; }   // v16: try again later
   let to = auto.level;
   if (avg > 40 && auto.level > 0) { to = auto.level - 1; auto.ceil = to; auto.good = 0; }
   else if (avg < 20) { if (++auto.good >= 3 && auto.level < auto.ceil) { to = auto.level + 1; auto.good = 0; } }
