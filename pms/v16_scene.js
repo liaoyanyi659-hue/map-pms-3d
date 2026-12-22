@@ -12,6 +12,7 @@ import { buildAkademik, placeAkademikProps } from 'pms/v16_akademik.js';
 import { buildGateCarPark, placeCarParkProps } from 'pms/v16_carpark.js';
 import { buildNorthBlocks, placeNorthProps } from 'pms/v16_north.js';
 import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
+import { buildJkmWest, placeJkmProps } from 'pms/v16_jkm.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -2637,7 +2638,8 @@ function upgradeAcademicAndWorkshops(root, M, patch, K) {
   if (jkm) {
     // Remove old lumpy meshes cleanly so picking & label pin match the crisp new workshop complex!
     const oldM = [];
-    jkm.traverse((o) => { if (o !== jkm && o.isMesh) oldM.push(o); });
+    let wallMat = null;
+    jkm.traverse((o) => { if (o !== jkm && o.isMesh) { oldM.push(o); for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat ??= m; } });
     for (const m of oldM) m.parent?.remove(m);
 
     const g = new THREE.Group();
@@ -2729,39 +2731,13 @@ function upgradeAcademicAndWorkshops(root, M, patch, K) {
     // 1. South-West Long 2-storey Workshop/Classroom Wing (hugging NE side of Cafe Akademik boulevard road!)
     //    It starts just past the covered spine, which runs on across the road to Cafe Akademik (v16_akademik.js)
     addGabledWing(26.2, 42, 53.6, 14.5, 7.2, 2.3);
-    // 2. West L-Shaped 2-storey JKM Admin & Lecture Wing (Satellite Photo 9 left!)
-    addGabledWing(-42, 14, 42, 15.0, 7.4, 2.4);
-    addGabledWing(-26, -10, 15.0, 42, 7.4, 2.4);
-    // 3. North-West Sweeping Barrel-Arched Workshop Hall (hugging north perimeter road!)
-    addArchedWorkshopHall(-2, -48, 42, 16.5, 6.2, 2.4, false, false);
+    // 2, 3. The L-shaped main block, the hall beside it, the north workshop and the covered spine: v16_jkm.js
     // 4. Center Sweeping Barrel-Arched Main Workshop Hall WITH Raised Skylight Monitor (Photo 4 dead-center!)
-    addArchedWorkshopHall(18, -8, 19.0, 62, 6.4, 2.6, true, true);
+    addArchedWorkshopHall(18, -11.5, 19.0, 69, 6.4, 2.6, true, true);
     // 5. East Sweeping Barrel-Arched Workshop Hall (replacing old BLD_Building_04, Satellite Photo 9 right!)
     addArchedWorkshopHall(52, 4, 21.5, 66, 6.6, 2.8, true, false);
-    // 6. Central Spine Covered Walkway cutting straight SW->NE between West L-wing & Central Workshop Hall!
-    addBox(g, 3.6, 0.16, 86, -4, 0.08, 4, M.concrete, false);
-    const spineRoof = makeArchedRoof(88, 4.4, 0.95, M.brightRedRoof, true, 14);
-    spineRoof.position.set(-4, 2.95, 4);
-    g.add(spineRoof);
-
-    // 7. NW JKM Asphalt Car Park (right in front of the West L-wing, Satellite Photo 9 upper-left!) + Inter-Hall Service Court & Parked Cars!
-    addBox(g, 34, 0.12, 34, -52, 0.06, -16, M.asphalt, false);
-    addBox(g, 34.4, 0.22, 0.28, -52, 0.11, -33.0, M.kerbMat, false);
-    addBox(g, 0.28, 0.22, 34.4, -69.0, 0.11, -16, M.kerbMat, false);
-    // Inter-hall asphalt parking alley between Center Hall (x=18) & East Hall (x=52)
-    addBox(g, 14, 0.12, 66, 34.5, 0.06, -2, M.asphalt, false);
+    // Parked cars in the alley between Center Hall (x=18) & East Hall (x=52); its asphalt: v16_jkm.js
     let jSeed = 1;
-    for (let pz = -29; pz <= -3; pz += 2.8) {
-      addBox(g, 4.8, 0.03, 0.12, -63, 0.14, pz, M.whiteWall, false);
-      addBox(g, 4.8, 0.03, 0.12, -39, 0.14, pz, M.whiteWall, false);
-      if (pz < -5 && jSeed % 2 === 0) {
-        const c = new THREE.Group(); c.position.set(-63, 0.14, pz + 1.4);
-        const bm = carMats[jSeed % carMats.length];
-        addBox(c, 4.1, 0.66, 1.7, 0, 0.55, 0, bm); addBox(c, 2.2, 0.54, 1.48, -0.15, 1.1, 0, bm);
-        g.add(c);
-      }
-      jSeed++;
-    }
     for (let pz = -26; pz <= 24; pz += 3.0) {
       addBox(g, 4.6, 0.03, 0.12, 31.0, 0.14, pz, M.whiteWall, false);
       if (pz < 21 && jSeed % 3 === 1) {
@@ -2775,6 +2751,7 @@ function upgradeAcademicAndWorkshops(root, M, patch, K) {
 
     g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_054_jkm'; });
     jkm.add(g);
+    buildJkmWest(root, jkm, wallMat, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool });
   }
 }
 
@@ -3363,6 +3340,7 @@ export function patchInstancesBuffer(S, buf) {
   placeCarParkProps(S, buf);
   placeNorthProps(S, buf);
   placeAdminProps(S, buf);
+  placeJkmProps(S, buf);
   placeQuartersProps(S, buf);
   placePoolProps(S, buf);
 

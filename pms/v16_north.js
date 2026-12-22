@@ -59,7 +59,7 @@ export function placeNorthProps(S, buf) {
 export function buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool }) {
   root.updateMatrixWorld(true);
   for (const name of ['Life_Entrances', 'Walkways']) eachTriangle(root, name, (x, z) => !inArea(x, z, 1.5));   // porches and covered walks of the old blocks
-  splitKerb(root);
+  splitKerb(root, KERB);
 
   for (const [b, F] of FR) {
     const node = root.getObjectByName(b.key);
@@ -156,8 +156,9 @@ function openings(kit, F, b) {
   for (const [u, s] of b.units) airUnit(kit, F, u, face(u, s), 2.45, 0, s);
 }
 
-function splitKerb(root) {
-  const v = new THREE.Vector3(), { a, b, gap } = KERB, L = b[0] - a[0];
+// opening in a kerb that is one straight piece from a to b; gap = its x range
+export function splitKerb(root, { a, b, gap }) {
+  const v = new THREE.Vector3(), L = b[0] - a[0];
   root.getObjectByName('Kerbs')?.traverse((o) => {
     const idx = o.isMesh && o.geometry.index;
     if (!idx) return;
