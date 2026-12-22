@@ -12,7 +12,7 @@ import { buildAkademik, placeAkademikProps } from 'pms/v16_akademik.js';
 import { buildGateCarPark, placeCarParkProps } from 'pms/v16_carpark.js';
 import { buildNorthBlocks, placeNorthProps } from 'pms/v16_north.js';
 import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
-import { buildJkmWest, placeJkmProps } from 'pms/v16_jkm.js';
+import { buildJkm, placeJkmProps } from 'pms/v16_jkm.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -2628,131 +2628,16 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
   root.add(det);
 }
 
-// === PHOTO 4 & SATELLITE PHOTO 9 COMPLETE REMAKE: JKM Industrial Engineering Workshop Complex + Parking Lots ===
+// === JKM workshops: the old blocks go, the new ones are in v16_jkm.js ===
 function upgradeAcademicAndWorkshops(root, M, patch, K) {
-  // 1. Replace old blobby BLD_roof_054_jkm + BLD_Building_04 with the EXACT 6 crisp rectangular barrel-arched & gabled JKM halls!
-  const jkm = root.getObjectByName('BLD_roof_054_jkm');
-  const b04 = root.getObjectByName('BLD_Building_04');
-  if (b04) b04.visible = false;
-
-  if (jkm) {
-    // Remove old lumpy meshes cleanly so picking & label pin match the crisp new workshop complex!
-    const oldM = [];
-    let wallMat = null;
-    jkm.traverse((o) => { if (o !== jkm && o.isMesh) { oldM.push(o); for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat ??= m; } });
-    for (const m of oldM) m.parent?.remove(m);
-
-    const g = new THREE.Group();
-    g.name = 'V16_JKM_Workshops';
-    // Local coordinate frame aligned to JKM road grid:
-    // Origin O = (182, 326), local +X (u) = NW->SE along boulevard road (-32 deg), local -Z (v) = SW->NE up the parallel workshop halls (+58 deg)!
-    const jkmAng = THREE.MathUtils.degToRad(-32.0);
-    g.position.copy(b2t(182.0, 326.0, 0));
-    g.rotation.y = jkmAng;
-
-    const winBandMat = M.louver;
-    const carMats = makeCarPalette(patch, K);
-
-    // Helper: realistic 2-storey JKM barrel-arched industrial workshop hall (Photo 4!)
-    const addArchedWorkshopHall = (cx, cz, lenX, widZ, wallH, archRise, archAlongZ = false, hasMonitor = false) => {
-      const hg = new THREE.Group();
-      hg.position.set(cx, 0, cz);
-      // Terracotta base + cream walls + crisp white structural pilasters + clerestory ribbon windows
-      addBox(hg, lenX, 2.2, widZ, 0, 1.1, 0, M.terracottaWall);
-      addBox(hg, lenX, wallH - 2.2, widZ, 0, 2.2 + (wallH - 2.2) * 0.5, 0, M.creamWall);
-      addBox(hg, lenX + 0.35, 0.32, widZ + 0.35, 0, wallH - 0.08, 0, M.whiteWall, false);
-      // Horizontal ribbon windows along both long sides
-      const longAlongZ = widZ > lenX;
-      const bays = Math.max(4, Math.round(Math.max(lenX, widZ) / 6.5));
-      for (let i = 0; i <= bays; i++) {
-        const t = -0.47 + (i / bays) * 0.94;
-        if (longAlongZ) {
-          addBox(hg, widZ > 0 ? lenX + 0.42 : 0.4, wallH + 0.1, 0.42, 0, wallH * 0.5, t * widZ, M.whiteWall);
-        } else {
-          addBox(hg, 0.42, wallH + 0.1, widZ + 0.42, t * lenX, wallH * 0.5, 0, M.whiteWall);
-        }
-      }
-      if (longAlongZ) {
-        addBox(hg, lenX + 0.16, 1.55, widZ * 0.90, 0, wallH - 1.45, 0, winBandMat, false);
-        addBox(hg, lenX + 0.16, 1.15, widZ * 0.88, 0, 2.85, 0, M.glass, false);
-      } else {
-        addBox(hg, lenX * 0.90, 1.55, widZ + 0.16, 0, wallH - 1.45, 0, winBandMat, false);
-        addBox(hg, lenX * 0.88, 1.15, widZ + 0.16, 0, 2.85, 0, M.glass, false);
-      }
-      // Sweeping bright-red corrugated barrel-arched workshop roof (Photo 4!)
-      const roof = makeArchedRoof(
-        archAlongZ ? widZ + 2.4 : lenX + 2.4,
-        archAlongZ ? lenX + 2.4 : widZ + 2.4,
-        archRise, M.brightRedRoof, archAlongZ, 22
-      );
-      roof.position.y = wallH - 0.08;
-      hg.add(roof);
-      // Curved cream gable infills on both ends of barrel arch
-      const span = archAlongZ ? lenX : widZ;
-      const run = archAlongZ ? widZ : lenX;
-      const gs = new THREE.Shape();
-      gs.moveTo(-span * 0.49, 0);
-      for (let i = 0; i <= 16; i++) {
-        const f = (i / 16) * 2 - 1;
-        gs.lineTo(f * span * 0.49, Math.cos(f * Math.PI * 0.5) * (archRise - 0.08));
-      }
-      gs.lineTo(span * 0.49, 0); gs.closePath();
-      const gGeo = new THREE.ExtrudeGeometry(gs, { depth: 0.35, bevelEnabled: false });
-      if (!archAlongZ) gGeo.rotateY(Math.PI * 0.5);
-      for (const s of [-1, 1]) {
-        const end = new THREE.Mesh(gGeo, M.creamWall);
-        if (archAlongZ) end.position.set(0, wallH - 0.05, s * (run * 0.49 - 0.18) - 0.18);
-        else end.position.set(s * (run * 0.49 - 0.18) - 0.18, wallH - 0.05, 0);
-        hg.add(end);
-      }
-      // Optional raised central ridge ventilation monitor (iconic center JKM hall in Photo 4!)
-      if (hasMonitor) {
-        const mLen = (archAlongZ ? widZ : lenX) * 0.84;
-        addBox(hg, archAlongZ ? 3.2 : mLen, 1.15, archAlongZ ? mLen : 3.2, 0, wallH + archRise + 0.35, 0, M.louver, false);
-        const mRoof = makeHipRoof(archAlongZ ? 4.4 : mLen + 1.0, archAlongZ ? mLen + 1.0 : 4.4, archAlongZ ? 0.4 : mLen * 0.8, archAlongZ ? mLen * 0.8 : 0.4, wallH + archRise + 0.90, wallH + archRise + 1.65, M.brightRedRoof);
-        hg.add(mRoof);
-      }
-      g.add(hg);
-    };
-
-    // Helper: crisp 2-storey hipped-roof JKM lecture/admin wing
-    const addGabledWing = (cx, cz, lenX, widZ, wallH, roofRise) => {
-      addBox(g, lenX, 2.4, widZ, cx, 1.2, cz, M.terracottaWall);
-      addBox(g, lenX, wallH - 2.4, widZ, cx, 2.4 + (wallH - 2.4) * 0.5, cz, M.creamWall);
-      addBox(g, lenX + 0.3, 0.35, widZ + 0.3, cx, wallH - 0.08, cz, M.whiteWall, false);
-      addBox(g, lenX * 0.92, 1.5, widZ + 0.14, cx, 5.2, cz, M.glass, false);
-      addBox(g, lenX * 0.92, 1.4, widZ + 0.14, cx, 2.0, cz, M.glass, false);
-      const r = makeHipRoof(lenX + 2.0, widZ + 2.0, Math.max(0.5, lenX - widZ * 0.7), Math.max(0.5, widZ - lenX * 0.7), wallH - 0.08, wallH + roofRise, M.brightRedRoof);
-      r.position.set(cx, 0, cz);
-      g.add(r);
-    };
-
-    // Remember: in local JKM frame, +X = SE along road, -Z = NE up into JKM workshops, +Z = SW toward Cafe Akademik road!
-    // 1. South-West Long 2-storey Workshop/Classroom Wing (hugging NE side of Cafe Akademik boulevard road!)
-    //    It starts just past the covered spine, which runs on across the road to Cafe Akademik (v16_akademik.js)
-    addGabledWing(26.2, 42, 53.6, 14.5, 7.2, 2.3);
-    // 2, 3. The L-shaped main block, the hall beside it, the north workshop and the covered spine: v16_jkm.js
-    // 4. Center Sweeping Barrel-Arched Main Workshop Hall WITH Raised Skylight Monitor (Photo 4 dead-center!)
-    addArchedWorkshopHall(18, -11.5, 19.0, 69, 6.4, 2.6, true, true);
-    // 5. East Sweeping Barrel-Arched Workshop Hall (replacing old BLD_Building_04, Satellite Photo 9 right!)
-    addArchedWorkshopHall(52, 4, 21.5, 66, 6.6, 2.8, true, false);
-    // Parked cars in the alley between Center Hall (x=18) & East Hall (x=52); its asphalt: v16_jkm.js
-    let jSeed = 1;
-    for (let pz = -26; pz <= 24; pz += 3.0) {
-      addBox(g, 4.6, 0.03, 0.12, 31.0, 0.14, pz, M.whiteWall, false);
-      if (pz < 21 && jSeed % 3 === 1) {
-        const c = new THREE.Group(); c.position.set(31.0, 0.14, pz + 1.5);
-        const bm = carMats[(jSeed + 2) % carMats.length];
-        addBox(c, 4.1, 0.66, 1.7, 0, 0.55, 0, bm); addBox(c, 2.2, 0.54, 1.48, -0.15, 1.1, 0, bm);
-        g.add(c);
-      }
-      jSeed++;
-    }
-
-    g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_054_jkm'; });
-    jkm.add(g);
-    buildJkmWest(root, jkm, wallMat, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool });
-  }
+  const jkm = root.getObjectByName('BLD_roof_054_jkm'), b04 = root.getObjectByName('BLD_Building_04');
+  if (b04) b04.visible = false;                                                  // it was the east hall of JKM
+  if (!jkm) return;
+  const oldM = [];
+  let wallMat = null;
+  jkm.traverse((o) => { if (o !== jkm && o.isMesh) { oldM.push(o); for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat ??= m; } });
+  for (const m of oldM) m.parent?.remove(m);
+  buildJkm(root, jkm, wallMat, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool });
 }
 
 // Clean up colliding trees, street lamps, high ACs & Bizz Mall props inside instances.bin buffer before InstancedMesh build
@@ -3459,6 +3344,7 @@ export function applyV16CampusFixes(root, patch, K) {
   clearOldPartsInside(root, 'V16_DewanBesar_Old', 50, 23.6, ['Life_Entrances']);
   clearOldPartsInside(root, 'V16_DewanBesar_Old', 56.5, 23.6, ['Walkways']);   // with the short one that led from its south end to the admin block
   clearOldPartsInside(root, 'V16_CafeAkademik_Lane', 61, 5, ['Kerbs', 'Drains', 'Life_Entrances', 'Walkways']);
+  clearOldPartsInside(root, 'V16_JKM_OldEast', 31.5, 53, ['Life_Entrances', 'Walkways']);
   clearOldPartsInside(root, 'V16_Cafeteria_Hall', 27.5, 19.6, ['Life_Entrances']);
   clearOldPartsInside(root, 'V16_Cafeteria_Hall', 24.6, 19.4, ['Walkways']);
 

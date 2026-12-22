@@ -23,8 +23,8 @@ const deg = (m, r) => m / r / RAD;                                        // met
 const JKM = { x: 182, z: -326, c: Math.cos(-0.5585), s: Math.sin(-0.5585) };
 const fromJkm = (lx, lz) => [JKM.x + lx * JKM.c + lz * JKM.s, JKM.z - lx * JKM.s + lz * JKM.c];
 const toJkm = (x, z) => { const dx = x - JKM.x, dz = z - JKM.z; return [dx * JKM.c - dz * JKM.s, dx * JKM.s + dz * JKM.c]; };
-// the campus road disappears under the front wing of JKM; the lane leads it round the front, where it really runs
-const LANE = [[-27, 45], [-21, 46.2], [-14.5, 50], [-8, 53.2], [-2, 53.9], [53, 53.9], [59, 53.2], [65.5, 50], [72, 46.2], [78, 45]], LANE_W = 3.1;
+// the campus road between JKM and the forecourt
+const LANE = [[-9, 50], [52, 50]], LANE_W = 4;
 
 function laneOffset(lx, lz) {
   let d = 1e9;
@@ -47,9 +47,9 @@ export function placeAkademikProps(S, buf) {
       const move = tree && to.find((m) => Math.hypot(m[0] - x, m[1] - z) < 1);
       if (move) { buf[o] = move[2]; buf[o + 2] = move[3]; continue; }
       if (a > A0 - 1 && a < A1 + 1 && r > inner(a) - 1 && r < R1 + 2) { buf[o + 1] = -40; continue; }
-      const spine = (lx > -6.5 && lx < 0 && lz > 34 && lz < 62) || (lx > -1 && lx < 54 && lz > 34 && lz < 50);   // or the wing beside it
+      const spine = lx > -6.5 && lx < -0.6 && lz > 34 && lz < 62;
       if (tree && laneOffset(lx, lz) < LANE_W + 1.5) [buf[o], buf[o + 2]] = fromJkm(lx, 63);
-      else if (spine || (lz > 49.6 && laneOffset(lx, lz) < LANE_W + 0.4)) buf[o + 1] = -40;
+      else if (spine || (lz > 47 && laneOffset(lx, lz) < LANE_W + 0.4)) buf[o + 1] = -40;
     }
   }
 }
@@ -88,11 +88,11 @@ export function buildAkademik(root, M, patch, K, H) {
   strip.position.set(mid[0], 0, mid[1]); strip.rotation.y = -0.5585;
   root.add(strip);
 
-  // covered ways: from the round walkway up to the passage, and on over the lane to the JKM spine
+  // covered ways: from the round walkway up to the passage, and on over the campus road to the JKM spine
   const W = (a, r) => { const p = xz(a, r); return [RING.x + p[0], -(RING.z + p[1])]; }, way = { bright: true, width: 3 };
   addWalkwaySegment(root, 95.4, 194.4, ...W(AXIS, 33.5), M, way);
   addWalkwaySegment(root, ...W(AXIS, 33.5), ...W(AXIS, inner(AXIS) + 0.4), M, way);
-  const e = fromJkm(-3.9, 48.4);
+  const e = fromJkm(-4, 39.8);
   addWalkwaySegment(root, ...W(AXIS, 126.6), e[0], -e[1], M, { bright: true, overhead: true, width: 3.6 });
 }
 
@@ -303,7 +303,7 @@ function furnish(B, M, kit) {
   }
 }
 
-// Asphalt between the hall and JKM: the lane, parking along the curve and a small lot beside Dewan Besar
+// Asphalt between the hall and JKM: the forecourt, parking along the curve and a small lot beside Dewan Besar
 function buildLot(lot, M, makeBatch, addParkedCar, cars) {
   const g = new THREE.Group();                                             // same axes as JKM
   g.position.set(JKM.x, 0, JKM.z); g.rotation.y = -0.5585;
@@ -314,15 +314,11 @@ function buildLot(lot, M, makeBatch, addParkedCar, cars) {
     geo.rotateX(-Math.PI / 2);
     B.put(M.asphalt, geo, B.at(0, y - 0.12, 0));
   };
-  const side = (s) => LANE.map((p, i) => {
-    const q = LANE[Math.max(0, i - 1)], r = LANE[Math.min(LANE.length - 1, i + 1)], dx = r[0] - q[0], dz = r[1] - q[1], d = Math.hypot(dx, dz);
-    return [p[0] - dz / d * LANE_W * s, p[1] + dx / d * LANE_W * s];
-  });
-  const near = side(1), far = side(-1), A = 318.4, W = 290.2;             // near = the cafe side
-  slab([...near, ...far.slice().reverse()], TOP);
+  const A = 318.4, W = 290.2;
   const arc = Array.from({ length: 24 }, (_, i) => curve(A + (W - A) * i / 23, EDGE));
+  B.box(M.asphalt, 61.4, 0.25, 1.9, 21.5, 0.125, 47.1);                    // up to the level of the road
   const lotW = [[117.4, -281], [117.4, -306.5]].map((p) => toJkm(...p));
-  slab([...arc, curve(W, EDGE - 7), lotW[0], lotW[1], [lotW[1][0] + 1, 48.2], [-9.2, 48.2], [-9.2, 51], [-2, 54], [53, 54], [54.5, 57]], TOP - 0.006);
+  slab([...arc, curve(W, EDGE - 7), lotW[0], lotW[1], [lotW[1][0] + 1, 48.2], [-9.2, 48.2], [-9.2, 46.2], [52.2, 46.2], [54.5, 57]], TOP);
 
   // black and white kerbs
   const kerb = (line) => {
@@ -335,8 +331,8 @@ function buildLot(lot, M, makeBatch, addParkedCar, cars) {
   const gap = (a) => Math.abs(a - AXIS) < 1.1;
   for (const [p, q] of [[W, AXIS - 1.1], [AXIS + 1.1, A]]) kerb(Array.from({ length: 13 }, (_, i) => curve(p + (q - p) * i / 12, EDGE)));
   kerb([curve(W, EDGE), curve(W, EDGE - 7), lotW[0], lotW[1]]);
-  kerb([curve(A, EDGE), [54.5, 57], ...near.slice(6, 9)]);
-  kerb([[-0.4, 50.75], [53.2, 50.75]]);
+  kerb([curve(A, EDGE), [54.5, 57], [52.2, 46.8]]);
+  kerb([[lotW[1][0] + 1, 48.2], [-9.2, 48.2], [-9.2, 46.8]]);
 
   // bays: along the curve where the strip is narrow, square to it at the east end, and a row beside Dewan Besar
   const line = (x, z, w, d, ry) => B.box(M.canvas, w, 0.02, d, x, TOP + 0.006, z, 0, ry);
@@ -360,13 +356,8 @@ function buildLot(lot, M, makeBatch, addParkedCar, cars) {
   }
   // footpath from the passage to the kerb and a zebra under the covered bridge
   const c = curve(AXIS, 126);
-  for (let z = 51.5; z < c[1] - 1.6; z += 0.95) line(c[0] - (c[0] + 3.9) * (c[1] - z) / (c[1] - 48.4), z, 3, 0.5, 0);
+  for (let z = 41.9; z < c[1] - 1.6; z += 0.95) B.box(M.canvas, 3, 0.02, 0.5, c[0] - (c[0] + 4) * (c[1] - z) / (c[1] - 39.8), z < 47.9 ? 0.262 : TOP + 0.006, z);
   B.box(M.screed, 3.2, 0.2, 2.6, c[0] + 0.1, 0.1, c[1] - 0.2, 0, 0.1);
-  // paved ends where the old road runs into the JKM wing
-  for (const [x0, x1, z1] of [[-9, -0.7, 50.6], [53.1, 57.5, 49.6]]) {
-    B.box(M.tileFloor, x1 - x0, 0.3, z1 - 40.6, (x0 + x1) / 2, 0.15, (z1 + 40.6) / 2);
-    kerb(x0 < 0 ? [[x0 - 0.1, 40.6], [x0 - 0.1, z1], [-6, z1]] : [[x0, z1], [x1 + 0.1, z1], [x1 + 0.1, 40.6]]);
-  }
   // two lamp posts
   for (const [x, z] of [toJkm(116.6, -293), [57.5, 60.5]]) {
     B.rod(M.steelDark, [x, 0, z], [x, 6.2, z], 0.09, 8);

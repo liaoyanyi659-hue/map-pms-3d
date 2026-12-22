@@ -38,7 +38,7 @@ const SHEDS = [
   { k: '44', at: [-350.3, 455.4, 26.5], w: 18.2, d: 28.4, fl: 2, sh: 3.5, style: 'win' },
   { k: '46', at: [-217.6, 594, 0], w: 6.6, d: 8.2, fl: 1, sh: 3.0, style: 'blank' },
   // the small single-storey buildings round the campus; doors = u of the front doors, on the -v side
-  { k: '06', at: [264, -283, 210], w: 14, d: 6.6, fl: 1, sh: 3.4, style: 'win', doors: [-3] },
+  { k: '06', at: [266.9, -302, 210], w: 14, d: 6.6, fl: 1, sh: 3.4, style: 'win', doors: [-3] },
   { k: '10', at: [279.3, -184.3, 90], w: 28.6, d: 8.2, fl: 1, sh: 3.6, style: 'win', doors: [-8, 6] },
   { k: '13', at: [-48.3, -112.5, 31.3], w: 28.9, d: 8.6, fl: 1, sh: 3.6, style: 'win', doors: [-7.5, 5.5] },
   { k: '13', at: [-31.6, -99.6, 45], w: 10.6, d: 6.8, fl: 1, sh: 3.2, style: 'win', doors: [0] },
