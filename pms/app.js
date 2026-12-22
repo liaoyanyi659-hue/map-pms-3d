@@ -294,7 +294,6 @@ controls.maxPolarAngle = 1.51;
 controls.zoomToCursor = true;
 
 const sun = new THREE.DirectionalLight(0xffffff, 3);
-sun.shadow.bias = -0.0004;
 scene.add(sun, sun.target);
 
 let S, R;                       // scene.json, routes
@@ -1959,8 +1958,13 @@ function frame(now) {
   if (sc.right !== half) {
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 100; sc.far = 6000;
     sc.updateProjectionMatrix();
-    sun.shadow.normalBias = (2 * half / (sun.shadow.mapSize.x || 1024)) * 0.8;
   }
+  // both offsets follow the size of one shadow pixel; the bias is in metres / depth of the box, so shadows start at the
+  // foot of things. A low sun and a soft edge need more of it, or roofs shade themselves in fine stripes.
+  const texel = 2 * half / (sun.shadow.mapSize.x || 1024);
+  sun.shadow.normalBias = texel * 0.8;
+  const lean = clamp(sun.shadow.radius * Math.hypot(sunDir.x, sunDir.z) / Math.max(sunDir.y, 0.05) - 2, 1.4, 5);
+  sun.shadow.bias = -Math.min(0.03 + lean * texel, 2.4) / (sc.far - sc.near);
   updateDetail(dist);loadDetail(dist,Q,wake);
   sky.position.copy(camera.position);
   updateLod(false);
@@ -1974,7 +1978,6 @@ function frame(now) {
   const active = now - wakeT < 700;
   const animated = rain.mesh.visible || routeFx.group.children.length > 0 || !!state.sel || !!state.selPlace;
   if (!active && now - lastDraw < (animated ? 33 : 125)) { lastActive = false; return; }
-  const texel = 2 * half / (sun.shadow.mapSize.x || 1024);
   if (sun.castShadow && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > 2 * texel
       || Math.abs(t.y - shadowAt.y) > 2 * texel || Math.abs(t.z - shadowAt.z) > 2 * texel)) {
     renderer.shadowMap.needsUpdate = true;

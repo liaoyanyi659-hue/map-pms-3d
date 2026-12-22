@@ -403,6 +403,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   float sl = length(fN.xz);
   vec2 dd = sl > .05 ? vec2(cos(dAng), sin(dAng)) : vec2(1., 0.);
   if (uP.x > .5) dd = normalize(pW.xz - uP.yz);   // curved wings of the teaching ring: sheets point at its centre
+  if (uP.x < -.5) dd = uP.yz;   // vaults: one direction for the whole roof, the crown is too flat to tell
   pDeck = dd;
   vec2 pp = vec2(-dd.y, dd.x);
   float uAcross = uP.x > .5 ? atan(pW.z - uP.z, uP.y - pW.x) * 100. : dot(pW.xz, pp);

@@ -39,7 +39,6 @@ const SHEDS = [
   { k: '46', at: [-217.6, 594, 0], w: 6.6, d: 8.2, fl: 1, sh: 3.0, style: 'blank' },
   // the small single-storey buildings round the campus; doors = u of the front doors, on the -v side
   { k: '06', at: [264, -283, 210], w: 14, d: 6.6, fl: 1, sh: 3.4, style: 'win', doors: [-3] },
-  { k: '08', at: [-39, -199.4, 118], w: 10, d: 7, fl: 1, sh: 3.4, style: 'win', doors: [0] },
   { k: '10', at: [279.3, -184.3, 90], w: 28.6, d: 8.2, fl: 1, sh: 3.6, style: 'win', doors: [-8, 6] },
   { k: '13', at: [-48.3, -112.5, 31.3], w: 28.9, d: 8.6, fl: 1, sh: 3.6, style: 'win', doors: [-7.5, 5.5] },
   { k: '13', at: [-31.6, -99.6, 45], w: 10.6, d: 6.8, fl: 1, sh: 3.2, style: 'win', doors: [0] },
@@ -50,7 +49,7 @@ const SHEDS = [
 const SHELTERS = [
   ['40', -28, 288.6, 15, 5.6, 90], ['39', -89.9, 243.8, 10.6, 5, 90], ['43', -73.8, 390.4, 15, 4.9, 90], ['43', -89.4, 375.8, 11.4, 4.8, 90],
   ['43', -88.8, 409, 10.2, 4.8, 90], ['46', -133.4, 587, 9, 5.2, 0], ['45', -263.4, 588.4, 13.6, 5.4, 0],
-  ['07', 50.8, -231.6, 27, 5.4, 180], ['22', 193.6, -64, 22, 4.8, -55.6],
+  ['07', 50.8, -231.6, 27, 5.4, 180], ['08', -36.6, -196.4, 16, 5.8, 121.5], ['22', 193.6, -64, 22, 4.8, -55.6],
 ];
 // the little ones: old outline [x0, z0, x1, z1], cleared of porches and wall units
 const SMALL = { '06': [257, -292, 271, -273], '07': [35, -239, 56, -227], '08': [-46, -208, -33, -193], 10: [274, -199, 284, -170], 13: [-63, -129, -26, -95], 22: [189, -75, 203, -57], 24: [144, -39, 171, -16], 38: [194, 171, 216, 190] };
@@ -159,7 +158,7 @@ const slab = (kit, F, mat, u0, u1, v0, v1, y = 0.12) => {
   c.forEach((p, i) => { const q = c[(i + 1) % 4], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; kit.band(M0(kit), p, q, [(q[1] - p[1]) / L, 0, -(q[0] - p[0]) / L], 0, y, 0); });
 };
 const M0 = (kit) => kit.M.concrete;
-const airUnit = (kit, F, u, v, y, du, dv) => {
+export const airUnit = (kit, F, u, v, y, du, dv) => {
   const [x, z] = F.P(u + du * 0.2, v + dv * 0.2), [fx, fz] = F.P(u + du * 0.36, v + dv * 0.36), [ox, oz] = F.D(du, dv), ry = Math.atan2(ox, oz);
   kit.B.box(kit.M.whiteWall, 0.84, 0.56, 0.3, x, y, z, 0, ry);
   kit.B.box(kit.M.steelDark, 0.46, 0.42, 0.02, fx, y, fz, 0, ry);

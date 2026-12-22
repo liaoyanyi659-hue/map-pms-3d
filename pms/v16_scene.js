@@ -4,9 +4,13 @@
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { buildSculptedVehicle } from 'pms/v16_props.js';
 import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock } from 'pms/v16_ring.js';
-import { buildQuarters, placeQuartersProps } from 'pms/v16_quarters.js';
+import { buildQuarters, placeQuartersProps, eachTriangle } from 'pms/v16_quarters.js';
 import { buildPool, placePoolProps } from 'pms/v16_pool.js';
 import { buildJPHFront, placeJPHProps } from 'pms/v16_jph.js';
+import { buildDewan } from 'pms/v16_dewan.js';
+import { buildAkademik, placeAkademikProps } from 'pms/v16_akademik.js';
+import { buildGateCarPark, placeCarParkProps } from 'pms/v16_carpark.js';
+import { buildNorthBlocks, placeNorthProps } from 'pms/v16_north.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -380,7 +384,7 @@ function makeBatch() {
     const lo = c(w0, d0, y0), hi = c(w1, d1, y1), pos = [], uv = [];
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
-      for (const p of down ? [lo[i], hi[j], lo[j], lo[i], hi[i], hi[j]] : [lo[i], lo[j], hi[j], lo[i], hi[j], hi[i]]) { pos.push(...p); uv.push(p[0] * uvK, p[2] * uvK); }
+      for (const p of down ? [lo[i], lo[j], hi[j], lo[i], hi[j], hi[i]] : [lo[i], hi[j], lo[j], lo[i], hi[i], hi[j]]) { pos.push(...p); uv.push(p[0] * uvK, p[2] * uvK); }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -457,13 +461,10 @@ function makeArchedRoof(len, span, rise, mat, alongZ = false, segs = 16) {
 // Clean 4-slope pyramidal/hipped roof frustum (y0 base -> y1 ridge/cap)
 function makeHipRoof(bw, bd, tw, td, y0, y1, mat) {
   const hw = bw * 0.5, hd = bd * 0.5, htw = tw * 0.5, htd = td * 0.5;
-  const verts = new Float32Array([
-    -hw, y0, -hd,  hw, y0, -hd,  htw, y1, -htd,   -hw, y0, -hd,  htw, y1, -htd, -htw, y1, -htd,
-     hw, y0, -hd,  hw, y0,  hd,  htw, y1,  htd,    hw, y0, -hd,  htw, y1,  htd,  htw, y1, -htd,
-     hw, y0,  hd, -hw, y0,  hd, -htw, y1,  htd,    hw, y0,  hd, -htw, y1,  htd,  htw, y1,  htd,
-    -hw, y0,  hd, -hw, y0, -hd, -htw, y1, -htd,   -hw, y0,  hd, -htw, y1, -htd, -htw, y1,  htd,
-    -htw, y1, -htd, htw, y1, -htd, htw, y1, htd,  -htw, y1, -htd, htw, y1, htd, -htw, y1, htd,
-  ]);
+  const lo = [[-hw, y0, -hd], [hw, y0, -hd], [hw, y0, hd], [-hw, y0, hd]], hi = [[-htw, y1, -htd], [htw, y1, -htd], [htw, y1, htd], [-htw, y1, htd]];
+  const tri = [hi[0], hi[2], hi[1], hi[0], hi[3], hi[2]];                    // every face looks outwards / up
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri.push(lo[i], hi[j], lo[j], lo[i], hi[i], hi[j]); }
+  const verts = new Float32Array(tri.flat());
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
   const uvs = new Float32Array((verts.length / 3) * 2);
@@ -1056,21 +1057,10 @@ function addParkedCar(parent, bx, by, ry, seed, M, carMats) {
   parent.add(cg);
 }
 
-// Shared builder for PMS 1-storey open-air pillared Cafeteria hall + clerestory louver monitor roof
-// (Used for BOTH Hostel Cafeteria beside Pusat Islam AND Cafe Akademik beside Dewan Besar!)
-function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, atas = false, lanes = [] } = {}) {
-  // Rebuilt from the user's interior photos: open sides, a raised clerestory over the middle, orange pillars with
-  // clusters of wall fans, sloping panel ceiling, and all the stalls in one wall along the long side `stall` (+Z / -Z).
-  const B = makeBatch();
+// Materials, stall-front painters, wall fans and the table unit that the cafeteria and Cafe Akademik have in common
+function makeCafeKit(patch, K, atas = false) {
   const room = (map, o) => roomMat(patch, K, map, o);
   const std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0, ...o }); patch(m, { kind: K.GENERIC }); return m; };
-  const eaveH = 4.05, floorY = 0.28;
-  const monL = L * 0.62, monW = W * 0.56;             // raised middle part
-  const ringY0 = 4.85, ringY1 = 5.95;                 // concrete ring beam it stands on
-  const px = L * 0.47, pz = W * 0.46;                 // outer pillar lines
-  const depth = Math.min(4.8, W * 0.15), zf = pz - depth;   // stall front, measured from the middle
-
-  // --- materials ---
   const P = 32;                                       // one floor tile
   const floorTex = tileTex(makeCanvasTex(20 * P, 20 * P, (c, w, h) => {
     let k = 5;
@@ -1131,6 +1121,64 @@ function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, atas = false, 
   const redTop = std({ color: 0xa3201f, roughness: 0.3 }), blueTop = std({ color: 0x2f6fae, roughness: 0.3 });
   const plastic = std({ color: 0x27418f, roughness: 0.5 }), steel = std({ color: 0xa9adaf, roughness: 0.32, metalness: 0.5 });
   const frame = std({ color: 0x2b2a2a, roughness: 0.6 }), wood = std({ color: 0xa9713a }), white = std({ color: 0xe2e3e2, roughness: 0.4 });
+  const shutter = (c, x, y, w, h) => {
+    c.fillStyle = '#a5a49d'; c.fillRect(x, y, w, h);
+    for (let k = y; k < y + h; k += 9) { c.fillStyle = '#7e7d78'; c.fillRect(x, k + 6, w, 3); }
+    c.strokeStyle = '#6a6964'; c.lineWidth = 5; c.strokeRect(x, y, w, h);
+  };
+  const board = (c, x, y, w, h, bg = '#22201f') => {
+    c.fillStyle = bg; c.fillRect(x, y, w, h);
+    c.fillStyle = 'rgba(235,228,214,.75)';
+    for (let k = y + 14; k < y + h - 10; k += 9) { c.fillRect(x + 8, k, w * 0.55, 2.5); c.fillRect(x + w - 24, k, 14, 2.5); }
+  };
+  const door = (c, x, h, w = 86, col = '#4a4744') => { c.fillStyle = col; c.fillRect(x, h - 190, w, 190); c.strokeStyle = '#2f2d2b'; c.lineWidth = 6; c.strokeRect(x, h - 190, w, 190); };
+  const counterIn = (c, x, y, w, h, back) => {               // an open serving hatch: shelves, bottles, tiled back wall
+    c.fillStyle = back; c.fillRect(x, y, w, h);
+    c.fillStyle = '#cfd6d6'; c.fillRect(x, y + h * 0.45, w, h * 0.55);
+    c.fillStyle = '#5a5653'; c.fillRect(x, y + h * 0.36, w, 5);
+    for (let i = x + 14; i < x + w - 14; i += 17) { c.fillStyle = ['#6b3c2a', '#c9a24a', '#3d5a44', '#8d2f2a', '#d9d4c8'][((i / 17) | 0) % 5]; c.fillRect(i, y + h * 0.36 - 24, 9, 24); }
+    c.fillStyle = '#8d9396'; for (let i = x + 8; i < x + w - 50; i += 62) c.fillRect(i, y + h * 0.86, 52, h * 0.1);
+  };
+  const tx = (c, s, x, y, font, col) => { c.font = font; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y); };
+  // one wall fan on each side (ux, uz) of a pillar at height y
+  const fans = (B, x, z, list, turn = 0) => {
+    for (const [ux0, uz0, y] of list) {
+      const c = Math.cos(turn), s = Math.sin(turn), ux = ux0 * c + uz0 * s, uz = uz0 * c - ux0 * s, ry = Math.atan2(ux, uz);
+      B.box(frame, 0.05, 0.05, 0.3, x + ux * 0.38, y, z + uz * 0.38, 0, ry);
+      B.put(frame, new THREE.CylinderGeometry(0.075, 0.09, 0.2, 8), B.at(x + ux * 0.52, y, z + uz * 0.52, Math.PI / 2 + 0.35, ry));
+      B.plane(fanMat, 0.62, 0.62, x + ux * 0.62, y - 0.04, z + uz * 0.62, ry, 0.35);
+      B.plane(fanMat, 0.6, 0.6, x + ux * 0.53, y - 0.01, z + uz * 0.53, ry, 0.35);
+    }
+  };
+  // two joined tops, eight round stools on one steel frame; `ry` turns its long side
+  const unit = (B, x, floorY, z, ry, mat) => {
+    const co = Math.cos(ry), si = Math.sin(ry), at = (u, v) => [x + u * co + v * si, z - u * si + v * co];
+    const bx = (m, lu, h, lv, u, y, v) => { const [a, b] = at(u, v); B.box(m, lu, h, lv, a, floorY + y, b, 0, ry); };
+    for (const u of [-0.63, 0.63]) {
+      bx(mat, 1.24, 0.05, 0.76, u, 0.75, 0);
+      bx(frame, 0.05, 0.05, 1.42, u, 0.2, 0);
+      for (const s of [-1, 1]) { const [a, b] = at(u, s * 0.34), [c, d] = at(u, s * 0.1); B.bar(frame, [a, floorY, b], [c, floorY + 0.72, d], 0.05); }
+    }
+    for (const u of [-0.94, -0.33, 0.33, 0.94]) for (const s of [-1, 1]) {
+      const [a, b] = at(u, s * 0.71);
+      B.put(mat, new THREE.CylinderGeometry(0.17, 0.16, 0.05, 9), B.at(a, floorY + 0.45, b));
+      bx(frame, 0.05, 0.43, 0.05, u, 0.215, s * 0.71);
+    }
+  };
+  return { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, plastic, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit };
+}
+
+// 1-storey open-air pillared cafeteria hall with a clerestory louver monitor roof (beside Pusat Islam)
+function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, lanes = [] } = {}) {
+  // Rebuilt from the user's interior photos: open sides, a raised clerestory over the middle, orange pillars with
+  // clusters of wall fans, sloping panel ceiling, and all the stalls in one wall along the long side `stall` (+Z / -Z).
+  const B = makeBatch();
+  const { room, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit } = makeCafeKit(patch, K);
+  const eaveH = 4.05, floorY = 0.28;
+  const monL = L * 0.62, monW = W * 0.56;             // raised middle part
+  const ringY0 = 4.85, ringY1 = 5.95;                 // concrete ring beam it stands on
+  const px = L * 0.47, pz = W * 0.46;                 // outer pillar lines
+  const depth = Math.min(4.8, W * 0.15), zf = pz - depth;   // stall front, measured from the middle
 
   // --- floor, pillars, beams ---
   B.box(M.concreteLight, L, floorY - 0.02, W, 0, (floorY - 0.02) / 2, 0);
@@ -1153,15 +1201,8 @@ function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, atas = false, 
   for (let i = 0; i <= mx; i++) for (const s of [-1, 1]) inner.push([-ax + (i / mx) * monL, s * az]);
   for (let j = 1; j < mz; j++) for (const s of [-1, 1]) inner.push([s * ax, -az + (j / mz) * monW]);
   inner.forEach(([x, z], n) => {
-    pillar(x, z, 0.5, ringY0 + 0.1, atas ? null : n % 3 === 0 ? geoMat : n % 3 === 1 ? footMat : null);
-    const fans = [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]].slice(0, n % 4 === 2 ? 3 : 4);
-    for (const [ux, uz, y] of fans) {
-      const ry = Math.atan2(ux, uz);
-      B.box(frame, 0.05, 0.05, 0.3, x + ux * 0.38, y, z + uz * 0.38, 0, ry);
-      B.put(frame, new THREE.CylinderGeometry(0.075, 0.09, 0.2, 8), B.at(x + ux * 0.52, y, z + uz * 0.52, Math.PI / 2 + 0.35, ry));
-      B.plane(fanMat, 0.62, 0.62, x + ux * 0.62, y - 0.04, z + uz * 0.62, ry, 0.35);
-      B.plane(fanMat, 0.6, 0.6, x + ux * 0.53, y - 0.01, z + uz * 0.53, ry, 0.35);
-    }
+    pillar(x, z, 0.5, ringY0 + 0.1, n % 3 === 0 ? geoMat : n % 3 === 1 ? footMat : null);
+    fans(B, x, z, [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]].slice(0, n % 4 === 2 ? 3 : 4));
   });
 
   // --- ring beam + clerestory (walls with real window openings) ---
@@ -1214,37 +1255,8 @@ function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, atas = false, 
   // --- stall wall. t runs left to right as you face it ---
   const X = (t) => stall * (px - t), Z = (d) => stall * d, face = stall > 0 ? Math.PI : 0;
   const Hf = Math.min(4.9, ceilAt(0, zf).y - 0.03) - floorY, PX = 88;
-  const shutter = (c, x, y, w, h) => {
-    c.fillStyle = '#a5a49d'; c.fillRect(x, y, w, h);
-    for (let k = y; k < y + h; k += 9) { c.fillStyle = '#7e7d78'; c.fillRect(x, k + 6, w, 3); }
-    c.strokeStyle = '#6a6964'; c.lineWidth = 5; c.strokeRect(x, y, w, h);
-  };
-  const board = (c, x, y, w, h, bg = '#22201f') => {
-    c.fillStyle = bg; c.fillRect(x, y, w, h);
-    c.fillStyle = 'rgba(235,228,214,.75)';
-    for (let k = y + 14; k < y + h - 10; k += 9) { c.fillRect(x + 8, k, w * 0.55, 2.5); c.fillRect(x + w - 24, k, 14, 2.5); }
-  };
-  const door = (c, x, h, w = 86, col = '#4a4744') => { c.fillStyle = col; c.fillRect(x, h - 190, w, 190); c.strokeStyle = '#2f2d2b'; c.lineWidth = 6; c.strokeRect(x, h - 190, w, 190); };
-  const counterIn = (c, x, y, w, h, back) => {               // an open serving hatch: shelves, bottles, tiled back wall
-    c.fillStyle = back; c.fillRect(x, y, w, h);
-    c.fillStyle = '#cfd6d6'; c.fillRect(x, y + h * 0.45, w, h * 0.55);
-    c.fillStyle = '#5a5653'; c.fillRect(x, y + h * 0.36, w, 5);
-    for (let i = x + 14; i < x + w - 14; i += 17) { c.fillStyle = ['#6b3c2a', '#c9a24a', '#3d5a44', '#8d2f2a', '#d9d4c8'][((i / 17) | 0) % 5]; c.fillRect(i, y + h * 0.36 - 24, 9, 24); }
-    c.fillStyle = '#8d9396'; for (let i = x + 8; i < x + w - 50; i += 62) c.fillRect(i, y + h * 0.86, 52, h * 0.1);
-  };
-  const tx = (c, s, x, y, font, col) => { c.font = font; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y); };
   const seg = (w, paint) => ({ w, paint });
-  const segs = atas ? [
-    seg(5.2, (c, w, h) => { door(c, 60, h, 84, '#8f8d88'); door(c, 190, h, 84, '#8f8d88'); c.fillStyle = '#8c2f2a'; for (const x of [20, 170, 300, 420]) c.fillRect(x, 0, 5, h); }),
-    ...['PENGAKAP KELANA', 'PISPA', 'KAFE'].map((name) => seg(4.6, (c, w, h) => {
-      shutter(c, 26, h - 262, w - 52, 200);
-      c.fillStyle = '#7a7872'; c.fillRect(18, h - 62, w - 36, 10);
-      c.fillStyle = '#e4e0d4'; c.fillRect(w * 0.2 - 6, h - 338, w * 0.6 + 12, 62);
-      c.fillStyle = '#c9a227'; c.fillRect(w * 0.2, h - 332, w * 0.6, 50);
-      tx(c, name, w / 2, h - 306, 'bold 25px system-ui, sans-serif', '#2b2417');
-    })),
-    seg(3.4, (c, w, h) => door(c, w / 2 - 44, h, 88, '#8f8d88')),
-  ] : [
+  const segs = [
     seg(3.2, (c, w, h) => { c.fillStyle = '#a99bbd'; c.fillRect(0, 0, w, h); door(c, 40, h); door(c, 166, h, 70); }),
     seg(6.6, (c, w, h) => {
       c.fillStyle = '#aa9cbe'; c.fillRect(0, 0, w, h);
@@ -1291,36 +1303,32 @@ function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, atas = false, 
   blk(segs[0].w, run, zf, zf + 0.2, floorY, Hf - 0.06, M.creamWall);
   for (let a = 2; a < run - 1.5; a += 3.4) B.plane(M.louver, 1.7, 0.8, X(a), 2.75, Z(pz + 0.135), stall > 0 ? 0 : Math.PI);
   // counters in front of the open hatches
-  if (!atas) {
-    blk(3.7, 9.4, zf - 0.55, zf, floorY + 0.88, 0.06, steel);
-    blk(10.2, 14.6, zf - 0.4, zf, floorY + 0.88, 0.05, steel);
-    const table = (a, d, w, dp, mat = steel, h = 0.86) => {
-      blk(a, a + w, d, d + dp, floorY + h - 0.05, 0.05, mat);
-      for (const u of [a + 0.06, a + w - 0.06]) for (const v of [d + 0.06, d + dp - 0.06]) blk(u - 0.02, u + 0.02, v - 0.02, v + 0.02, floorY, h - 0.05, mat);
-      blk(a + 0.05, a + w - 0.05, d + 0.05, d + dp - 0.05, floorY + 0.24, 0.03, mat);
-    };
-    table(4.2, zf - 2.3, 2.0, 0.75); table(6.4, zf - 2.3, 2.0, 0.75);              // steel tables of the first stall
-    for (const a of [21.8, 24.0, 26.2]) table(a, zf - 0.95, 2.1, 0.72);            // food trays of Renjis
-    for (let a = 21.95; a < 28; a += 0.62) blk(a, a + 0.5, zf - 0.86, zf - 0.34, floorY + 0.86, 0.09, a % 1.24 < 0.62 ? frame : white);
-    blk(16.4, 17.7, zf - 1.5, zf - 0.85, floorY, 1.0, wood);                       // pine counter
-    blk(16.34, 17.76, zf - 1.56, zf - 0.79, floorY + 1.0, 0.04, wood);
-    blk(1.0, 2.7, zf - 2.9, zf - 2.2, floorY, 0.86, white);                        // ice-cream freezer + drinks fridge
-    blk(0.35, 0.98, zf - 2.9, zf - 2.25, floorY, 1.9, white);
-    blk(17.1, 18.1, zf - 0.35, zf - 0.26, floorY + 2.35, 0.6, frame);              // TV
-    // hand-wash wall closing the corner beside the stalls
-    const basin = makeCanvasTex(640, 320, (c, w, h) => {
-      c.fillStyle = '#d8c3a2'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#dcd9d0'; c.fillRect(0, h * 0.52, w, h * 0.48);
-      c.strokeStyle = '#b9b4a8'; c.lineWidth = 2; for (let x = 0; x < w; x += 26) { c.beginPath(); c.moveTo(x, h * 0.52); c.lineTo(x, h); c.stroke(); }
-      for (let i = 0; i < 4; i++) { c.fillStyle = '#7f8d92'; c.fillRect(60 + i * 145, h * 0.34, 84, 62); }
-    });
-    const bl = 7.2;
-    B.box(M.creamWall, 0.2, 3.5, bl, X(0), floorY + 1.75, Z(zf - bl / 2));
-    B.plane(room(basin, { day: 0.18, lit: 0.45 }), bl, 3.5, X(0.115), floorY + 1.75, Z(zf - bl / 2), -stall * Math.PI / 2);
-    B.box(white, 0.45, 0.14, bl - 1.4, X(0.34), floorY + 0.78, Z(zf - bl / 2));
-  } else {
-    blk(5.4, 18.8, zf - 0.4, zf, floorY + 0.92, 0.05, steel);
-  }
+  blk(3.7, 9.4, zf - 0.55, zf, floorY + 0.88, 0.06, steel);
+  blk(10.2, 14.6, zf - 0.4, zf, floorY + 0.88, 0.05, steel);
+  const table = (a, d, w, dp, mat = steel, h = 0.86) => {
+    blk(a, a + w, d, d + dp, floorY + h - 0.05, 0.05, mat);
+    for (const u of [a + 0.06, a + w - 0.06]) for (const v of [d + 0.06, d + dp - 0.06]) blk(u - 0.02, u + 0.02, v - 0.02, v + 0.02, floorY, h - 0.05, mat);
+    blk(a + 0.05, a + w - 0.05, d + 0.05, d + dp - 0.05, floorY + 0.24, 0.03, mat);
+  };
+  table(4.2, zf - 2.3, 2.0, 0.75); table(6.4, zf - 2.3, 2.0, 0.75);              // steel tables of the first stall
+  for (const a of [21.8, 24.0, 26.2]) table(a, zf - 0.95, 2.1, 0.72);            // food trays of Renjis
+  for (let a = 21.95; a < 28; a += 0.62) blk(a, a + 0.5, zf - 0.86, zf - 0.34, floorY + 0.86, 0.09, a % 1.24 < 0.62 ? frame : white);
+  blk(16.4, 17.7, zf - 1.5, zf - 0.85, floorY, 1.0, wood);                       // pine counter
+  blk(16.34, 17.76, zf - 1.56, zf - 0.79, floorY + 1.0, 0.04, wood);
+  blk(1.0, 2.7, zf - 2.9, zf - 2.2, floorY, 0.86, white);                        // ice-cream freezer + drinks fridge
+  blk(0.35, 0.98, zf - 2.9, zf - 2.25, floorY, 1.9, white);
+  blk(17.1, 18.1, zf - 0.35, zf - 0.26, floorY + 2.35, 0.6, frame);              // TV
+  // hand-wash wall closing the corner beside the stalls
+  const basin = makeCanvasTex(640, 320, (c, w, h) => {
+    c.fillStyle = '#d8c3a2'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#dcd9d0'; c.fillRect(0, h * 0.52, w, h * 0.48);
+    c.strokeStyle = '#b9b4a8'; c.lineWidth = 2; for (let x = 0; x < w; x += 26) { c.beginPath(); c.moveTo(x, h * 0.52); c.lineTo(x, h); c.stroke(); }
+    for (let i = 0; i < 4; i++) { c.fillStyle = '#7f8d92'; c.fillRect(60 + i * 145, h * 0.34, 84, 62); }
+  });
+  const bl = 7.2;
+  B.box(M.creamWall, 0.2, 3.5, bl, X(0), floorY + 1.75, Z(zf - bl / 2));
+  B.plane(room(basin, { day: 0.18, lit: 0.45 }), bl, 3.5, X(0.115), floorY + 1.75, Z(zf - bl / 2), -stall * Math.PI / 2);
+  B.box(white, 0.45, 0.14, bl - 1.4, X(0.34), floorY + 0.78, Z(zf - bl / 2));
 
   // no-smoking boards on the first two inner pillars
   const smoke = room(makeCanvasTex(256, 144, (c, w, h) => {
@@ -1342,44 +1350,14 @@ function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, atas = false, 
     }
     return true;
   });
-  const unit = (x, z, turn, mat) => {                         // two joined tops, eight round stools on one steel frame
-    const at = (u, v) => (turn ? [x + v, z + u] : [x + u, z + v]);
-    const bx = (m, lu, h, lv, u, y, v) => { const [a, b] = at(u, v); B.box(m, turn ? lv : lu, h, turn ? lu : lv, a, floorY + y, b); };
-    for (const u of [-0.63, 0.63]) {
-      bx(mat, 1.24, 0.05, 0.76, u, 0.75, 0);
-      bx(frame, 0.05, 0.05, 1.42, u, 0.2, 0);
-      for (const s of [-1, 1]) { const [a, b] = at(u, s * 0.34), [c, d] = at(u, s * 0.1); B.bar(frame, [a, floorY, b], [c, floorY + 0.72, d], 0.05); }
-    }
-    for (const u of [-0.94, -0.33, 0.33, 0.94]) for (const s of [-1, 1]) {
-      const [a, b] = at(u, s * 0.71);
-      B.put(mat, new THREE.CylinderGeometry(0.17, 0.16, 0.05, 9), B.at(a, floorY + 0.45, b));
-      bx(frame, 0.05, 0.43, 0.05, u, 0.215, s * 0.71);
-    }
-  };
-  if (!atas) {
-    for (let x = -4.6; x <= px - 2.6; x += 2.55) for (let d = -pz + 2.6; d <= zf - 5.2; d += 3.25) {
-      if (Math.abs(x - 7.8) > 1 && clear(x, Z(d), 1.75) && offLanes(x, Z(d), true)) unit(x, Z(d), true, redTop);
-    }
-    for (let x = -px + 5.2; x <= -8; x += 3.5) for (let d = -pz + 2.2; d <= zf - 3.4; d += 2.45) {
-      if (Math.abs(d) > 1.1 && clear(x, Z(d), 1.75) && offLanes(x, Z(d), false)) unit(x, Z(d), false, blueTop);
-    }
-  } else {
-    for (let x = -px + 4; x <= px - 3; x += 3.3) for (const d of [zf - 3.0, zf - 5.4]) if (clear(x, Z(d), 1.6)) unit(x, Z(d), false, redTop);
-    const chair = (x, z, ry) => {
-      const c = Math.cos(ry), s = Math.sin(ry), at = (u, v) => [x + u * c + v * s, z - u * s + v * c];
-      B.box(plastic, 0.42, 0.04, 0.42, x, floorY + 0.44, z, 0, ry);
-      const [bx, bz] = at(0, -0.21); B.box(plastic, 0.42, 0.42, 0.04, bx, floorY + 0.68, bz, -0.12, ry);
-      for (const u of [-0.18, 0.18]) for (const v of [-0.18, 0.18]) { const [lx, lz] = at(u, v); B.box(plastic, 0.04, 0.44, 0.04, lx, floorY + 0.22, lz, 0, ry); }
-    };
-    for (let x = -px + 7; x <= px - 4; x += 5.1) for (const d of [zf - 9.8, zf - 14.2]) {
-      if (Math.abs(Z(d)) > pz - 1.6 || !clear(x, Z(d), 1.7)) continue;
-      B.box(plastic, 0.85, 0.04, 0.85, x, floorY + 0.72, Z(d));
-      for (const u of [-0.36, 0.36]) for (const v of [-0.36, 0.36]) B.box(plastic, 0.05, 0.7, 0.05, x + u, floorY + 0.35, Z(d) + v);
-      chair(x, Z(d) + 0.8, Math.PI); chair(x, Z(d) - 0.8, 0); chair(x + 0.8, Z(d), -Math.PI / 2); chair(x - 0.8, Z(d), Math.PI / 2);
-    }
+  for (let x = -4.6; x <= px - 2.6; x += 2.55) for (let d = -pz + 2.6; d <= zf - 5.2; d += 3.25) {
+    if (Math.abs(x - 7.8) > 1 && clear(x, Z(d), 1.75) && offLanes(x, Z(d), true)) unit(B, x, floorY, Z(d), Math.PI / 2, redTop);
+  }
+  for (let x = -px + 5.2; x <= -8; x += 3.5) for (let d = -pz + 2.2; d <= zf - 3.4; d += 2.45) {
+    if (Math.abs(d) > 1.1 && clear(x, Z(d), 1.75) && offLanes(x, Z(d), false)) unit(B, x, floorY, Z(d), 0, blueTop);
   }
 
-  B.flush(g, '', [M.concreteLight, redTop, blueTop, plastic, steel, frame, wood, white, footMat, fanMat, pillarMat]);
+  B.flush(g, '', [M.concreteLight, redTop, blueTop, steel, frame, wood, white, footMat, fanMat, pillarMat]);
   addGlowPool(g, 0, 0, Math.max(L, W) * 0.48, M, floorY + 0.04);
   addNightLight(g, 0, 4.6, 0, 24, 40, 0xffe2b4);
 }
@@ -1404,145 +1382,6 @@ function fixCafeteria(root, M, patch, K) {
   addWalkAnchor('cafe', g, -21.5, 0, 10, 5, 0.28);
   g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_019_cafeteria'; });
   cafe.add(g);
-}
-
-// === NEW: Remake Cafe Akademik (identical 1-storey open-air hall design as Hostel Cafeteria!) + NW/NE Car Park beside Dewan Besar ===
-function fixCafeAkademikAndCarPark(root, M, patch, K) {
-  const cafeAk = root.getObjectByName('BLD_roof_053_cafe_akademik');
-  if (!cafeAk) return;
-  // Remove old giant blob meshes completely so Box3 / label pin centers strictly on the new 1-storey dining hall!
-  const oldChildren = [];
-  cafeAk.traverse((o) => { if (o !== cafeAk && o.isMesh) oldChildren.push(o); });
-  for (const m of oldChildren) m.parent?.remove(m);
-
-  // 1. Identical 1-storey open-air pillared Cafeteria hall in the SE half (cleanly aligned with NE road & Building_12!)
-  const hall = new THREE.Group();
-  hall.name = 'V16_CafeAkademik_Hall';
-  const hCx = 148.0, hCy = 244.5;
-  const roadAngle = THREE.MathUtils.degToRad(-32.5); // Blender (bx, by) angle -> Three ry = +32.5 deg? Check: local +X -> (cos(-32.5), sin(-32.5)) in Blender = (cos, 0, -sin) in Three -> ry = atan2(-(-sin), cos) = -32.5 deg!
-  hall.position.copy(b2t(hCx, hCy, 0));
-  hall.rotation.y = roadAngle;
-  populateCafeteriaHall(hall, 40.0, 27.5, M, patch, K, { stall: -1, atas: true });
-  addWalkAnchor('atas', hall, -17.2, 5, 8, -3, 0.28);
-  hall.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_053_cafe_akademik'; });
-  cafeAk.add(hall);
-
-  // Short red covered walkway connectors into Cafe Akademik from Dewan Besar (node 305) & Building 12 (node 314)
-  addWalkwaySegment(root, 115.8, 246.5, 123.2, 245.4, M, { bright: true, width: 2.5 });
-  addWalkwaySegment(root, 117.0, 255.2, 117.0, 247.8, M, { bright: true, width: 2.3 });   // along the hall to its side door
-  addWalkwaySegment(root, 145.0, 220.0, 145.45, 228.6, M, { bright: true, width: 2.5 });
-
-  // 2. Full Asphalt Car Park filling the circled NW/N area between Dewan Besar, Cafe Akademik & the NE JKM road!
-  const cp = new THREE.Group();
-  cp.name = 'V16_CafeAkademik_CarPark';
-  const poly = [
-    [117.5, 253.5],
-    [122.0, 253.5],
-    [139.0, 270.8],
-    [176.5, 246.5],
-    [192.5, 260.5],
-    [164.5, 279.0],
-    [118.0, 298.5],
-  ];
-  const shape = new THREE.Shape();
-  shape.moveTo(poly[0][0], poly[0][1]);
-  for (let i = 1; i < poly.length; i++) shape.lineTo(poly[i][0], poly[i][1]);
-  shape.closePath();
-
-  const asphaltGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false });
-  asphaltGeo.rotateX(-Math.PI * 0.5);
-  const asphaltMesh = new THREE.Mesh(asphaltGeo, M.asphalt);
-  asphaltMesh.position.y = 0.01;
-  asphaltMesh.receiveShadow = true;
-  cp.add(asphaltMesh);
-
-  // Vehicular entry driveway apron connecting straight into the NE boulevard road at (164, 282)
-  const drv = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.12, 7.5), M.asphalt);
-  drv.position.copy(b2t(162.5, 281.0, 0.07));
-  drv.rotation.y = roadAngle;
-  drv.receiveShadow = true;
-  cp.add(drv);
-
-  // Black-and-white perimeter kerbs (leaving an open gap at the NE road entrance!)
-  const addKerb = (ax, ay, bx, by) => {
-    const p0 = b2t(ax, ay, 0), p1 = b2t(bx, by, 0);
-    const dx = p1.x - p0.x, dz = p1.z - p0.z, L = Math.hypot(dx, dz);
-    if (L < 0.5) return;
-    const km = M.kerbMat.clone();
-    km.map = M.kerbMat.map.clone(); km.map.needsUpdate = true;
-    km.map.repeat.set(Math.max(1, L / 3.8), 1);
-    const k = new THREE.Mesh(new THREE.BoxGeometry(L, 0.22, 0.28), km);
-    k.position.set((p0.x + p1.x) * 0.5, 0.11, (p0.z + p1.z) * 0.5);
-    k.rotation.y = Math.atan2(-dz, dx);
-    k.receiveShadow = true;
-    cp.add(k);
-  };
-  addKerb(117.5, 253.5, 122.0, 253.5);
-  addKerb(122.0, 253.5, 139.0, 270.8);
-  addKerb(139.0, 270.8, 176.5, 246.5);
-  addKerb(176.5, 246.5, 192.5, 260.5);
-  addKerb(192.5, 260.5, 169.5, 275.8); // gap 169.5 -> 158.0 for main road driveway!
-  addKerb(157.5, 282.0, 118.0, 298.5);
-  addKerb(118.0, 298.5, 117.5, 253.5);
-
-  // Parking bay lines & realistic parked cars aligned cleanly with the lot!
-  const carMats = makeCarPalette(patch, K);
-  const addStripe = (bx, by, w, l, ry = 0) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, l), M.whiteWall);
-    m.position.copy(b2t(bx, by, 0.145));
-    m.rotation.y = ry;
-    m.receiveShadow = true;
-    cp.add(m);
-  };
-
-  // West row right along Dewan Besar east edge (bx = 121.0, perpendicular bays from by = 256 to 295)
-  let seed = 2;
-  for (let by = 256.5; by <= 294.5; by += 2.75) {
-    addStripe(121.0, by, 4.8, 0.12, 0);
-    if (by < 292.5 && (seed % 3 === 0 || seed % 5 === 1)) {
-      addParkedCar(cp, 121.0, by + 1.38, (seed % 2 === 0 ? 0 : Math.PI), seed, M, carMats);
-    }
-    seed++;
-  }
-  addStripe(123.4, 275.5, 0.14, 38.0, 0);
-
-  // Center-East angled bays parallel to the NE road & Cafe Akademik NW facade (origin (138, 278), dir u=(0.843, -0.537))
-  const ux = Math.cos(roadAngle), uy = Math.sin(roadAngle); // Blender (0.843, -0.537)
-  const vx = -uy, vy = ux; // perpendicular NE (0.537, 0.843)
-  // Row along Cafe Akademik NW facade (offset +3.4m NE from facade line)
-  for (let d = 2.0; d <= 34.0; d += 2.75) {
-    const bx = 140.5 + ux * d + vx * 3.0;
-    const by = 270.0 + uy * d + vy * 3.0;
-    addStripe(bx, by, 0.12, 4.8, roadAngle);
-    if (d < 32.0 && seed % 2 === 0) {
-      const cx = 140.5 + ux * (d + 1.38) + vx * 3.0;
-      const cy = 270.0 + uy * (d + 1.38) + vy * 3.0;
-      addParkedCar(cp, cx, cy, roadAngle + Math.PI * 0.5, seed, M, carMats);
-    }
-    seed++;
-  }
-  // North-West bays along north kerb facing south-west (from (129, 291) toward (152, 281))
-  for (let d = 0; d <= 20.0; d += 2.75) {
-    const bx = 131.0 + ux * d;
-    const by = 290.5 + uy * d;
-    addStripe(bx, by, 0.12, 4.8, roadAngle);
-    if (d < 18.0 && seed % 3 !== 0) {
-      addParkedCar(cp, bx + ux * 1.38, by + uy * 1.38, roadAngle - Math.PI * 0.5, seed + 3, M, carMats);
-    }
-    seed++;
-  }
-
-  // Twin-arm campus parking light poles along the lot spine (glow at night!)
-  for (const [lx, ly] of [[133.5, 276.0], [156.5, 272.5]]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 8), M.steelDark);
-    pole.position.copy(b2t(lx, ly, 3.1));
-    pole.castShadow = true;
-    cp.add(pole);
-    addBox(cp, 2.0, 0.09, 0.12, lx, 6.18, -ly, M.steelDark, false);
-    for (const s of [-0.85, 0.85]) addBox(cp, 0.42, 0.08, 0.18, lx + s, 6.12, -ly, M.lampTube, false);
-  }
-
-  root.add(cp);
 }
 
 // === PHOTO REMAKE 1 (HIGH-DETAIL): Main Gate + Arched Black Granite Sign + Ornate Piers + Openwork Silver Lattice Gates + Guardhouse + Paved Forecourt ===
@@ -2163,428 +2002,6 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
   }
 
   root.add(g);
-}
-
-// === PHOTO 3 REMAKE: Architecturally Detailed Dewan Besar / Main Auditorium (BLD_Building_05) ===
-// Inside of Dewan Besar, from the user's photo: parquet with badminton courts, brick / orange / cream walls with
-// louvre windows, white quilted ceiling, and the stage with maroon curtains at the far end.
-// u runs from the back of the building (-) to the entrance end (+); e = which way that is along local X.
-function buildDewanInterior(g, { L, W, wallH, archRise, e, M, patch, K, side }) {
-  const B = makeBatch(), F = 0.42;                              // finished floor level = entrance plinth
-  const uDoor = L * 0.5 - 13.3, uStage = uDoor - 50, uBack = uStage - 10, hw = W * 0.5 - 0.52;
-  const uc = (uDoor + uStage) / 2, len = uDoor - uStage;
-  const room = (map, o) => roomMat(patch, K, map, o);
-  const std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, ...o }); patch(m, { kind: K.GENERIC }); return m; };
-  let k = 3;
-  const r = () => ((k = (k * 16807) % 2147483647) / 2147483647);
-
-  const parquet = tileTex(makeCanvasTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#4f3524'; c.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 16) for (let x = -((y * 7) % 90); x < w; x += 90) {
-      c.fillStyle = `hsl(${20 + r() * 8},${30 + r() * 12}%,${24 + r() * 11}%)`; c.fillRect(x + 1, y + 1, 88, 14);
-    }
-  }));
-  const floorMat = room(parquet, { rough: 0.4, day: 0.16, lit: 0.4 });
-  const quilt = tileTex(makeCanvasTex(128, 256, (c, w, h) => {
-    const gr = c.createLinearGradient(0, 0, w, 0);
-    gr.addColorStop(0, '#a7a6a4'); gr.addColorStop(0.45, '#dddcd9'); gr.addColorStop(1, '#a7a6a4');
-    c.fillStyle = gr; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#8e8d8b'; c.fillRect(0, 0, w, 4);
-  }));
-  const ceilMat = room(quilt, { day: 0.34, lit: 0.62, side: THREE.DoubleSide });
-  const ORANGE = '#a9552c', BRICK = '#5c3a2b', CREAM = '#cfc6b6', PH = 60;
-  const bricks = (c, x, y, w, h) => {
-    c.fillStyle = BRICK; c.fillRect(x, y, w, h);
-    c.fillStyle = 'rgba(28,16,12,.35)';
-    for (let j = 0; j < h; j += 8) { c.fillRect(x, y + j, w, 1.5); for (let i = (j / 8) % 2 ? 0 : 11; i < w; i += 22) c.fillRect(x + i, y + j, 1.5, 8); }
-  };
-  const H = wallH - F, bay = 5;
-  const bayTex = tileTex(makeCanvasTex(bay * PH, Math.round(H * PH), (c, w, h) => {
-    const Y = (y) => h - (y - F) * PH;
-    c.fillStyle = CREAM; c.fillRect(0, 0, w, h);
-    c.fillStyle = ORANGE; c.fillRect(0, Y(8.3), w, Y(3.2) - Y(8.3));
-    c.fillStyle = 'rgba(60,24,10,.4)'; c.fillRect(0, Y(6.9), w, 4); c.fillRect(0, Y(8.3), w, 5);
-    bricks(c, 0, Y(3.2), w, h - Y(3.2));
-    // louvre window
-    c.fillStyle = '#f1f1ec'; c.fillRect(w * 0.27, Y(6.2), w * 0.46, 2 * PH);
-    c.fillStyle = '#b9bdbd'; for (let y = Y(6.2) + 5; y < Y(4.2) - 4; y += 9) c.fillRect(w * 0.29, y, w * 0.42, 2.5);
-    // door to the outside with daylight in the glass, and the white scalloped pelmet above
-    c.fillStyle = '#d8d7d0'; c.fillRect(w * 0.34, Y(2.62), w * 0.32, h - Y(2.62));
-    c.fillStyle = '#a7c0ad'; c.fillRect(w * 0.36, Y(2.5), w * 0.13, h - Y(2.5) - 26); c.fillRect(w * 0.51, Y(2.5), w * 0.13, h - Y(2.5) - 26);
-    c.fillStyle = '#e9e7e1'; c.fillRect(w * 0.2, Y(3.25), w * 0.6, 20);
-    for (let x = w * 0.2; x < w * 0.8 - 6; x += 15) { c.beginPath(); c.arc(x + 7.5, Y(3.25) + 20, 7.5, 0, Math.PI); c.fill(); }
-  }));
-  const bayMat = room(bayTex, { day: 0.3, lit: 0.5 });
-  const orange = room(null, { color: 0xa9552c, day: 0.2, lit: 0.42 }), cream = room(null, { color: 0xcfc6b6, day: 0.26, lit: 0.5, side: THREE.DoubleSide });
-  const brick = room(tileTex(makeCanvasTex(176, 128, (c, w, h) => bricks(c, 0, 0, w, h))), { day: 0.2, lit: 0.42 });
-  const curtain = room(tileTex(makeCanvasTex(128, 64, (c, w, h) => {
-    for (let x = 0; x < w; x += 32) { const gr = c.createLinearGradient(x, 0, x + 32, 0); gr.addColorStop(0, '#2c0a14'); gr.addColorStop(0.5, '#651a2d'); gr.addColorStop(1, '#2c0a14'); c.fillStyle = gr; c.fillRect(x, 0, 32, h); }
-  })), { day: 0.2, lit: 0.4, side: THREE.DoubleSide });
-  const dark = std({ color: 0x1b1b1e, side: THREE.DoubleSide }), grey = room(null, { color: 0x55585c, day: 0.12, lit: 0.3 });
-  const screen = room(null, { color: 0xe4e5e4, day: 0.3, lit: 0.55 }), line = room(null, { color: 0xd8d5cb, day: 0.15, lit: 0.35 }), yellow = room(null, { color: 0xc9a13f, day: 0.12, lit: 0.3 });
-  const lamp = room(null, { color: 0xfff2d8, day: 0.95, lit: 1.5 });
-  const net = std({ side: THREE.DoubleSide, alphaTest: 0.4, map: tileTex(makeCanvasTex(32, 32, (c, w) => { c.strokeStyle = '#d9d9d4'; c.lineWidth = 5; c.strokeRect(0, 0, w, w); })) });
-
-  const bx = (mat, u0, u1, y0, y1, z0, z1) => B.box(mat, u1 - u0, y1 - y0, z1 - z0, e * (u0 + u1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  const facing = (dir) => (e * dir > 0 ? Math.PI / 2 : -Math.PI / 2);     // plane looking towards +u (dir 1) or -u (-1)
-
-  // floor, side walls, pilasters
-  B.box(M.concreteLight, len + 0.4, F - 0.03, 2 * hw, e * uc, (F - 0.03) / 2, 0);
-  B.plane(floorMat, len, 2 * hw, e * uc, F, 0, 0, -Math.PI / 2, len / 4, hw / 2);
-  for (const s of [-1, 1]) {
-    if (s < 0) B.plane(bayMat, len, H, e * uc, F + H / 2, s * hw, 0, 0, len / bay, 1);
-    else {
-      // same wall with the side doorway cut out (seen from inside, so the shape's x runs towards -X)
-      const sh = new THREE.Shape([[0, 0], [len, 0], [len, H], [0, H]].map((p) => new THREE.Vector2(...p)));
-      const c = e * uc + len / 2 - side.x, h = side.w / 2;
-      sh.holes.push(new THREE.Path([[c - h, 0], [c - h, side.top - F], [c + h, side.top - F], [c + h, 0]].map((p) => new THREE.Vector2(...p))));
-      const geo = new THREE.ShapeGeometry(sh), uv2 = geo.attributes.uv;
-      for (let i = 0; i < uv2.count; i++) uv2.setXY(i, uv2.getX(i) / bay, uv2.getY(i) / H);
-      B.put(bayMat, geo, B.at(e * uc + len / 2, F, hw, 0, Math.PI));
-      const z1 = W / 2 + 0.16, zm = (hw + z1) / 2;
-      B.box(M.concreteLight, side.w + 0.1, F, z1 - hw + 0.1, side.x, F / 2, zm);                      // threshold
-      B.box(M.concreteLight, side.w + 0.7, 0.24, 0.6, side.x, 0.12, z1 + 0.3);                        // step outside
-      for (const k of [-1, 1]) {
-        B.box(M.whiteWall, 0.12, side.top - F, z1 - hw, side.x + k * (h + 0.05), (side.top + F) / 2, zm);
-        B.box(M.shutter, 0.06, side.top - F - 0.08, 0.78, side.x + k * (h + 0.1), (side.top + F) / 2, z1 + 0.4);   // open door leaf
-      }
-      B.box(M.whiteWall, side.w + 0.3, 0.12, z1 - hw, side.x, side.top + 0.02, zm);
-    }
-    for (let u = uStage; u <= uDoor + 0.1; u += bay) {
-      bx(orange, u - 0.3, u + 0.3, 3.2, 8.5, s * hw - 0.22, s * hw + 0.22);
-      bx(brick, u - 0.3, u + 0.3, F, 3.2, s * hw - 0.22, s * hw + 0.22);
-      if (((u - uStage) / bay) % 2 === 1) bx(dark, u - 0.2, u + 0.2, 4.6, 5.3, s * (hw - 0.45) - 0.18, s * (hw - 0.45) + 0.18);
-    }
-  }
-  // quilted ceiling following the roof curve
-  const segN = 20, cy = (t) => wallH - 0.12 + Math.cos(t * Math.PI / 2) * (archRise - 0.35);
-  const pos = [], uv = [];
-  for (let i = 0; i < segN; i++) {
-    const a = (i / segN) * 2 - 1, b = ((i + 1) / segN) * 2 - 1, x0 = e * uStage, x1 = e * uDoor;
-    const q = [[x0, a], [x0, b], [x1, b], [x0, a], [x1, b], [x1, a]];
-    for (const [x, t] of q) { pos.push(x, cy(t), t * hw); uv.push(x / 0.8, (t * hw) / 1.5); }
-  }
-  const cg = new THREE.BufferGeometry();
-  cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); cg.computeVertexNormals();
-  B.put(ceilMat, cg);
-  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
-    const u = uStage + 6 + i * 9.5, t = -0.72 + j * 0.36, sl = Math.atan(-Math.sin(t * Math.PI / 2) * Math.PI / 2 * (archRise - 0.35) / hw);
-    B.box(lamp, 0.42, 0.06, 0.42, e * u, cy(t) - 0.05, t * hw, -sl);
-    if ((i + j) % 2) B.box(dark, 1.1, 0.05, 0.5, e * (u + 4.6), cy(t) - 0.03, t * hw, -sl);
-  }
-  // arched top of both end walls
-  for (const [u, dir] of [[uStage, 1], [uDoor, -1]]) {
-    const sh = new THREE.Shape();
-    sh.moveTo(-hw, 8.3); sh.lineTo(hw, 8.3);
-    for (let i = segN; i >= 0; i--) { const t = (i / segN) * 2 - 1; sh.lineTo(t * hw, cy(t)); }
-    B.put(cream, new THREE.ShapeGeometry(sh), B.at(e * u, 0, 0, 0, facing(dir)));
-  }
-
-  // entrance end: lobby with side rooms, open doors in the middle
-  const doorHalf = 3, uIn = L * 0.5 - 0.6;
-  for (const s of [-1, 1]) {
-    bx(brick, uDoor, uDoor + 0.25, F, 3.2, s > 0 ? doorHalf : -hw, s > 0 ? hw : -doorHalf);
-    bx(cream, uDoor + 0.25, uIn, F, 4.0, s * 7.1 - 0.1, s * 7.1 + 0.1);
-    bx(cream, uDoor + 0.25, uDoor + 0.3, F, 4.0, s > 0 ? doorHalf : -7, s > 0 ? 7 : -doorHalf);
-    bx(line, uDoor - 0.05, uDoor + 0.32, F, 3.2, s * doorHalf - 0.08, s * doorHalf + 0.08);
-  }
-  bx(brick, uDoor, uDoor + 0.25, 3.05, 3.2, -doorHalf, doorHalf);
-  bx(orange, uDoor, uDoor + 0.25, 3.2, 8.3, -hw, hw);
-  bx(cream, uDoor + 0.25, uIn, 3.98, 4.1, -7.2, 7.2);
-  B.box(M.tileFloor, uIn + 0.6 - uDoor, 0.12, 14.2, e * (uDoor + uIn + 0.6) / 2, F - 0.06, 0);
-  for (const u of [uDoor + 3, uDoor + 7, uDoor + 11]) for (const z of [-3.5, 3.5]) bx(lamp, u - 0.6, u + 0.6, 3.93, 3.97, z - 0.15, z + 0.15);
-
-  // stage end: 19 m opening between brick / orange walls
-  const op = 9.5, sTop = 6.7, deck = F + 1.05;
-  for (const s of [-1, 1]) {
-    bx(brick, uStage - 0.3, uStage, F, 3.2, s > 0 ? op : -hw, s > 0 ? hw : -op);
-    bx(orange, uStage - 0.3, uStage, 3.2, sTop, s > 0 ? op : -hw, s > 0 ? hw : -op);
-    B.plane(curtain, 2.6, sTop - deck, e * (uStage - 0.5), (sTop + deck) / 2, s * (op - 1.3), facing(1), 0, 2.4, 1);
-    B.plane(curtain, 10, sTop - deck + 1.4, e * (uStage - 5), (sTop + deck + 1.4) / 2, s * (op + 0.6), 0, 0, 8, 1);
-    bx(grey, uBack + 0.9, uBack + 1, deck, 5.6, s > 0 ? 2.8 : -7.4, s > 0 ? 7.4 : -2.8);
-    B.plane(screen, 4.6, 2.9, e * (uStage + 0.06), 4.6, s * 14.6, facing(1));                 // side projection screens
-    bx(dark, uStage + 0.02, uStage + 0.5, 4.3, 5.5, s * 11.2 - 0.4, s * 11.2 + 0.4);          // loudspeakers
-    for (let i = 0; i < 4; i++) bx(M.brownRail, uStage + i * 0.32, uStage + (i + 1) * 0.32, F, F + 0.84 - i * 0.21, s * 8.6 - 0.8, s * 8.6 + 0.8);
-  }
-  bx(orange, uStage - 0.3, uStage, sTop, 8.3, -hw, hw);
-  B.plane(curtain, 2 * op, 1.15, e * (uStage - 0.42), sTop - 0.57, 0, facing(1), 0, 18, 1);
-  bx(M.brownRail, uBack, uStage + 0.02, F, deck, -op - 1.5, op + 1.5);
-  bx(dark, uBack - 0.1, uBack, deck, 8.2, -op - 1.5, op + 1.5);
-  bx(dark, uBack, uStage - 0.3, 8.1, 8.2, -op - 1.5, op + 1.5);
-  B.plane(screen, 4.6, 2.9, e * (uBack + 1.3), 4.3, 0, facing(1));
-  // lighting bar in front of the stage
-  for (const y of [7.55, 7.95]) B.rod(dark, [e * (uStage + 2.6), y, -7.5], [e * (uStage + 2.6), y, 7.5], 0.04);
-  for (let z = -7; z <= 7.01; z += 1.4) { bx(dark, uStage + 2.45, uStage + 2.75, 7.15, 7.5, z - 0.12, z + 0.12); bx(dark, uStage + 2.58, uStage + 2.62, 7.5, cy(z / hw) - 0.05, z - 0.02, z + 0.02); }
-
-  // badminton courts 13.4 x 6.1 m, long side across the hall (3 rows of 3) + yellow outlines of the older markings
-  const y0 = F + 0.004, y1 = F + 0.014, lw = 0.045;
-  const lnU = (mat, u0, u1, z) => bx(mat, u0, u1, y0, y1, z - lw / 2, z + lw / 2), lnZ = (mat, u, z0, z1) => bx(mat, u - lw / 2, u + lw / 2, y0, y1, z0, z1);
-  const court = (u, z) => {
-    const a = 6.7, b = 3.05;
-    for (const d of [-b, -b + 0.46, b - 0.46, b]) lnU(line, u - a, u + a, z + d);
-    for (const d of [-a, -a + 0.76, -1.98, 1.98, a - 0.76, a]) lnZ(line, u + d, z - b, z + b);
-    lnU(line, u - a, u - 1.98, z); lnU(line, u + 1.98, u + a, z);
-  };
-  for (const u of [uStage + 14, uStage + 30, uStage + 42.6]) for (const z of [-12, 0, 12]) if (u + 6.8 < uDoor) court(u, z);
-  for (const d of [0, 0.35]) { lnU(yellow, uStage + 5 + d, uDoor - 5 - d, -7.4 + d); lnU(yellow, uStage + 5 + d, uDoor - 5 - d, 7.4 - d); lnZ(yellow, uStage + 5 + d, -7.4 + d, 7.4 - d); lnZ(yellow, uDoor - 5 - d, -7.4 + d, 7.4 - d); }
-  for (const [u, z] of [[uStage + 14, -12], [uStage + 14, 0], [uStage + 30, 12]]) {
-    B.plane(net, 6.1, 0.76, e * u, F + 1.17, z, Math.PI / 2, 0, 60, 8);
-    bx(line, u - 0.02, u + 0.02, F + 1.52, F + 1.57, z - 3.05, z + 3.05);
-    for (const s of [-1, 1]) { B.rod(M.steelPost, [e * u, F, z + s * 3.1], [e * u, F + 1.57, z + s * 3.1], 0.03); bx(dark, u - 0.25, u + 0.25, F, F + 0.1, z + s * 3.1 - 0.12, z + s * 3.1 + 0.12); }
-  }
-  B.flush(g, '', [M.concreteLight, M.tileFloor, dark, net]);
-  addWalkAnchor('hall', g, e * (uDoor - 5), 4.5, e * uStage, 0, F);
-}
-
-function remakeDewanBesar(root, M, patch, K) {
-  const b5 = root.getObjectByName('BLD_Building_05');
-  if (!b5) return;
-  const obb = computeOBB(b5);
-  if (!obb) return;
-
-  b5.traverse((o) => { if (o.isMesh) o.visible = false; });
-
-  const g = new THREE.Group();
-  g.name = 'V16_DewanBesar';
-  g.position.set(obb.cx, 0, obb.cz);
-  g.rotation.y = obb.ry;
-
-  const L = obb.len - 1.2; // ~93m long axis (local X)
-  const W = obb.wid - 1.2; // ~44m wide span (local Z)
-  const baseH = 3.5, wallH = 10.6, archRise = 5.6;
-
-  // Determine which end (+1 or -1 along local X) faces South (Admin / Cafe Akademik / walkway at (92, 220))
-  const southPt = b2t(92, 220, 0);
-  const southSign = ((southPt.x - obb.cx) * obb.ux + (southPt.z - obb.cz) * obb.uz) >= 0 ? 1 : -1;
-
-  // Rich mullioned aluminum window texture (glows warmly at night!)
-  const winTex = makeCanvasTex(256, 128, (c, w, h) => {
-    c.fillStyle = '#1b2730'; c.fillRect(0, 0, w, h);
-    const gr = c.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#2a3d4c'); gr.addColorStop(0.55, '#19252e'); gr.addColorStop(1, '#121b22');
-    c.fillStyle = gr; c.fillRect(6, 6, w - 12, h - 12);
-    // Silver aluminum outer frame + 4 vertical mullions + horizontal transom bar
-    c.strokeStyle = '#cfd4d8'; c.lineWidth = 7; c.strokeRect(3, 3, w - 6, h - 6);
-    c.fillStyle = '#bcc3c8';
-    for (let i = 1; i <= 3; i++) c.fillRect((i / 4) * w - 2.5, 4, 5, h - 8);
-    c.fillRect(4, h * 0.42, w - 8, 5);
-  });
-  const mullionWinMat = new THREE.MeshStandardMaterial({
-    map: winTex, roughness: 0.18, metalness: 0.22,
-    emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0.0,
-  });
-  mullionWinMat.userData.v16Night = 'glass';
-  patch(mullionWinMat, { kind: K.GENERIC });
-
-  // Double-height glazed foyer door bank texture
-  const foyerTex = makeCanvasTex(384, 192, (c, w, h) => {
-    c.fillStyle = '#1c2832'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#d4d6d2'; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6);
-    for (let i = 1; i < 6; i++) {
-      c.fillStyle = i % 2 === 0 ? '#dadcd8' : '#8a949c';
-      c.fillRect((i / 6) * w - 3, 4, 6, h - 8);
-    }
-    c.fillStyle = '#dadcd8'; c.fillRect(4, h * 0.34, w - 8, 7);
-    // Crisp door handles
-    c.fillStyle = '#e6c278';
-    for (const p of [0.16, 0.50, 0.84]) {
-      c.fillRect(w * p - 8, h * 0.62, 4, 24);
-      c.fillRect(w * p + 4, h * 0.62, 4, 24);
-    }
-  });
-  const foyerMat = new THREE.MeshStandardMaterial({
-    map: foyerTex, roughness: 0.16, metalness: 0.25,
-    emissive: new THREE.Color(0xffd89c), emissiveIntensity: 0.0,
-  });
-  foyerMat.userData.v16Night = 'glass';
-  patch(foyerMat, { kind: K.GENERIC });
-
-  // Architectural "DEWAN BESAR · POLITEKNIK MUADZAM SHAH" signage frieze board
-  const dbSignTex = makeCanvasTex(512, 96, (c, w, h) => {
-    c.fillStyle = '#5c1f1a'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#d9b566'; c.lineWidth = 4; c.strokeRect(4, 4, w - 8, h - 8);
-    c.fillStyle = '#f8f2e4'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = 'bold 34px system-ui, sans-serif';
-    c.fillText('DEWAN BESAR', w * 0.5, 36);
-    c.fillStyle = '#e9cf8b'; c.font = 'bold 16px system-ui, sans-serif';
-    c.fillText('POLITEKNIK MUADZAM SHAH', w * 0.5, 70);
-  });
-  const dbSignMat = new THREE.MeshStandardMaterial({
-    map: dbSignTex, roughness: 0.42, metalness: 0.1,
-    emissive: new THREE.Color(0xfff1d0), emissiveMap: dbSignTex, emissiveIntensity: 0.16,
-  });
-  dbSignMat.userData.v16Night = 'sign';
-  patch(dbSignMat, { kind: K.GENERIC });
-
-  // Main auditorium volume, hollow (see buildDewanInterior): terracotta ground storey + warm cream upper shell + belt courses.
-  // Long sides are thin slabs reaching depth d; end walls keep a doorway in the middle of the entrance end.
-  const zIn = W * 0.5 - 0.5;
-  const both = (w, h, d, x, y, z, mat, cast = true) => { for (const s of [-1, 1]) addBox(g, w, h, d * 0.5 - zIn, x, y, s * (d * 0.5 + zIn) * 0.5, mat, cast); };
-  const doorW = 3.8, doorTop = 3.05;
-  // side door where the covered walkway from Cafe Akademik arrives: +Z wall, centre of the third interior bay from the
-  // lobby (the other bays there have an outer pilaster in front of the door)
-  const side = { x: southSign * (L * 0.5 - 13.3 - 12.5), w: 1.7, top: 2.62 };
-  {
-    const d = W * 0.5 - zIn, zc = (W * 0.5 + zIn) * 0.5, a = side.x - side.w * 0.5, b = side.x + side.w * 0.5;
-    addBox(g, L, baseH, d, 0, baseH * 0.5, -zc, M.terracottaWall);
-    addBox(g, a + L * 0.5, baseH, d, (a - L * 0.5) * 0.5, baseH * 0.5, zc, M.terracottaWall);
-    addBox(g, L * 0.5 - b, baseH, d, (b + L * 0.5) * 0.5, baseH * 0.5, zc, M.terracottaWall);
-    addBox(g, side.w, baseH - side.top, d, side.x, (baseH + side.top) * 0.5, zc, M.terracottaWall);
-  }
-  both(L, wallH - baseH, W, 0, baseH + (wallH - baseH) * 0.5, 0, M.creamWall);
-  both(L + 0.55, 0.44, W + 0.55, 0, baseH, 0, M.whiteWall, false);
-  both(L + 0.40, 0.28, W + 0.40, 0, 7.05, 0, M.tanTrim, false);
-  both(L + 0.65, 0.56, W + 0.65, 0, wallH - 0.10, 0, M.whiteWall, false);
-  for (const s of [-1, 1]) {
-    const ex = s * (L * 0.5 - 0.3);
-    addBox(g, 0.6, wallH - baseH, W, ex, baseH + (wallH - baseH) * 0.5, 0, M.creamWall);
-    if (s === southSign) {
-      const side = (W - doorW) * 0.5;
-      for (const k of [-1, 1]) addBox(g, 0.6, baseH, side, ex, baseH * 0.5, k * (doorW + side) * 0.5, M.terracottaWall);
-      addBox(g, 0.6, baseH - doorTop, doorW, ex, (baseH + doorTop) * 0.5, 0, M.terracottaWall);
-    } else addBox(g, 0.6, baseH, W, ex, baseH * 0.5, 0, M.terracottaWall);
-    addBox(g, 0.875, 0.44, W + 0.55, s * (L * 0.5 - 0.1625), baseH, 0, M.whiteWall, false);
-    addBox(g, 0.80, 0.28, W + 0.40, s * (L * 0.5 - 0.2), 7.05, 0, M.tanTrim, false);
-    addBox(g, 0.925, 0.56, W + 0.65, s * (L * 0.5 - 0.1375), wallH - 0.10, 0, M.whiteWall, false);
-  }
-  buildDewanInterior(g, { L, W, wallH, archRise, e: southSign, M, patch, K, side });
-
-  // Rhythmic tall white pilasters + mullioned upper windows + projecting brise-soleil hoods along BOTH long facades
-  const bays = Math.max(8, Math.round(L / 6.8));
-  const bayW = (L * 0.96) / bays;
-  for (let i = 0; i <= bays; i++) {
-    const px = -L * 0.48 + i * bayW;
-    both(0.72, wallH + 0.2, W + 0.72, px, wallH * 0.5, 0, M.whiteWall);
-    both(0.84, 0.65, W + 0.84, px, 0.32, 0, M.terracottaWall, false);
-    if (i < bays) {
-      const mx = px + bayW * 0.5;
-      // Upper mullioned windows + projecting concrete sunshade eyebrow + sill
-      both(bayW * 0.68, 2.75, W + 0.24, mx, 8.45, 0, mullionWinMat, false);
-      both(bayW * 0.74, 0.18, W + 0.95, mx, 9.88, 0, M.whiteWall, false);
-      both(bayW * 0.72, 0.16, W + 0.52, mx, 7.02, 0, M.creamWall, false);
-      // Mid-level recessed acoustic panel & lower ventilated louver bay
-      both(bayW * 0.66, 1.95, W + 0.18, mx, 5.15, 0, M.tanTrim, false);
-      const lw = bayW * 0.64, zl = (W * 0.5 + 0.12 + zIn) * 0.5, dl = W * 0.5 + 0.12 - zIn;
-      addBox(g, lw, 1.45, dl, mx, 1.95, -zl, M.louver, false);
-      if (Math.abs(side.x - mx) > (lw + side.w) * 0.5 + 0.1) addBox(g, lw, 1.45, dl, mx, 1.95, zl, M.louver, false);
-      else for (const [a, b] of [[mx - lw * 0.5, side.x - side.w * 0.5 - 0.15], [side.x + side.w * 0.5 + 0.15, mx + lw * 0.5]]) {
-        if (b - a > 0.3) addBox(g, b - a, 1.45, dl, (a + b) * 0.5, 1.95, zl, M.louver, false);
-      }
-    }
-  }
-
-  // Arched cream gable end walls filling cleanly under the sweeping barrel-vault roof on BOTH ends
-  const endShape = new THREE.Shape();
-  endShape.moveTo(-W * 0.5, 0);
-  for (let i = 0; i <= 24; i++) {
-    const t = (i / 24) * 2 - 1;
-    endShape.lineTo(t * W * 0.5, Math.cos(t * Math.PI * 0.5) * archRise);
-  }
-  endShape.lineTo(W * 0.5, 0);
-  endShape.closePath();
-  const endGeo = new THREE.ExtrudeGeometry(endShape, { depth: 0.7, bevelEnabled: false });
-  endGeo.rotateY(Math.PI * 0.5);
-
-  const nEndBays = 6;
-  const endSpan = W * 0.92;
-  const endBayW = endSpan / nEndBays;
-
-  for (const s of [-1, 1]) {
-    const endX = s * (L * 0.5);
-    const gable = new THREE.Mesh(endGeo, M.creamWall);
-    gable.position.set(s * (L * 0.5 - 0.35) - 0.35, wallH - 0.05, 0);
-    gable.castShadow = true; gable.receiveShadow = true;
-    g.add(gable);
-
-    // 7 Full-height white structural pilasters rising right up into the curved arch roof on BOTH end walls!
-    for (let j = 0; j <= nEndBays; j++) {
-      const pz = -endSpan * 0.5 + j * endBayW;
-      const t = Math.abs(pz) / (W * 0.5);
-      const pilTop = wallH + Math.cos(t * Math.PI * 0.5) * archRise - 0.15;
-      const y0 = s === southSign && j === nEndBays / 2 ? 5.0 : 0;     // the middle one stops above the entrance
-      addBox(g, 0.58, pilTop - y0, 0.72, endX + s * 0.14, (pilTop + y0) * 0.5, pz, M.whiteWall);
-      if (!y0) addBox(g, 0.70, 0.65, 0.86, endX + s * 0.18, 0.32, pz, M.terracottaWall, false);
-    }
-
-    // 6 Framed multi-pane clerestory windows tucked gracefully inside the arch curve + concrete sunshade hoods!
-    for (let j = 0; j < nEndBays; j++) {
-      const bz = -endSpan * 0.5 + (j + 0.5) * endBayW;
-      const edgeT = Math.min(0.96, (Math.abs(bz) + endBayW * 0.36) / (W * 0.5));
-      const archAvail = Math.cos(edgeT * Math.PI * 0.5) * archRise;
-      const winH = Math.max(1.25, Math.min(2.45, archAvail - 0.55));
-      const winY = wallH + winH * 0.5 + 0.28;
-      // Outer recessed frame + mullioned glass + concrete eyebrow sunshade & sill
-      addBox(g, 0.30, winH + 0.24, endBayW * 0.76, endX + s * 0.10, winY, bz, M.whiteWall, false);
-      addBox(g, 0.36, winH, endBayW * 0.70, endX + s * 0.12, winY, bz, mullionWinMat, false);
-      addBox(g, 0.78, 0.16, endBayW * 0.80, endX + s * 0.36, winY + winH * 0.5 + 0.14, bz, M.whiteWall, false);
-      addBox(g, 0.55, 0.14, endBayW * 0.78, endX + s * 0.24, winY - winH * 0.5 - 0.10, bz, M.tanTrim, false);
-
-      // Mid-wall framed acoustic reveal panels & upper ventilation grilles on outer & rear bays (eliminates bare wall!)
-      const isMainFoyerBay = (s === southSign) && (j >= 2 && j <= 3);
-      if (!isMainFoyerBay) {
-        // Upper mid-wall recessed decorative frame + louvered vent band
-        addBox(g, 0.18, 2.35, endBayW * 0.72, endX + s * 0.08, 8.55, bz, M.tanTrim, false);
-        addBox(g, 0.22, 1.85, endBayW * 0.62, endX + s * 0.10, 8.55, bz, M.creamWall, false);
-        addBox(g, 0.22, 1.55, endBayW * 0.68, endX + s * 0.10, 5.25, bz, M.louver, false);
-        addBox(g, 0.58, 0.14, endBayW * 0.74, endX + s * 0.26, 6.10, bz, M.whiteWall, false);
-      }
-      // Side emergency exit double doors with small red rain hoods on bays 0 & 5
-      if (j === 0 || j === nEndBays - 1) {
-        addBox(g, 0.22, 2.35, 2.2, endX + s * 0.12, 1.25, bz, M.shutter, false);
-        addBox(g, 1.35, 0.16, 2.8, endX + s * 0.70, 2.65, bz, M.brightRedRoof);
-        addBox(g, 1.4, 0.22, 2.8, endX + s * 0.70, 0.11, bz, M.concreteLight, false);
-      }
-    }
-
-    // === GRAND MAIN ENTRANCE FOYER, CURVED PORTE-COCHERE & "DEWAN BESAR" SIGNAGE ON SOUTH END ===
-    if (s === southSign) {
-      const fW = endBayW * 2.15; // spans central 2 bays (~14.5m wide!)
-      const fD = 5.4;
-      // Raised tiled entrance plinth + 4 broad steps
-      addBox(g, fD + 1.8, 0.42, fW + 1.6, endX + s * (fD * 0.5 + 0.5), 0.21, 0, M.tileFloor, false);
-      for (let st = 0; st < 3; st++) {
-        addBox(g, 0.6, 0.42 - st * 0.12, fW * 0.78, endX + s * (fD + 1.5 + st * 0.55), (0.42 - st * 0.12) * 0.5, 0, M.concreteLight, false);
-      }
-      // Double-height glazed lobby entrance wall (3 pairs of glass foyer doors)
-      const gw = (fW - 0.6 - doorW) * 0.5;
-      for (const k of [-1, 1]) addBox(g, 0.35, 4.4, gw, endX + s * 0.14, 2.60, k * (doorW + gw) * 0.5, foyerMat, false);
-      addBox(g, 0.35, 4.8 - doorTop, doorW, endX + s * 0.14, (4.8 + doorTop) * 0.5, 0, foyerMat, false);
-      for (const k of [-1, 1]) addBox(g, 1.5, doorTop - 0.45, 0.07, endX + s * 0.95, (doorTop + 0.42) * 0.5, k * (doorW * 0.5 + 0.03), mullionWinMat, false);   // glazed leaves standing open
-      // 4 Paired white structural porte-cochère columns with terracotta bases
-      for (const cz of [-fW * 0.44, -fW * 0.16, fW * 0.16, fW * 0.44]) {
-        addBox(g, 0.52, 4.85, 0.52, endX + s * (fD - 0.4), 2.80, cz, M.whiteWall);
-        addBox(g, 0.66, 0.85, 0.66, endX + s * (fD - 0.4), 0.65, cz, M.terracottaWall, false);
-      }
-      // Crisp overhanging cream beam + arched bright-red metal entrance canopy
-      addBox(g, fD + 0.4, 0.55, fW + 0.8, endX + s * (fD * 0.5), 5.30, 0, M.whiteWall);
-      const entArch = makeArchedRoof(fD + 1.2, fW + 1.6, 1.55, M.brightRedRoof, false, 18);
-      entArch.position.set(endX + s * (fD * 0.5 + 0.2), 5.52, 0);
-      g.add(entArch);
-      // Warm downlights under entrance canopy + foyer PointLight & entrance plaza glow pool
-      for (const cz of [-4.2, 0, 4.2]) {
-        addBox(g, 0.45, 0.08, 0.45, endX + s * (fD * 0.55), 5.05, cz, M.lampTube, false);
-      }
-      addGlowPool(g, endX + s * (fD + 1.2), 0, 12.0, M, 0.24);
-      addNightLight(g, endX + s * (fD * 0.72), 4.6, 0, 28, 46, 0xffd288);
-      // Bold "DEWAN BESAR · POLITEKNIK MUADZAM SHAH" architectural signboard mounted cleanly in front of the center pilaster!
-      addBox(g, 0.28, 1.95, 11.4, endX + s * 0.56, 8.45, 0, M.whiteWall);
-      const sPlane = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 1.72), dbSignMat);
-      sPlane.position.set(endX + s * 0.72, 8.45, 0);
-      sPlane.rotation.y = s > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      g.add(sPlane);
-    }
-  }
-
-  // MASSIVE SWEEPING BRIGHT-RED CORRUGATED BARREL-ARCHED AUDITORIUM ROOF + exposed white eaves rafters
-  const roof = makeArchedRoof(L + 3.6, W + 3.8, archRise + 0.28, M.brightRedRoof, false, 28);
-  roof.position.set(0, wallH - 0.08, 0);
-  g.add(roof);
-  for (const s of [-1, 1]) {
-    addBox(g, L + 3.6, 0.44, 0.24, 0, wallH - 0.14, s * (W * 0.5 + 1.85), M.whiteWall, false);
-  }
-
-  g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_Building_05'; });
-  b5.add(g);
 }
 
 // === PHOTO 7 & SATELLITE PHOTO 8 REMAKE: HEP (2 storeys + white eaves struts) + Centered Conical Rotunda inside Circular Red Ring ===
@@ -3309,7 +2726,8 @@ function upgradeAcademicAndWorkshops(root, M, patch, K) {
 
     // Remember: in local JKM frame, +X = SE along road, -Z = NE up into JKM workshops, +Z = SW toward Cafe Akademik road!
     // 1. South-West Long 2-storey Workshop/Classroom Wing (hugging NE side of Cafe Akademik boulevard road!)
-    addGabledWing(22, 42, 62, 14.5, 7.2, 2.3);
+    //    It starts just past the covered spine, which runs on across the road to Cafe Akademik (v16_akademik.js)
+    addGabledWing(26.2, 42, 53.6, 14.5, 7.2, 2.3);
     // 2. West L-Shaped 2-storey JKM Admin & Lecture Wing (Satellite Photo 9 left!)
     addGabledWing(-42, 14, 42, 15.0, 7.4, 2.4);
     addGabledWing(-26, -10, 15.0, 42, 7.4, 2.4);
@@ -3356,50 +2774,6 @@ function upgradeAcademicAndWorkshops(root, M, patch, K) {
 
     g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_054_jkm'; });
     jkm.add(g);
-  }
-
-  // 2. Crown the 4 clean rectangular JPS / North workshop halls with sweeping red barrel-arched metal roofs (Photo #4 foreground!)
-  const archedWorkshops = [
-    { name: 'BLD_Building_01', wallOld: 9.8, wallNew: 6.4, roofOld: 12.23, rise: 2.35 },
-    { name: 'BLD_Building_02', wallOld: 10.5, wallNew: 6.6, roofOld: 13.64, rise: 2.45 },
-    { name: 'BLD_Building_03', wallOld: 10.5, wallNew: 6.6, roofOld: 13.51, rise: 2.55 },
-    { name: 'BLD_roof_060_jps', wallOld: 6.0, wallNew: 5.4, roofOld: 7.84, rise: 1.85 },
-  ];
-  for (const w of archedWorkshops) {
-    const node = root.getObjectByName(w.name);
-    if (!node) continue;
-    compressBuildingHeight(node, w.wallOld, w.wallNew, w.roofOld, w.wallNew + 0.25, w.wallNew / w.wallOld);
-    const obb = computeOBB(node);
-    if (!obb) continue;
-    // Hide old hipped MAT_Roof mesh on this rectangular workshop so our sweeping arched roof sits cleanly on top
-    node.traverse((o) => {
-      if (!o.isMesh) return;
-      const hasRoof = [].concat(o.material).some((m) => m?.name === 'MAT_Roof' || m?.name === 'MAT_RoofTrim');
-      if (hasRoof) o.visible = false;
-    });
-    const wg = new THREE.Group();
-    wg.position.set(obb.cx, 0, obb.cz);
-    wg.rotation.y = obb.ry;
-    const arch = makeArchedRoof(obb.len + 1.8, obb.wid + 1.8, w.rise, M.brightRedRoof, false, 20);
-    arch.position.set(0, w.wallNew - 0.12, 0);
-    wg.add(arch);
-    // Crisp cream gable infill under curved roof ends
-    const gShape = new THREE.Shape();
-    gShape.moveTo(-obb.wid * 0.49, 0);
-    for (let i = 0; i <= 16; i++) {
-      const t = (i / 16) * 2 - 1;
-      gShape.lineTo(t * obb.wid * 0.49, Math.cos(t * Math.PI * 0.5) * (w.rise - 0.1));
-    }
-    gShape.lineTo(obb.wid * 0.49, 0); gShape.closePath();
-    const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: 0.35, bevelEnabled: false });
-    gGeo.rotateY(Math.PI * 0.5);
-    for (const s of [-1, 1]) {
-      const end = new THREE.Mesh(gGeo, M.creamWall);
-      end.position.set(s * (obb.len * 0.49 - 0.18) - 0.18, w.wallNew - 0.08, 0);
-      wg.add(end);
-    }
-    wg.traverse((o) => { if (o.isMesh) o.userData.key = w.name; });
-    node.add(wg);
   }
 }
 
@@ -3915,6 +3289,15 @@ export function patchInstancesBuffer(S, buf) {
     }
   }
 
+  // the visitor on the short walkway to the admin block: that is the drop-off lane of Dewan Besar now, so wait on the island
+  {
+    const info = S.instances.PROTO_student_female;
+    for (let i = 0; info && i < info.count; i++) {
+      const o = info.offset + i * stride;
+      if (Math.hypot(buf[o] - 88.5, buf[o + 2] + 224.9) < 1) { buf[o] = 87.7; buf[o + 1] = 0.18; buf[o + 2] = -229.6; }
+    }
+  }
+
   // Lower AC units on compressed buildings (JPH, Pusat Islam annex, HEP, JKM) so ZERO ACs float!
   const acInfo = S.instances.PROTO_ac_unit;
   if (acInfo) {
@@ -3939,8 +3322,8 @@ export function patchInstancesBuffer(S, buf) {
       }
       // Pusat Islam wall facing the car park: the video shows the arches and the mural without wall units
       if (bx > 61 && bx < 74.6 && by < -74.5 && by > -81.4 && y > 2) buf[o + 1] = -8.0;
-      // Dewan Besar and the cafeteria can be entered now: drop the units left over inside from the old closed blocks
-      for (const [cx, cz, ry, hx, hz] of [[92.6, -274.2, 1.605, 45.9, 21.3], [122.7, 89.0, 0.122, 24, 18.6]]) {
+      // Dewan Besar and the cafeteria can be entered now: drop the units left over from the old closed blocks
+      for (const [cx, cz, ry, hx, hz] of [[92.6, -274.2, 1.605, 50, 24.6], [122.7, 89.0, 0.122, 24, 18.6]]) {
         const dx = bx - cx, dz = -by - cz, c = Math.cos(ry), k = Math.sin(ry);
         if (Math.abs(c * dx - k * dz) < hx && Math.abs(k * dx + c * dz) < hz) buf[o + 1] = -8.0;
       }
@@ -3975,6 +3358,9 @@ export function patchInstancesBuffer(S, buf) {
     }
   }
 
+  placeAkademikProps(S, buf);
+  placeCarParkProps(S, buf);
+  placeNorthProps(S, buf);
   placeQuartersProps(S, buf);
   placePoolProps(S, buf);
 
@@ -4067,13 +3453,13 @@ export function applyV16CampusFixes(root, patch, K) {
   // #06 Pusat Islam: prayer hall, courtyard annex, porches, motorcycle shed and the canopy over the road
   buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, makeHipRoof, addGlowPool, addNightLight, addWalkAnchor });
 
-  // #08 Cafeteria & Cafe Akademik: matching 1-storey open-air dining halls + Cafe Akademik adjoining car park
+  // #08 Cafeteria
   fixCafeteria(root, M, patch, K);
-  fixCafeAkademikAndCarPark(root, M, patch, K);
 
   // 15-Photo & Satellite 8-12 Campus Landmark Remakes & Full Car Parks
   upgradeMainGateAndEntryLawn(root, M, patch, K);
-  remakeDewanBesar(root, M, patch, K);
+  buildDewan(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, roomMat, computeOBB, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
+  buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, makeCarPalette, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
   remakeHEPandCentralHub(root, M);
   remakeJRKVComplex(root, M, patch, K);
   replaceKamsisCourtWithSeatingLawn(root, M);
@@ -4084,11 +3470,14 @@ export function applyV16CampusFixes(root, patch, K) {
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
   buildQuarters(root, M, patch, K, { makeBatch });
+  buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, eachTriangle });
+  buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
   buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addGlowPool });
 
-  clearOldPartsInside(root, 'V16_DewanBesar', 46.6, 23.6, ['Life_Entrances']);
-  clearOldPartsInside(root, 'V16_DewanBesar', 46.6, 21.3, ['Walkways']);
+  clearOldPartsInside(root, 'V16_DewanBesar_Old', 50, 23.6, ['Life_Entrances']);
+  clearOldPartsInside(root, 'V16_DewanBesar_Old', 56.5, 23.6, ['Walkways']);   // with the short one that led from its south end to the admin block
+  clearOldPartsInside(root, 'V16_CafeAkademik_Lane', 61, 5, ['Kerbs', 'Drains', 'Life_Entrances', 'Walkways']);
   clearOldPartsInside(root, 'V16_Cafeteria_Hall', 27.5, 19.6, ['Life_Entrances']);
   clearOldPartsInside(root, 'V16_Cafeteria_Hall', 24.6, 19.4, ['Walkways']);
 
