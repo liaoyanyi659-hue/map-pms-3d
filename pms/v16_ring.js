@@ -10,7 +10,7 @@ const at = (a, r) => [RING.x + r * Math.cos(a * RAD), RING.z + r * Math.sin(a * 
 
 const JP = 'BLD_roof_041_jp_jpa_jmsk', KOI = 'BLD_roof_030_cafe_koi', LIB = 'BLD_roof_031_library', JTMK = 'BLD_roof_033_jtmk', E1 = 'BLD_Building_12', E2 = 'BLD_Building_16';
 const KEYS = [JP, KOI, LIB, JTMK, E1, E2];
-// roof: mono = one slope rising outwards, duo = curved ridge, gable = ridge pointing at the centre
+// roof: mono = one slope rising outwards, duo = curved ridge, gable = ridge pointing at the centre, flat = concrete roof behind a parapet
 // inn / out / s0 / s1 (inner, outer, first and last end): win = windows, blank = plain wall, gal = open galleries, 0 = joined to a neighbour
 export const WINGS = [
   { k: JP, a0: 114.5, a1: 178, r0: 68.5, r1: 81.5, fl: 3, sh: 3.6, roof: 'mono', rise: 2.3, inn: 'win', out: 'gal', s0: 'win', s1: 'blank' },
@@ -33,6 +33,10 @@ export const WINGS = [
   { k: JTMK, a0: 62, a1: 70, r0: 96.5, r1: 104.5, fl: 4, sh: 3.45, roof: 'gable', rise: 1.0, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { k: JTMK, a0: 45.5, a1: 49.5, r0: 96.5, r1: 104.5, fl: 4, sh: 3.45, roof: 'gable', rise: 0.7, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { k: JTMK, a0: 43, a1: 67, r0: 104.5, r1: 130.5, fl: 4, sh: 3.65, roof: 'duo', rise: 3.2, inn: 'gal', out: 'win', s0: 'win', s1: 'win' },
+  // west end of the outer wing: flat-roofed part, red strip along its front, lower stair block at the very end
+  { k: JTMK, a0: 67, a1: 70, r0: 111.5, r1: 125.5, fl: 4, sh: 3.65, roof: 'flat', rise: 0, inn: 'win', out: 0, s0: 0, s1: 'win' },
+  { k: JTMK, a0: 67, a1: 70, r0: 125.5, r1: 130.5, fl: 4, sh: 3.65, roof: 'mono', rise: 0.9, inn: 0, out: 'win', s0: 0, s1: 'win' },
+  { k: JTMK, a0: 70, a1: 72.6, r0: 114.5, r1: 131, fl: 3, sh: 3.65, roof: 'mono', rise: 1.2, inn: 'win', out: 'win', s0: 0, s1: 'win' },
   { k: LIB, a0: 77.2, a1: 82.3, r0: 96.5, r1: 105.5, fl: 4, sh: 3.45, roof: 'gable', rise: 0.7, inn: 0, out: 0, s0: 'win', s1: 'win' },
 
   { k: E1, a0: 309, a1: 335, r0: 67, r1: 84, fl: 3, sh: 3.6, roof: 'mono', rise: 2.5, inn: 'win', out: 'win', s0: 'win', s1: 'win' },
@@ -89,8 +93,9 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
     const kit = makeKit(makeBatch(), M, wallMat[k], ringRoof);
     for (const w of WINGS) if (w.k === k) buildWing(kit, w);
     if (k === LIB) buildLibrary(kit, LIBRARY);
+    if (k === LIB) buildYards(kit);
     if (k === JP) buildJPNorthEnd(kit, M, louvre, makeCanvasTex, patch, K);
-    for (const [key, a, r, dir] of [[JP, 161, 68.5, -1], [JP, 122.5, 126.5, 1], [KOI, 89.6, 78, -1], [KOI, 100, 142.5, 1], [JTMK, 60, 78, -1], [JTMK, 54, 130.5, 1], [E1, 322, 67, -1], [E1, 16, 74, -1], [E2, 20, 114, 1]]) if (key === k) kit.door(at(a, r), [Math.cos(a * RAD) * dir, Math.sin(a * RAD) * dir]);
+    for (const [key, a, r, dir] of [[JP, 161, 68.5, -1], [JP, 122.5, 126.5, 1], [KOI, 89.6, 78, -1], [KOI, 100, 142.5, 1], [KOI, 89.2, 142.5, 1], [JTMK, 60, 78, -1], [JTMK, 54, 130.5, 1], [E1, 322, 67, -1], [E1, 16, 74, -1], [E2, 20, 114, 1]]) if (key === k) kit.door(at(a, r), [Math.cos(a * RAD) * dir, Math.sin(a * RAD) * dir]);
     if (k === LIB) kit.door([(LIBRARY.pts[4][0] + LIBRARY.pts[3][0]) / 2, (LIBRARY.pts[4][1] + LIBRARY.pts[3][1]) / 2], [-0.09, 0.996]);
     const g = node[k] = new THREE.Group();
     g.name = `V16_Ring_${k.slice(13)}`;
@@ -164,7 +169,7 @@ function moveSign(sign, a, r) {
   sign.applyMatrix4(inv.multiply(m).multiply(sign.parent.matrixWorld));
 }
 
-function makeKit(B, M, wallMat, ringRoof) {
+export function makeKit(B, M, wallMat, ringRoof) {
   const soup = new Map();
   const A = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
   // four corners [x, y, z] in order, turned so that they face `out`; ns = own normals (curved roofs)
@@ -277,6 +282,7 @@ const arc = (a0, a1, r, step = 5) => {
 function heightOf(w) {
   const h = w.fl * w.sh, rm = (w.r0 + w.r1) / 2, am = (w.a0 + w.a1) / 2;
   if (w.roof === 'mono') return (a, r) => h + w.rise * (r - w.r0) / (w.r1 - w.r0);
+  if (w.roof === 'flat') return () => h;
   if (w.roof === 'duo') return (a, r) => h + w.rise * (1 - Math.abs(r - rm) / (rm - w.r0));
   return (a, r) => h + w.rise * (1 - Math.abs(a - am) / (am - w.a0));
 }
@@ -290,6 +296,17 @@ function buildWing(kit, w) {
   const cut = [ri, ...(w.roof === 'duo' ? [(w.r0 + w.r1) / 2] : []), ro];
   if (w.s0) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.s0);
   if (w.s1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1);
+  if (w.roof === 'flat') {
+    const I = arc(w.a0, w.a1, ri), O = I.map((_, i) => at(w.a0 + (w.a1 - w.a0) * i / (I.length - 1), ro));
+    for (let i = 1; i < I.length; i++) {
+      const am = (w.a0 + (w.a1 - w.a0) * (i - 0.5) / (I.length - 1)) * RAD;
+      kit.flat(M.concreteLight, I[i - 1], I[i], O[i], O[i - 1], h + 0.03);
+      if (w.inn) kit.band(M.creamWall, I[i - 1], I[i], [-Math.cos(am), 0, -Math.sin(am)], h - 0.1, h + 0.95, 0.06, 0.18);
+      if (w.out) kit.band(M.creamWall, O[i - 1], O[i], [Math.cos(am), 0, Math.sin(am)], h - 0.1, h + 0.95, 0.06, 0.18);
+    }
+    if (w.s1) kit.band(M.creamWall, I[I.length - 1], O[O.length - 1], [-Math.sin(w.a1 * RAD), 0, Math.cos(w.a1 * RAD)], h - 0.1, h + 0.95, 0.06, 0.18);
+    return;
+  }
   kit.roof(w, H, { oi: w.inn ? 1.0 : 0, oo: w.out ? 1.35 : 0, oe: w.s0 && w.s1 ? 0.6 : 0.1, lift: w.inn && w.out ? 0.1 : 0.04 });
 
   for (const [side, edge, back, dir] of [['inn', w.r0, ri, -1], ['out', w.r1, ro, 1]]) {
@@ -340,6 +357,34 @@ function buildLibrary(kit, { pts, ridge, fl, sh, rise }) {
     }
     kit.quad(M.whiteWall, [[p[0], y0 - 0.2, p[1]], [q[0], y0 - 0.2, q[1]], [q[0], y0 + 0.12, q[1]], [p[0], y0 + 0.12, p[1]]], out);
   });
+}
+
+// Paved ground either side of the library: the service lane between it and the Cafe Koi block, and the yard and passage
+// towards JTMK with the outdoor units and the water tanks on the flat roof
+function buildYards(kit) {
+  const { M, B } = kit;
+  for (const q of [
+    [at(83.2, 77), at(87.9, 77), at(87.9, 97), at(82.9, 96.5)],
+    [[88.4, -70.8], at(82.5, 96.5), [98.4, -63.4], [88.7, -63.4]],
+    [[88.9, -63.4], [95.2, -63.4], [94.8, -44.6], [89.2, -44.6]],
+    [[89.2, -44.6], [94.8, -44.6], [99.6, -31.2], [93.8, -29.8]],
+    [at(70.2, 97), at(77, 97), at(77, 104.6), at(70.2, 104.6)],
+    [at(77, 104.6), at(67.2, 104.6), at(67.2, 111.3), [115.8, -62]],
+    [[115.8, -62], at(67.2, 111.3), at(70, 114.3), at(72.9, 114.3)],
+    [[115.9, -61], [118.7, -58], [123.4, -41.6], [116.5, -45.4]],
+  ]) kit.flat(M.concrete, ...q, 0.128);
+  for (let i = 0; i < 4; i++) {                                                   // outdoor units against the wall of the flat-roofed part
+    const [x, z] = at(67.6 + i * 0.6, 110.7), ry = Math.PI / 2 - 68.5 * RAD, [fx, fz] = at(67.6 + i * 0.6, 110.28);
+    B.box(M.concreteDark, 1.05, 0.14, 0.9, x, 0.2, z, 0, ry);
+    B.box(M.whiteWall, 0.95, 1.05, 0.8, x, 0.8, z, 0, ry);
+    B.box(M.steelDark, 0.7, 0.7, 0.04, fx, 0.85, fz, 0, ry);
+  }
+  for (const [a, r] of [[68, 116], [68, 119.4]]) {                                // water tanks
+    const [x, z] = at(a, r), y = 4 * 3.65;
+    B.box(M.concrete, 2.6, 0.3, 2.6, x, y + 0.15, z, 0, -a * RAD);
+    B.put(M.whiteWall, new THREE.CylinderGeometry(1.1, 1.15, 1.7, 18), B.at(x, y + 1.15, z));
+    B.put(M.whiteWall, new THREE.ConeGeometry(1.12, 0.3, 18), B.at(x, y + 2.15, z));
+  }
 }
 
 // North end of JP facing the main gate (photo 3-teaching-jp-jpa.jpg and the view from the gate): open stair hall between

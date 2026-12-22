@@ -4,6 +4,7 @@
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { buildSculptedVehicle } from 'pms/v16_props.js';
 import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock } from 'pms/v16_ring.js';
+import { buildQuarters, placeQuartersProps } from 'pms/v16_quarters.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -4144,6 +4145,9 @@ export function patchInstancesBuffer(S, buf) {
     }
   }
 
+  moveInst('TREE_Broadleaf', 113, 140.5, 36.5);      // out of the yard between the library and JTMK
+  moveInst('TREE_Broadleaf', 86, 112.0, 22.5);       // and off the end of the lane west of the library
+
   // Teaching ring: props of the old blocks that now stand inside a rebuilt wing or hang where a wall used to be
   for (const [kind, info] of Object.entries(S.instances)) {
     const room = /TREE_|palm/.test(kind) ? 2.6 : 0.5;
@@ -4152,6 +4156,8 @@ export function patchInstancesBuffer(S, buf) {
       if (insideTeachingRing(buf[o], buf[o + 2], room) || (kind === 'PROTO_ac_unit' && onOldTeachingBlock(buf[o], buf[o + 2]))) buf[o + 1] = -40;
     }
   }
+
+  placeQuartersProps(S, buf);
 
   // Pusat Islam: nothing may stand in the rebuilt halls, porches, lane or shed; two trees and the gazebo move aside
   for (const [kind, info] of Object.entries(S.instances)) {
@@ -4260,6 +4266,7 @@ export function applyV16CampusFixes(root, patch, K) {
   buildPusatIslamJPHCarPark(root, M, patch, K);
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
+  buildQuarters(root, M, patch, K, { makeBatch });
 
   clearOldPartsInside(root, 'V16_DewanBesar', 46.6, 23.6, ['Life_Entrances']);
   clearOldPartsInside(root, 'V16_DewanBesar', 46.6, 21.3, ['Walkways']);
@@ -4285,6 +4292,7 @@ export function applyV16CampusFixes(root, patch, K) {
   addWalkwaySegment(walkGroup, 87.3, -10.0, 95.8, -7.2, M);
   addWalkwaySegment(walkGroup, 87.1, -9.8, 85.8, 9.2, M, { width: 2.15, kerb: 'left' });
   addWalkwaySegment(walkGroup, 85.8, 9.2, 87.8, 16.4, M, { overhead: true });
+  addWalkwaySegment(walkGroup, 87.8, 16.4, 87.0, 22.5, M);                          // on to the side door of the Cafe Koi block
 
   // === #05 & #07 Block 3 / 4 <-> Coop Mart <-> Cafeteria + Overhead Cross-Road Canopies ===
   addWalkwayChain(walkGroup, [
