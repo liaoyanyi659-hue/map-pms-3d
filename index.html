@@ -84,8 +84,10 @@ table.hours td{padding:2px 10px 2px 0;vertical-align:top}
 body.walking :is(#rail,#tools,#aboutLink,.mainbar){display:none!important}
 body.walking #dock{justify-content:flex-end}
 #walkHud{position:fixed;inset:0;pointer-events:none;z-index:9}
-#walkHint{position:fixed;top:calc(var(--safe-t) + 18px);left:50%;transform:translateX(-50%);background:rgba(15,28,32,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#eef6f5;font-size:12.5px;padding:7px 15px;border-radius:99px;box-shadow:0 4px 16px rgba(0,0,0,.28);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#walkHint{position:fixed;top:calc(var(--safe-t) + 22px);left:var(--edge);background:rgba(15,28,32,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#eef6f5;font-size:12.5px;padding:7px 14px;border-radius:99px;box-shadow:0 4px 16px rgba(0,0,0,.28);white-space:nowrap;max-width:calc(100vw - 320px);overflow:hidden;text-overflow:ellipsis}
 #walkBar{position:fixed;left:50%;bottom:calc(18px + var(--safe-b));transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:18px;background:rgba(15,28,32,.84);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 8px 28px rgba(0,0,0,.35);max-width:calc(100vw - 24px)}
+@media(min-width:900px){#walkBar{max-width:calc(100vw - 372px)}}
+@media(min-width:900px) and (max-width:1060px){#walkBar{max-width:calc(100vw - 310px)}}
 #walkSpots{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none}
 #walkSpots button{flex:none;color:#dcebe8;background:rgba(255,255,255,.10);border-radius:11px;padding:7px 11px;font-size:12.5px;font-weight:600;white-space:nowrap}
 #walkSpots button:hover{background:rgba(255,255,255,.22)}
@@ -409,8 +411,10 @@ THE SOFTWARE.
     "pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js": "./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
     "pms/vendor/three/examples/jsm/utils/SkeletonUtils.js": "./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js",
     "pms/v16_scene.js": "./pms/v16_scene.js",
+    "pms/v16_props.js": "./pms/v16_props.js",
     "pms/i18n.js": "./pms/i18n.js",
-    "pms/walk.js": "./pms/walk.js"
+    "pms/walk.js": "./pms/walk.js",
+    "pms/collide.js": "./pms/collide.js"
   }
 }
 </script>

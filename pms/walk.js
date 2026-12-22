@@ -1,11 +1,13 @@
-// v16 | First-Person Ground Walk Mode (1.75 m eye level, WASD/Arrows, drag-to-look, mobile D-pad, 6 landmark presets)
-export const WALK_SPOT_IDS = ['gate', 'ring', 'jetty', 'pi', 'jrkv', 'dewan'];
+import { createWalkWorld } from 'pms/collide.js';
+// v16.1: solid walls, lake, trees and cars; eye level follows the floor (see collide.js)
+// v16 | First-Person Ground Walk Mode (1.75 m eye level, WASD/Arrows, drag-to-look, mobile D-pad, 9 landmark presets)
+export const WALK_SPOT_IDS = ['gate', 'ring', 'jetty', 'pi', 'cafe', 'atas', 'jrkv', 'dewan', 'hall'];
 
 function defaultSpots(anchors = {}) {
-  // Static curated spots in Three.js Y-up coords (x = bx, z = -by); dynamic anchors override jetty/pi/dewan with exact world coords!
+  // Static curated spots in Three.js Y-up coords (x = bx, z = -by); dynamic anchors override jetty/pi with exact world coords!
   const lookYaw = (x0, z0, x1, z1) => Math.atan2(-(x1 - x0), -(z1 - z0));
   return {
-    gate: { x: -51.5, y: 0.0, z: -240.0, yaw: lookYaw(-51.5, -240.0, -33.0, -228.5), pitch: 0.03 },
+    gate: { x: -49.2, y: 0.12, z: -242.5, yaw: lookYaw(-49.2, -242.5, -32.0, -229.0), pitch: 0.04 },
     ring: { x: 64.5, y: 0.0, z: -164.5, yaw: lookYaw(64.5, -164.5, 84.8, -167.2), pitch: 0.04 },
     jetty: anchors.jetty
       ? { ...anchors.jetty, pitch: -0.02 }
@@ -14,16 +16,19 @@ function defaultSpots(anchors = {}) {
       ? { ...anchors.pi, pitch: 0.08 }
       : { x: 52.0, y: 0.24, z: 95.0, yaw: lookYaw(52.0, 95.0, 38.0, 88.0), pitch: 0.08 },
     jrkv: { x: 184.5, y: 0.16, z: -190.5, yaw: lookYaw(184.5, -190.5, 174.0, -193.0), pitch: 0.06 },
-    dewan: anchors.dewan
-      ? { ...anchors.dewan, pitch: 0.09 }
-      : { x: 96.0, y: 0.0, z: -222.0, yaw: lookYaw(96.0, -222.0, 92.0, -246.0), pitch: 0.09 },
+    // v16.2: indoors - cafeteria, Cafe Akademik and the Dewan Besar hall
+    cafe: anchors.cafe ? { ...anchors.cafe, pitch: 0.06 } : { x: 102, y: 0.28, z: 88, yaw: lookYaw(102, 88, 130, 90), pitch: 0.06 },
+    atas: anchors.atas ? { ...anchors.atas, pitch: 0.06 } : { x: 136, y: 0.28, z: -245, yaw: lookYaw(136, -245, 150, -250), pitch: 0.06 },
+    hall: anchors.hall ? { ...anchors.hall, pitch: 0.08 } : { x: 92, y: 0.42, z: -246, yaw: lookYaw(92, -246, 92, -290), pitch: 0.08 },
+    // v16.1: on the lawn SE of the hall (the straight-ahead spot was inside the curved Admin block)
+    dewan: { x: 117.5, y: 0.0, z: -217.6, yaw: lookYaw(117.5, -217.6, 97.0, -229.0), pitch: 0.18 },
   };
 }
 
 export function createWalkController({
   THREE, camera, controls, canvas, anchors,
   wake, closeSheets, pauseTour, stopRide, clearRoute,
-  resetTilt, flyTo, toast, getStr, reduceMotion,
+  resetTilt, flyTo, toast, getStr, reduceMotion, getSolids,
 }) {
   const EYE_H = 1.75;
   const WALK_SPEED = 5.8;
@@ -49,6 +54,30 @@ export function createWalkController({
   let currentSpot = 'gate';
   let savedFov = 42;
 
+  // Collision world: built in short slices once the page is idle, or finished at once when a walk starts earlier
+  let world = null, builder = null;
+  function buildStep() {
+    builder ||= createWalkWorld({ THREE, ...getSolids(), bounds: BOUNDS, seeds: WALK_SPOT_IDS.map((id) => spots[id]) });
+    const r = builder.next();
+    if (r.done) { world = r.value; builder = null; }
+  }
+  function prepare() {
+    if (world) return;
+    buildStep();
+    if (!world) setTimeout(prepare, 24);
+  }
+  function ready() {
+    try { while (!world) buildStep(); } catch (e) { console.error('walk collision', e); builder = null; getSolids = () => ({ root: new THREE.Group() }); }
+    return world;
+  }
+  // stand at the nearest spot that can be reached on foot, eyes 1.75 m above the floor there
+  function place(x, z, y) {
+    pos.set(clamp(x, BOUNDS.minX, BOUNDS.maxX), 0, clamp(z, BOUNDS.minZ, BOUNDS.maxZ));
+    const at = ready()?.settle(pos.x, pos.z);
+    if (at) { pos.x = at.x; pos.z = at.z; y = world.floorAt(pos.x, pos.z); }
+    baseGroundY = y;
+  }
+
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   function syncCamera(bob = 0) {
@@ -64,13 +93,13 @@ export function createWalkController({
     currentSpot = id || '';
     document.querySelectorAll('#walkSpots button').forEach((b) => {
       b.classList.toggle('on', b.dataset.spot === currentSpot);
+      if (b.dataset.spot === currentSpot) b.scrollIntoView({ block: 'nearest', inline: 'center' });
     });
   }
 
   function teleport(spotId, customPose = null) {
     const sp = customPose || spots[spotId] || spots.gate;
-    pos.set(clamp(sp.x, BOUNDS.minX, BOUNDS.maxX), 0, clamp(sp.z, BOUNDS.minZ, BOUNDS.maxZ));
-    baseGroundY = sp.y || 0;
+    place(sp.x, sp.z, sp.y || 0);
     yaw = sp.yaw ?? 0;
     pitch = clamp(sp.pitch ?? 0.03, -0.68, 0.92);
     vel.set(0, 0, 0);
@@ -130,8 +159,7 @@ export function createWalkController({
 
   function teleportXZ(x, z) {
     if (!active) return;
-    pos.set(clamp(x, BOUNDS.minX, BOUNDS.maxX), 0, clamp(z, BOUNDS.minZ, BOUNDS.maxZ));
-    baseGroundY = 0;
+    place(x, z, 0);
     vel.set(0, 0, 0);
     highlightSpot('');
     syncCamera(0);
@@ -164,16 +192,27 @@ export function createWalkController({
     vel.x += (tx - vel.x) * damp;
     vel.z += (tz - vel.z) * damp;
 
-    const curSpeed = Math.hypot(vel.x, vel.z);
+    let curSpeed = Math.hypot(vel.x, vel.z);
     if (curSpeed > 0.02) {
-      pos.x = clamp(pos.x + vel.x * dt, BOUNDS.minX, BOUNDS.maxX);
-      pos.z = clamp(pos.z + vel.z * dt, BOUNDS.minZ, BOUNDS.maxZ);
-      // Softly relax elevated deck/courtyard height back to ground once user walks away
-      if (baseGroundY > 0.02 && curSpeed > 0.5) baseGroundY = Math.max(0, baseGroundY - dt * 0.18);
+      const x0 = pos.x, z0 = pos.z;
+      if (world) {
+        world.move(pos, vel.x * dt, vel.z * dt);
+        // speed after sliding along a wall: no head-bob while pushing against it
+        vel.x = (pos.x - x0) / dt; vel.z = (pos.z - z0) / dt;
+        curSpeed = Math.hypot(vel.x, vel.z);
+      } else {
+        pos.x = clamp(pos.x + vel.x * dt, BOUNDS.minX, BOUNDS.maxX);
+        pos.z = clamp(pos.z + vel.z * dt, BOUNDS.minZ, BOUNDS.maxZ);
+      }
       if (!reduceMotion()) bobPhase += dt * (sprinting ? 11.5 : 8.2);
       wake();
     } else {
       vel.set(0, 0, 0);
+    }
+
+    if (world) {                         // step softly up and down kerbs, slabs and decks
+      const gap = world.floorAt(pos.x, pos.z) - baseGroundY;
+      if (Math.abs(gap) > 0.002) { baseGroundY += gap * (1 - Math.exp(-9 * dt)); wake(); }
     }
 
     const bob = (!reduceMotion() && curSpeed > 0.25) ? Math.sin(bobPhase) * 0.045 * Math.min(1, curSpeed / 4) : 0;
@@ -263,6 +302,8 @@ export function createWalkController({
     get active() { return active; },
     get yaw() { return yaw; },
     get pos() { return pos; },
+    get world() { return world; },
+    prepare,
     enter,
     exit,
     teleport,

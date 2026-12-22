@@ -14,7 +14,9 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - Unified Malaysian Colorbond standing-seam metal roof shaders with slope-aligned corrugations and sky Fresnel sheen.
 - **First-Person Ground Walk Mode（第一人称地面漫游）**
   - Switch into `1.75 m` eye-level ground exploration (`WASD` / Arrow keys + `Shift` sprint, drag to look 360°, touch D-pad on mobile).
-  - Includes **6 instant landmark teleport presets** (Main Gate, Central Ring, JPH Lake Jetty, Pusat Islam Courtyard, JRKV Rotunda, Dewan Besar) and live mini-map teleport.
+  - Solid walls, trees, vehicles and lake (slide along obstacles instead of walking through); eye level follows kerbs, walkways and the jetty deck.
+  - Walk-in interiors: **Cafeteria**, **Cafe Akademik** and **Dewan Besar** (lobby, badminton courts, stage), modelled from on-site photos; hall dimensions and furniture counts are estimates.
+  - Includes **9 instant landmark teleport presets** (Main Gate, Central Ring, JPH Lake Jetty, Pusat Islam Courtyard, Cafeteria, Cafe Akademik, JRKV Rotunda, Dewan Besar plaza, Dewan Besar hall) and live mini-map teleport.
 - **Sheltered Walking Route Finder（步行路线与有盖走廊导航）**
   - Compare **Shortest** vs **Prefer Covered Walkway** routes side-by-side with color-coded ribbons (emerald = covered/indoor, blue = open road), shelter percentage, camera ride-along preview, and shareable route links.
 - **Dynamic Day / Dusk / Night & Weather（昼夜光影、天气与夜景氛围）**

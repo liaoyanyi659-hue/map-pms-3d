@@ -4,6 +4,7 @@ import {asset, atlas, surfaceUniforms, loadDetail} from 'pms/surface.js';
 import {icon, badge} from 'pms/icons.js';
 import {findPath} from 'pms/path.js';
 import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS} from 'pms/v16_scene.js';
+import {upgradeAllCampusPrototypes} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, SEARCH_ALIASES, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {createWalkController} from 'pms/walk.js';
 // PMS 3D 校园地图 — web viewer for the Blender campus model (v11: photo colours, floors and uses,
@@ -466,7 +467,9 @@ const lampFx = {
 
 // ---------------------------------------------------------------- build the world
 const fineFacades=[];
+let campusRoot = null;             // walk mode builds its collision world from this
 function setupCampus(root) {
+  campusRoot = root;
   const mats = new Set();
   root.traverse((o) => {
     if (!o.isMesh) return;
@@ -627,8 +630,10 @@ function standIn(geo, grow = 1) {
   return g;
 }
 
+const STUDENT_SHIRTS = [[.20,.46,.62],[.78,.84,.88],[.18,.48,.42],[.68,.36,.38],[.36,.44,.58],[.82,.74,.56],[.54,.44,.64],[.30,.46,.32]];
 function setupInstances(protoRoot, buf) {
   patchInstancesBuffer(S, buf);
+  upgradeAllCampusPrototypes(protoRoot);
   protoRoot.updateMatrixWorld(true);
   const pmats = new Set();
   protoRoot.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) pmats.add(m); });
@@ -681,14 +686,17 @@ function setupInstances(protoRoot, buf) {
             if(name==='TREE_Palm')sc.multiplyScalar(.91+.21*rnd(i,'crown'));
             im.setMatrixAt(j, mtx.compose(pos, q, sc));
             // a little variety: car paint, clothes shade, leaf green
-            if (name.startsWith('PROTO_car')) {
+            if (mat.userData?.v16NoTint) {
+              col.setRGB(1, 1, 1);
+            } else if (name.startsWith('PROTO_car') || name === 'PROTO_motorcycle') {
               const c = CAR_PAINT[Math.floor(rnd(i, 'c') * CAR_PAINT.length)];
-              col.setRGB(c[0] * 0.55 + 0.45, c[1] * 0.55 + 0.45, c[2] * 0.55 + 0.45);
+              col.setRGB(c[0] * 0.58 + 0.42, c[1] * 0.58 + 0.42, c[2] * 0.58 + 0.42);
             } else if (name.startsWith('PROTO_student')) {
-              const v = 0.8 + rnd(i, 'v') * 0.35; col.setRGB(v, v, v);
+              const c = STUDENT_SHIRTS[Math.floor(rnd(i, 's') * STUDENT_SHIRTS.length)];
+              col.setRGB(c[0], c[1], c[2]);
             } else if (name.startsWith('TREE') || name === 'PROTO_coconut_palm' || name === 'PROTO_shrub') {
-              const v = .70 + rnd(i,'v')*.5;
-              col.setRGB(v*(.69+rnd(i,'r')*.27),v*1.03,v*(1.08+rnd(i,'b')*.45));
+              const v = .76 + rnd(i,'v')*.38;
+              col.setRGB(v*(.78+rnd(i,'r')*.22),v*1.02,v*(.94+rnd(i,'b')*.28));
             } else col.setRGB(1, 1, 1);
             im.setColorAt(j, col);
           });
@@ -719,6 +727,7 @@ function setupInstances(protoRoot, buf) {
     }
   }
   if (lampHeads.length) lampFx.build(lampHeads);
+  collectV16NightMaterials(scene);
   updateLod(true);
 }
 
@@ -1766,6 +1775,7 @@ function wireUI() {
     THREE, camera, controls, canvas: renderer.domElement, anchors: V16_WALK_ANCHORS,
     wake, closeSheets, pauseTour, stopRide, clearRoute, resetTilt, flyTo, toast,
     getStr: () => STR[state.lang], reduceMotion: reduce,
+    getSolids: () => ({ root: campusRoot, cells: lod.cells }),
   });
   $('#btnWalk')?.addEventListener('click', () => { if (walk.active) walk.exit(true); else walk.enter('gate'); });
   applyLang();
@@ -2048,6 +2058,7 @@ async function main() {
   };
   addEventListener('hashchange', openHash);
   openHash();
+  setTimeout(() => walk.prepare(), 1800);
   window.__pms = { THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk };
 }
 
