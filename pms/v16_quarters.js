@@ -6,7 +6,7 @@ import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
 
 const RAD = Math.PI / 180, EAVE = 0.85, B = 'BLD_Building_';
-const frame = (cx, cz, t) => {
+export const frame = (cx, cz, t) => {
   const c = Math.cos(t * RAD), s = Math.sin(t * RAD);
   return {
     P: (u, v) => [cx + u * c - v * s, cz + u * s + v * c], D: (u, v) => [u * c - v * s, u * s + v * c],
@@ -43,7 +43,6 @@ const SHEDS = [
   { k: '10', at: [279.3, -184.3, 90], w: 28.6, d: 8.2, fl: 1, sh: 3.6, style: 'win', doors: [-8, 6] },
   { k: '13', at: [-48.3, -112.5, 31.3], w: 28.9, d: 8.6, fl: 1, sh: 3.6, style: 'win', doors: [-7.5, 5.5] },
   { k: '13', at: [-31.6, -99.6, 45], w: 10.6, d: 6.8, fl: 1, sh: 3.2, style: 'win', doors: [0] },
-  { k: '17', at: [-55, -92.2, 35], w: 16.6, d: 9, fl: 1, sh: 3.6, style: 'win', doors: [-4, 4] },
   { k: '24', at: [157.2, -25, -30], w: 21.6, d: 10, fl: 1, sh: 3.6, style: 'win', doors: [-4.5, 5] },
   { k: '38', at: [205, 178.4, 166], w: 16.5, d: 9.2, fl: 1, sh: 3.6, style: 'win', doors: [-3.5, 3.5] },
 ];
@@ -54,7 +53,7 @@ const SHELTERS = [
   ['07', 50.8, -231.6, 27, 5.4, 180], ['22', 193.6, -64, 22, 4.8, -55.6],
 ];
 // the little ones: old outline [x0, z0, x1, z1], cleared of porches and wall units
-const SMALL = { '06': [257, -292, 271, -273], '07': [35, -239, 56, -227], '08': [-46, -208, -33, -193], 10: [274, -199, 284, -170], 13: [-63, -129, -26, -95], 17: [-65, -100, -46, -85], 22: [189, -75, 203, -57], 24: [144, -39, 171, -16], 38: [194, 171, 216, 190] };
+const SMALL = { '06': [257, -292, 271, -273], '07': [35, -239, 56, -227], '08': [-46, -208, -33, -193], 10: [274, -199, 284, -170], 13: [-63, -129, -26, -95], 22: [189, -75, 203, -57], 24: [144, -39, 171, -16], 38: [194, 171, 216, 190] };
 const KEYS = [...Object.keys(SMALL), '30', '33', '36', '37', '39', '40', '41', '42', '43', '44', '45', '46'].map((n) => B + n);
 // ground the old outlines covered [x0, z0, x1, z1]: their porches, link roofs and wall units go with them
 const OLD = [[-83, 123, -54, 156], [-80, 152, -36, 200], [-41, 176, -9, 208], [-12, 170, 20, 205], [-79, 209, -19, 310], [-37, 279, -22, 300], [-45, 312, -30, 327], [-153, 333, -109, 357], [-79, 343, -20, 443], [-368, 434, -331, 476], [-336, 548, -238, 592], [-205, 550, -105, 592]];
@@ -275,7 +274,7 @@ function buildShelter(kit, [, x, z, len, dep, t]) {
 
 // --- parts of the base model around the old outlines -------------------------------------------------------------
 
-function eachTriangle(root, name, keepIf) {
+export function eachTriangle(root, name, keepIf) {
   const v = new THREE.Vector3();
   root.getObjectByName(name)?.traverse((o) => {
     const idx = o.isMesh && o.geometry.index;

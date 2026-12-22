@@ -5,6 +5,7 @@ import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { buildSculptedVehicle } from 'pms/v16_props.js';
 import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock } from 'pms/v16_ring.js';
 import { buildQuarters, placeQuartersProps } from 'pms/v16_quarters.js';
+import { buildPool, placePoolProps } from 'pms/v16_pool.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -938,98 +939,6 @@ function fixBizzMall(root) {
       }
     });
   }
-}
-
-// #03 Fix Swimming Pool: decorative concrete baluster wall + 1-storey curved-roof pavilion + arched entrance gate
-function buildSwimmingPoolEnclosure(root, M, patch, K) {
-  const pool = root.getObjectByName('PLACE_Swimming_Pool');
-  if (!pool) return;
-  const obb = computeOBB(pool);
-  if (!obb) return;
-  const b18 = root.getObjectByName('BLD_Building_18');
-  if (b18) b18.visible = false;
-
-  const g = new THREE.Group();
-  g.name = 'V16_Pool_Complex';
-  g.position.set(obb.cx, 0, obb.cz);
-  g.rotation.y = obb.ry;
-
-  const drive = b2t(-35, 76, 0);
-  const toDrive = new THREE.Vector3(drive.x - obb.cx, 0, drive.z - obb.cz);
-  const roadSide = (toDrive.x * obb.vx + toDrive.z * obb.vz) >= 0 ? 1 : -1;
-
-  const L = obb.len + 2.4;
-  const W = obb.wid + 2.2;
-  const halfL = L * 0.5, halfW = W * 0.5;
-
-  const buildFenceWall = (x0, z0, x1, z1) => {
-    const dx = x1 - x0, dz = z1 - z0, fl = Math.hypot(dx, dz);
-    const fg = new THREE.Group();
-    fg.position.set(x0, 0, z0);
-    fg.rotation.y = Math.atan2(-dz, dx);
-    addBox(fg, fl, 1.25, 0.24, fl * 0.5, 0.625, 0, M.creamWall);
-    addBox(fg, fl, 0.20, 0.30, fl * 0.5, 2.12, 0, M.tanTrim);
-    const nPiers = Math.max(2, Math.round(fl / 3.2));
-    for (let i = 0; i <= nPiers; i++) {
-      addBox(fg, 0.34, 2.26, 0.34, (i / nPiers) * fl, 1.13, 0, M.tanTrim);
-    }
-    const balGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.78, 6);
-    const nBal = Math.floor(fl / 0.48);
-    for (let i = 1; i < nBal; i++) {
-      const b = new THREE.Mesh(balGeo, M.concreteLight);
-      b.position.set((i / nBal) * fl, 1.64, 0);
-      b.castShadow = true;
-      fg.add(b);
-    }
-    g.add(fg);
-  };
-
-  buildFenceWall(-halfL, -roadSide * halfW, halfL, -roadSide * halfW);
-  buildFenceWall(-halfL, -roadSide * halfW, -halfL, roadSide * halfW);
-  buildFenceWall(halfL, -roadSide * halfW, halfL, roadSide * halfW);
-
-  const pavL = L * 0.68, pavD = 4.8, pavH = 3.45;
-  const pavZ = roadSide * (halfW + pavD * 0.42);
-  const pavX = -L * 0.14;
-  addBox(g, pavL, pavH, pavD, pavX, pavH * 0.5, pavZ, M.peachWall);
-  for (let i = -2; i <= 2; i++) {
-    addBox(g, 0.28, pavH + 0.05, pavD + 0.14, pavX + i * (pavL * 0.23), pavH * 0.5, pavZ, M.creamWall, false);
-  }
-  addBox(g, pavL * 0.85, 0.55, pavD + 0.18, pavX, 2.65, pavZ, M.louver, false);
-
-  const muralTex = makeCanvasTex(256, 160, (c, w, h) => {
-    const gr = c.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#1f6f99'); gr.addColorStop(0.55, '#134e73'); gr.addColorStop(1, '#0b2c42');
-    c.fillStyle = gr; c.fillRect(0, 0, w, h);
-    c.fillStyle = 'rgba(130,210,235,0.35)';
-    for (let i = 0; i < 6; i++) c.fillRect(0, 20 + i * 22, w, 6);
-    c.fillStyle = '#e0c07a'; c.beginPath(); c.arc(w * 0.3, h * 0.55, 16, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#d47c44'; c.beginPath(); c.arc(w * 0.68, h * 0.42, 12, 0, Math.PI * 2); c.fill();
-  });
-  const muralMat = new THREE.MeshStandardMaterial({ map: muralTex, roughness: 0.78 });
-  patch(muralMat, { kind: K.GENERIC });
-  addBox(g, 3.6, 2.0, 0.08, pavX + 1.2, 1.35, pavZ + roadSide * (pavD * 0.5 + 0.05), muralMat, false);
-
-  const pavRoof = makeArchedRoof(pavL + 1.4, pavD + 1.4, 1.35, M.brightRedRoof, false, 18);
-  pavRoof.position.set(pavX, pavH - 0.05, pavZ);
-  g.add(pavRoof);
-  addBox(g, 0.24, 0.95, pavD * 0.72, pavX - pavL * 0.5, pavH + 0.45, pavZ, M.creamWall, false);
-  addBox(g, 0.24, 0.95, pavD * 0.72, pavX + pavL * 0.5, pavH + 0.45, pavZ, M.creamWall, false);
-
-  const gateL = L * 0.30, gateX = pavX + pavL * 0.5 + gateL * 0.48;
-  const gateH = 4.25;
-  for (const sx of [-gateL * 0.44, gateL * 0.44]) {
-    for (const sz of [-pavD * 0.42, pavD * 0.42]) {
-      addBox(g, 0.26, gateH, 0.26, gateX + sx, gateH * 0.5, pavZ + sz, M.creamWall);
-    }
-  }
-  const gRoof = makeArchedRoof(gateL + 1.0, pavD + 1.6, 1.45, M.brightRedRoof, false, 18);
-  gRoof.position.set(gateX, gateH - 0.05, pavZ);
-  g.add(gRoof);
-  addBox(g, gateL * 0.72, 2.35, 0.14, gateX, 1.18, pavZ + roadSide * (pavD * 0.35), M.brownRail);
-  addBox(g, gateL, 0.16, pavD * 0.85, gateX, gateH - 0.1, pavZ, M.steelDark, false);
-
-  pool.add(g);
 }
 
 // #04 Fix JPH / IVORY INN + Lake Jetty & Viewing Pier (Photo #2, #3 & #6 v16-jph-jetty.jpg!)
@@ -4158,6 +4067,7 @@ export function patchInstancesBuffer(S, buf) {
   }
 
   placeQuartersProps(S, buf);
+  placePoolProps(S, buf);
 
   // Pusat Islam: nothing may stand in the rebuilt halls, porches, lane or shed; two trees and the gazebo move aside
   for (const [kind, info] of Object.entries(S.instances)) {
@@ -4241,9 +4151,6 @@ export function applyV16CampusFixes(root, patch, K) {
   const coop = root.getObjectByName('BLD_roof_021_coop_mart');
   if (coop) compressBuildingHeight(coop, 7.0, 3.8, 11.6, 5.9, 0.5);
 
-  // #03 Swimming Pool enclosure + curved-roof pavilion + arched gate
-  buildSwimmingPoolEnclosure(root, M, patch, K);
-
   // #04 JPH / IVORY INN + red metal roof + lakefront covered jetty & pier
   fixJPH(root, M, patch, K);
 
@@ -4267,6 +4174,7 @@ export function applyV16CampusFixes(root, patch, K) {
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
   buildQuarters(root, M, patch, K, { makeBatch });
+  buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
 
   clearOldPartsInside(root, 'V16_DewanBesar', 46.6, 23.6, ['Life_Entrances']);
   clearOldPartsInside(root, 'V16_DewanBesar', 46.6, 21.3, ['Walkways']);
