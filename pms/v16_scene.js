@@ -2383,27 +2383,7 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
   }
 
   // 3. PHOTO 6 & SATELLITE PHOTO 10 — Kamsis Hostel Car Parks, 1-Storey Utility Pavilion & Complete Covered Walkway Spine!
-  const carMats = makeCarPalette(patch, K);
-  // Female Hostel North Car Park (between Blok 1/2 & north hostel road, Satellite Photo 10 top-center!)
-  const fCP = new THREE.Group();
-  fCP.position.copy(b2t(126.0, 18.0, 0));
-  fCP.rotation.y = THREE.MathUtils.degToRad(14);
-  addBox(fCP, 38.0, 0.12, 11.5, 0, 0.06, 0, M.asphalt, false);
-  addBox(fCP, 38.4, 0.22, 0.26, 0, 0.11, 5.7, M.kerbMat, false);
-  for (let sx = -16.5; sx <= 16.5; sx += 2.75) {
-    addBox(fCP, 0.12, 0.03, 4.6, sx, 0.14, -3.0, M.whiteWall, false);
-    if (sx < 14.0 && Math.abs(Math.round(sx)) % 3 !== 1) {
-      const c = new THREE.Group();
-      c.position.set(sx + 1.38, 0.14, -3.0);
-      c.rotation.y = Math.PI * 0.5;
-      const bm = carMats[Math.abs(Math.round(sx * 2)) % carMats.length];
-      addBox(c, 4.1, 0.66, 1.7, 0, 0.55, 0, bm);
-      addBox(c, 2.2, 0.54, 1.48, -0.15, 1.1, 0, bm);
-      addBox(c, 2.26, 0.40, 1.52, -0.15, 1.1, 0, M.glass, false);
-      fCP.add(c);
-    }
-  }
-  det.add(fCP);
+  // (the car park beside the women's hostels is in v16_kamsis.js)
 
   // Satellite Photo 10: Complete Kamsis continuous red covered walkway spines (Blok A->B->C->D & Blok 1->2->3->4->Bizz Mall!)
   addWalkwayChain(det, [[96.5, -125.5], [148.0, -119.5], [198.0, -105.0], [241.0, -87.0]], M, { bright: true, width: 2.35 });
@@ -3101,10 +3081,6 @@ export function applyV16CampusFixes(root, patch, K) {
   // #02 Bizz Mall + clean Pusat Islam Life_Entrances porch triangle removal
   fixBizzMall(root);
 
-  // Nudge Building_25 slightly (+1.3m east) so roadside walkway passes cleanly beside it
-  const b25 = root.getObjectByName('BLD_Building_25');
-  if (b25) b25.position.x += 1.3;
-
   // #04 JPH / IVORY INN + red metal roof + lakefront covered jetty & pier
   fixJPH(root, M, patch, K);
 
@@ -3168,7 +3144,6 @@ export function applyV16CampusFixes(root, patch, K) {
     [90.8, -108.6], [90.2, -80.2], [89.6, -66.5], [88.4, -36.0], [87.1, -9.8],
   ], M, { kerb: 'left' });
   for (const [a, b, w] of [[cafePt(0, -31), cafePt(0, -27.5), 3.3], [cafePt(25, 5.75), cafePt(16.9, 5.75), 2.45]]) addWalkwaySegment(walkGroup, a[0], -a[1], b[0], -b[1], M, { width: w });   // to the porch and the north side of the cafeteria
-  addWalkwaySegment(walkGroup, 87.3, -10.0, 95.8, -7.2, M);
   addWalkwaySegment(walkGroup, 87.1, -9.8, 85.8, 9.2, M, { width: 2.15, kerb: 'left' });
   addWalkwaySegment(walkGroup, 85.8, 9.2, 87.8, 16.4, M, { overhead: true });
   addWalkwaySegment(walkGroup, 87.8, 16.4, 85.4, 23.4, M);                          // on to the side door of the Cafe Koi block

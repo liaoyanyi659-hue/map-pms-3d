@@ -19,7 +19,7 @@ export const insideHostel = (x, z, m = 0) => HOSTELS.some(({ F, n }) => { const 
 
 // ground occupied by covered walks of the old map that led to walls no longer there [x0, x1, z0, z1], and by sheds
 const OLD_WALKS = [[162, 182, 113, 123], [206, 221, 97, 108], [125, 139, 125, 131], [216, 228, -90, -75], [124, 141, -5, 4], [249, 260, 69.5, 80]];
-const SHEDS = [[204, 220, -81, -64], [91, 100, 128, 150], [152, 173, 173.5, 185]];        // the last two: photos of A from the lake and of the end of B show lawn there
+const SHEDS = [[204, 220, -81, -64], [91, 100, 128, 150], [152, 173, 173.5, 185], [138, 151.5, -9.5, 3]];        // the next two: photos of A from the lake and of the end of B show lawn there; the last: not on the satellite picture
 const inShed = (x, z) => SHEDS.some((r) => x > r[0] && x < r[1] && z > r[2] && z < r[3]);
 const door = (n, u) => HOSTELS.find((h) => h.n === n).F.P(u > 0 && IN_BLENDER.includes(n) ? u + 0.9 : u, 0);        // the new model has a porch
 const WALKS = [
@@ -237,7 +237,14 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
       patch(m, { kind: K.GENERIC });
     } else if (n === 'Cream' || n === 'Salmon') patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.13 : 0.1, 0, 0, 0], s: 'plaster' });      // rain streaks
     else if (n === 'RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; patch(m, { kind: K.METAL_DECK }); }
-    else patch(m, { kind: K.GENERIC, s: { Floor: 'screed', White: 'render', Steel: 'metal' }[n] });
+    else if (n === 'Brick') patch(m, { kind: K.PAVING, p: [1, 0, 0, 0], a: [0.3, 0.125, 0.095], b: [0.2, 0.1, 0.082] });
+    else if (n === 'Chain') {                                                        // wire netting
+      m.map = makeCanvasTex(128, 128, (g, w) => {
+        g.clearRect(0, 0, w, w); g.strokeStyle = '#fff'; g.lineWidth = 3.4;
+        for (let i = -4; i <= 8; i++) { g.beginPath(); g.moveTo(i * w / 4, 0); g.lineTo((i + 4) * w / 4, w); g.moveTo(i * w / 4, 0); g.lineTo((i - 4) * w / 4, w); g.stroke(); }
+      });
+      m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; patch(m, { kind: K.GENERIC });
+    } else patch(m, { kind: K.GENERIC, s: { Floor: 'screed', White: 'render', Steel: 'metal', Kerb: 'concrete' }[n] });
     return m;
   };
   const done = new Map(), parts = [];
@@ -247,13 +254,13 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
     const src = o.material, geo = o.geometry;
     geo.applyMatrix4(o.matrixWorld);
     if (!done.has(src)) done.set(src, make(src));
-    if (/Glass/.test(src.name)) {
-      const p = geo.attributes.position, uv = new Float32Array(p.count * 2);
-      for (let i = 0; i < p.count; i++) { uv[2 * i] = (p.getX(i) + p.getZ(i)) / 1.65; uv[2 * i + 1] = p.getY(i) / 1.38; }
+    if (/Glass|Chain/.test(src.name)) {
+      const [us, vs] = /Chain/.test(src.name) ? [0.3, 0.3] : [1.65, 1.38], p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+      for (let i = 0; i < p.count; i++) { uv[2 * i] = (p.getX(i) + p.getZ(i)) / us; uv[2 * i + 1] = p.getY(i) / vs; }
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }
     let top = o;
-    while (top && !/^(KAMSIS|COOP|STORE)_/.test(top.name)) top = top.parent;            // hostel, Coop Mart block or small store
+    while (top && !/^(KAMSIS|COOP|STORE|UTIL|SHELTER|LOT)_/.test(top.name)) top = top.parent;            // see the collections in blender/KAMSIS.blend
     parts.push({ of: top?.name.split('_')[0] ?? 'KAMSIS', geometry: geo, material: done.get(src), castShadow: /Cream|Salmon|White|Roof$|Floor/.test(src.name) });
   });
   return parts;
@@ -323,7 +330,7 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
   for (const [x0, z0, x1, z1] of WALKS) addWalkwaySegment(g, x0, -z0, x1, -z1, M, { bright: true, width: 2.35 });
   for (const { n, F } of HOSTELS) { addGlowPool(g, ...F.P(11.6, 0), 5.5, M); if (n !== '6') addGlowPool(g, ...F.P(19, 0), 6, M); addGlowPool(g, ...F.P(-15, 0), 4.5, M); }
   root.add(g);
-  return { cells: T.cells, mats: [dark, lit, lit], gable, coop: pick('COOP'), store: pick('STORE') };
+  return { cells: T.cells, mats: [dark, lit, lit], gable, coop: pick('COOP'), store: pick('STORE'), util: pick('UTIL'), shelter: pick('SHELTER'), lot: pick('LOT') };
 }
 
 export function placeHostelProps(S, buf) {
