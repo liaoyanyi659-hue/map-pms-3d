@@ -12,14 +12,18 @@ export const HOSTELS = [
   ['BLD_Building_27', 115, 31.6, -8, '1'], ['BLD_roof_021h_hostel', 161.3, 19.3, 162, '2'], ['BLD_Building_26', 199.7, -8.2, 145, '3'],
   ['BLD_roof_023h_hostel', 227.1, -50.1, -52, '4'], ['BLD_Building_23', 255.1, -88.3, 117, '5'], ['BLD_Building_29', 264.3, 57, 142, '6'],
 ].map(([k, x, z, t, n]) => ({ k, x, z, t, n, F: frame(x, z, t) }));
-export const insideHostel = (x, z, m = 0) => HOSTELS.some(({ F }) => { const [u, v] = F.inv(x, z); return Math.abs(u) < 14.2 + m && Math.abs(v) < 27 + m; });
+// all ten use the model made in Blender (data/kamsis.glb, source blender/KAMSIS.blend). ?kamsis=old: as built in code below,
+// which is also what shows when the file cannot be loaded
+const IN_BLENDER = /[?&]kamsis=old\b/.test(location.search) ? [] : HOSTELS.map((h) => h.n);
+export const insideHostel = (x, z, m = 0) => HOSTELS.some(({ F, n }) => { const [u, v] = F.inv(x, z); return Math.abs(u) < 14.2 + m + (u > 0 && IN_BLENDER.includes(n) ? 1 : 0) && Math.abs(v) < 27 + m; });
 
-// ground occupied by covered walks of the old map that led to walls no longer there [x0, x1, z0, z1], and by one shed
+// ground occupied by covered walks of the old map that led to walls no longer there [x0, x1, z0, z1], and by sheds
 const OLD_WALKS = [[162, 182, 113, 123], [206, 221, 97, 108], [125, 139, 125, 131], [216, 228, -90, -75], [124, 141, -5, 4], [249, 260, 69.5, 80]];
-const inShed = (x, z) => x > 204 && x < 220 && z > -81 && z < -64;
-const door = (n, u) => HOSTELS.find((h) => h.n === n).F.P(u, 0);
+const SHEDS = [[204, 220, -81, -64], [91, 100, 128, 150], [152, 173, 173.5, 185]];        // the last two: photos of A from the lake and of the end of B show lawn there
+const inShed = (x, z) => SHEDS.some((r) => x > r[0] && x < r[1] && z > r[2] && z < r[3]);
+const door = (n, u) => HOSTELS.find((h) => h.n === n).F.P(u > 0 && IN_BLENDER.includes(n) ? u + 0.9 : u, 0);        // the new model has a porch
 const WALKS = [
-  [...door('A', 13.6), ...door('B', 13.6)], [...door('C', 13.6), ...door('D', 13.6)], [...door('1', 13.6), ...door('2', 13.6)], [...door('3', 13.6), ...door('2', -14.8)],
+  [...door('A', 13.6), ...door('B', 13.6)], [...door('B', -14.8), ...door('C', -14.8)], [...door('C', 13.6), ...door('D', 13.6)], [...door('1', 13.6), ...door('2', 13.6)], [...door('3', 13.6), ...door('2', -14.8)],
   [214.1, -82.6, 256.7, -49.3], [...door('4', 13.6), 237.2, -61.6], [...door('5', 13.6), 239.6, -64.4],
   [251.4, 77.6, ...door('6', 13.6)], [110.3, 125.6, 110.1, 128], [151.7, 120.6, 152.4, 123.2], [191.9, 108.6, 192.8, 111],
 ];
@@ -210,6 +214,49 @@ function buildDesign(M, W, wall, gable, { makeBatch }) {
   return g.children.slice();
 }
 
+// louvred glass, drawn once and repeated: 8 blades per 1.38 m, blinds and gaps differ a little from pane to pane
+function blenderParts(model, M, patch, K, makeCanvasTex) {
+  const draw = (lit) => (g, w, h) => {
+    let seed = 9;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), s = h / 8;
+    for (let c = 0; c < 4; c++) for (let i = 0; i < 8; i++) {
+      const x = c * w / 4, y = i * s, k = 0.75 + 0.5 * rnd();
+      g.fillStyle = lit ? `rgb(${205 * k | 0},${178 * k | 0},${138 * k | 0})` : `rgb(${52 * k | 0},${66 * k | 0},${73 * k | 0})`; g.fillRect(x, y, w / 4, s);
+      g.fillStyle = lit ? 'rgba(20,14,8,0.6)' : `rgba(196,208,210,${0.25 + 0.3 * rnd()})`; g.fillRect(x, y, w / 4, s * 0.24);
+      g.fillStyle = 'rgba(4,7,9,0.6)'; g.fillRect(x, y + s * 0.84, w / 4, s * 0.16);
+    }
+  };
+  const map = makeCanvasTex(256, 256, draw(false)), glow = makeCanvasTex(256, 256, draw(true));
+  for (const t of [map, glow]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const make = (m) => {
+    const n = m.name.replace('KAM_', '');
+    if (n === 'Roof') return M.brightRedRoof;
+    if (n.startsWith('Glass')) {
+      m.color.set({ Glass: 0xffffff, GlassDark: 0xb4bcc0, GlassCurtain: 0xe0a49c }[n]); m.map = map; m.roughness = 0.4; m.metalness = 0.05;
+      if (n !== 'GlassDark') { m.emissive.set(0xffd9a0); m.emissiveMap = glow; m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }
+      patch(m, { kind: K.GENERIC });
+    } else if (n === 'Cream' || n === 'Salmon') patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.13 : 0.1, 0, 0, 0], s: 'plaster' });      // rain streaks
+    else if (n === 'RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; patch(m, { kind: K.METAL_DECK }); }
+    else patch(m, { kind: K.GENERIC, s: { Floor: 'screed', White: 'render', Steel: 'metal' }[n] });
+    return m;
+  };
+  const done = new Map(), parts = [];
+  model.updateMatrixWorld(true);
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const src = o.material, geo = o.geometry;
+    geo.applyMatrix4(o.matrixWorld);
+    if (!done.has(src)) done.set(src, make(src));
+    if (/Glass/.test(src.name)) {
+      const p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+      for (let i = 0; i < p.count; i++) { uv[2 * i] = (p.getX(i) + p.getZ(i)) / 1.65; uv[2 * i + 1] = p.getY(i) / 1.38; }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+    parts.push({ geometry: geo, material: done.get(src), castShadow: /Cream|Salmon|White|Roof$|Floor/.test(src.name) });
+  });
+  return parts;
+}
+
 export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool }) {
   const T = windowTextures(makeCanvasTex);
   const pane = (night) => {
@@ -222,6 +269,8 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
   const gable = M.whiteWall.clone();
   gable.side = THREE.DoubleSide; patch(gable, { kind: K.GENERIC });
   const parts = buildDesign(M, { cells: T.cells, mats: slots }, wall, gable, { makeBatch });
+
+  const modelled = root.userData.v16Kamsis && blenderParts(root.userData.v16Kamsis, M, patch, K, makeCanvasTex);
 
   // yellow plates with the block names, one picture for all
   const plates = new THREE.MeshStandardMaterial({ roughness: 0.6, map: makeCanvasTex(1280, 128, (g) => {
@@ -242,14 +291,16 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
     const g = new THREE.Group();
     g.name = `V16_Hostel_${n}`;
     g.position.set(x, 0, z); g.rotation.y = F.ry;
-    for (const p of parts) {
+    const own3d = modelled && IN_BLENDER.includes(n);
+    for (const p of own3d ? modelled : parts) {
       const w = slots.indexOf(p.material), m = new THREE.Mesh(p.geometry, p.material === wall ? own : w < 0 ? p.material : (w + i) % 3 ? lit : dark);
       m.castShadow = p.castShadow; m.receiveShadow = true; m.userData.key = k;
       g.add(m);
     }
     const kit = makeKit(makeBatch(), M, own, M.brightRedRoof), a = i / 10, b = (i + 1) / 10, uv = [[a, 0], [b, 0], [b, 1], [a, 1]];
     for (const s of [-1, 1]) {
-      const c = [[5 - s * 0.55, 4.6], [5 + s * 0.55, 4.6], [5 + s * 0.55, 5.7], [5 - s * 0.55, 5.7]].map(([u, y]) => [u, y, s * 26.2]);
+      const c = (own3d ? [[-5.35 - s * 0.33, 6.62], [-5.35 + s * 0.33, 6.62], [-5.35 + s * 0.33, 7.5], [-5.35 - s * 0.33, 7.5]]
+        : [[5 - s * 0.55, 4.6], [5 + s * 0.55, 4.6], [5 + s * 0.55, 5.7], [5 - s * 0.55, 5.7]]).map(([u, y]) => [u, y, s * 26.2]);
       kit.quad(plates, c, [0, 0, s], uv);
     }
     kit.B.flush(g, k, [plates]);
