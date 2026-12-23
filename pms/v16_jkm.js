@@ -45,6 +45,8 @@ export function placeJkmProps(S, buf) {
   for (const [kind, info] of Object.entries(S.instances)) for (let i = 0; i < info.count; i++) {
     const o = info.offset + i * S.stride, [x, z] = FX.inv(buf[o], buf[o + 2]), tree = /TREE_|palm/.test(kind), r = tree ? 2.4 : 0.4;
     if (buf[o + 1] < -5) continue;
+    // Clear dense clump of stray broadleaf trees between JKM's northern road and NW car park (satellite shows open yard)
+    if (tree && x > -104 && x < -52 && z > -70 && z < -44) { buf[o + 1] = -40; continue; }
     const m = tree && TREES.find((t) => Math.hypot(t[0] - x, t[1] - z) < 1.6);
     if (m) [buf[o], buf[o + 2]] = at(m[2], m[3]);
     else if (HALLS.some(([a, b, c, d]) => x > a - r && x < b + r && z > c - r && z < d + r) || inYard(x, z)) buf[o + 1] = -40;

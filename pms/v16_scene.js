@@ -1018,9 +1018,6 @@ function fixJPH(root, M, patch, K) {
     addNightLight(g, jx, 2.6, Zd(pathD + 4), 24, 40, 0xffd088);
     addWalkAnchor('jetty', g, jx, Zd(6), jx, Zd(d1 + 6), 0.32);
   }
-  // Flanking red octagonal lakeside gazebos (wakaf) on grass slope (Photo #6!)
-  addWakafGazebo(root, -37.6, -2.2, M, 2.5, 2.5);
-  addWakafGazebo(root, 0.5, -39.0, M, 2.5, 2.5);
 
   jph.add(g);
 }
@@ -1473,15 +1470,22 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   g.position.copy(b2t(gateBx, gateBy, 0));
   g.rotation.y = ry;
 
-  // 1. Wide Paved Asphalt Entry Forecourt Apron + Crisp White Highway Road Markings (clears stray terrain/border strips cleanly!)
-  addBox(g, 28.0, 0.18, 34.0, -9.0, 0.075, 0, M.asphalt, false);
+  // 1. Wide Paved Asphalt Entry Forecourt Apron + Divided Boulevard Rectangular Landscaped Median Island (matches satellite!)
+  addBox(g, 35.0, 0.18, 34.0, -14.5, 0.075, 0, M.asphalt, false);
+  // Rectangular kerbed landscaped median island strictly between incoming (z=-7.3) and outgoing (z=+12.2) lanes
+  addBox(g, 15.6, 0.24, 6.4, -19.2, 0.16, 2.0, M.kerbMat, false);
+  addBox(g, 14.9, 0.12, 5.7, -19.2, 0.27, 2.0, M.turf, false);
+  for (const mx of [-24.5, -19.2, -13.9]) {
+    const sh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 1), M.foliage);
+    sh.scale.set(1.2, 0.72, 1.1); sh.position.set(mx, 0.62, 2.0); sh.castShadow = true; g.add(sh);
+  }
   // Crisp white traffic lane lines & stop/yield markings matching real Main Gate photo foreground!
-  addBox(g, 16.0, 0.03, 0.16, -15.5, 0.175, -9.2, M.whiteWall, false);
-  addBox(g, 16.0, 0.03, 0.16, -15.5, 0.175, 9.2, M.whiteWall, false);
-  addBox(g, 0.28, 0.03, 18.0, -14.8, 0.175, 0, M.whiteWall, false);
-  for (let kx = -21.0; kx <= -8.5; kx += 3.2) {
-    addBox(g, 1.8, 0.03, 0.14, kx, 0.175, -3.5, M.whiteWall, false);
-    addBox(g, 1.8, 0.03, 0.14, kx, 0.175, 3.5, M.whiteWall, false);
+  addBox(g, 20.0, 0.03, 0.16, -18.5, 0.175, -10.8, M.whiteWall, false);
+  addBox(g, 20.0, 0.03, 0.16, -18.5, 0.175, 15.0, M.whiteWall, false);
+  addBox(g, 0.28, 0.03, 18.0, -10.2, 0.175, 0, M.whiteWall, false);
+  for (let kx = -28.0; kx <= -11.5; kx += 3.2) {
+    addBox(g, 1.8, 0.03, 0.14, kx, 0.175, -6.2, M.whiteWall, false);
+    addBox(g, 1.8, 0.03, 0.14, kx, 0.175, 10.6, M.whiteWall, false);
   }
   // Brick paver apron right behind the gates & under pedestrian access
   addBox(g, 6.2, 0.16, 30.0, -4.6, 0.095, 0, M.tileFloor, false);
@@ -1925,9 +1929,6 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   addBox(g, 49.0, 0.14, 0.24, 34.0, 0.07, 1.72, M.concreteLight, false);
   addBox(g, 49.0, 0.14, 0.24, 34.0, 0.07, -1.72, M.concreteLight, false);
   root.add(g);
-
-  // Small red-roofed entry lawn gazebo (wakaf) on south side of ceremonial path (Photo #5!)
-  addWakafGazebo(root, -4.5, 196.5, M, 2.7, 2.45);
 }
 
 // === PHOTO 2 REMAKE: Full Campus Car Park filling the entire open zone between Pusat Islam, JPH, and Main Road ===
@@ -2003,11 +2004,10 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
   const carMats = makeCarPalette(patch, K);
   const addCar = (bx, by, ry, seed) => addParkedCar(g, bx, by, ry, seed, M, carMats);
 
-  // Row A: East roadside perpendicular bays (bx = 69.5..74.5, facing west toward Aisle 1)
+  // Row A: East roadside perpendicular bays (bx = 69.5..74.5, facing west toward Aisle 1; leaves room for the two sheds at by=-34..-12)
   let carSeed = 1;
   for (let by = -72.0; by <= 3.5; by += 2.75) {
-    // Skip the two vehicular entry/exit driveway openings!
-    if ((by > -51.0 && by < -41.0) || (by > -13.0 && by < -3.0)) continue;
+    if ((by > -51.0 && by < -41.0) || (by > -35.5 && by < -11.0) || (by > -13.0 && by < -3.0)) continue;
     addStripe(71.8, by, 4.8, 0.12);
     if (by < 2.0 && (carSeed % 5 === 1 || carSeed % 5 === 3)) {
       addCar(71.8, by + 1.38, (carSeed % 2 === 0 ? 0 : Math.PI), carSeed);
@@ -2015,7 +2015,15 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
     carSeed++;
   }
   addStripe(69.4, -61.5, 0.14, 21.0);
-  addStripe(69.4, -27.0, 0.14, 27.0);
+  // Two small single-storey red-roofed sheds/shelters along the east edge of the JPH / Pusat Islam car park (satellite; heights estimated)
+  for (const [bx, by, w, d] of [[71.8, -16.5, 4.6, 7.6], [72.4, -29.0, 5.8, 8.2]]) {
+    const sg = new THREE.Group();
+    sg.position.copy(b2t(bx, by, 0.13));
+    addBox(sg, w, 2.75, d, 0, 1.375, 0, M.creamWall);
+    addBox(sg, 0.08, 2.1, 1.6, -w / 2 - 0.02, 1.05, 0, M.shutter, false);
+    sg.add(makeHipRoof(w + 1.1, d + 1.1, 0.4, Math.max(0.4, d - w + 0.6), 2.75, 3.85, M.brightRedRoof));
+    g.add(sg);
+  }
 
   // Raised kerbed central tree-planter islands along bx = 54.8 (dividing Central Double-Row Bays!)
   const islands = [
@@ -2167,78 +2175,28 @@ function remakeHEPandCentralHub(root, M) {
   }
   hub.add(ringGrp);
 
-  // 4. Entry Lawn Arrival Portal Canopy at the outer end of the north-west walk, long red vault
+  // 4. Entry Lawn Arrival Portal Canopy at the outer end of the 9:30 north-west walk, extending cleanly to the arrival road kerb
   const arr = new THREE.Group();
-  arr.position.set(29.2, 0, -187.3);
+  arr.position.set(27.9, 0, -188.2);
   arr.rotation.y = Math.atan2(-10.8, 16.2);
-  addBox(arr, 15.4, 0.20, 5.6, 0, 0.10, 0, M.tileFloor, false);
-  for (const sx of [-7.2, -2.4, 2.4, 7.2]) for (const sz of [-2.3, 2.3]) {
+  addBox(arr, 18.6, 0.20, 5.6, 0, 0.10, 0, M.tileFloor, false);
+  for (const sx of [-8.8, -4.4, 0, 4.4, 8.8]) for (const sz of [-2.3, 2.3]) {
     addBox(arr, 0.26, 3.50, 0.26, sx, 1.75, sz, M.whiteWall);
   }
-  const arrRoof = makeArchedRoof(16.4, 6.6, 1.50, M.brightRedRoof, false, 20);
+  const arrRoof = makeArchedRoof(19.6, 6.6, 1.50, M.brightRedRoof, false, 20);
   arrRoof.position.set(0, 3.45, 0);
   arr.add(arrRoof);
-  addBox(arr, 2.2, 0.08, 0.16, 0, 3.65, 0, M.lampTube, false);
-  addGlowPool(arr, 0, 0, 7.6, M, 0.22);
+  for (const lx of [-4.5, 4.5]) addBox(arr, 2.2, 0.08, 0.16, lx, 3.65, 0, M.lampTube, false);
+  addGlowPool(arr, 0, 0, 8.6, M, 0.22);
   hub.add(arr);
 
   root.add(hub);
 }
 
-// === PHOTO 1 FIX: Remove non-existent blue Kamsis basketball court -> Open Student Courtyard Lawn with Tables & Benches ===
+// === Satellite check: Hide non-existent blue Kamsis basketball court -> clean open grass lawn SW of Bizz Mall ===
 function replaceKamsisCourtWithSeatingLawn(root, M) {
   const court = root.getObjectByName('Life_BasketballCourt');
   if (court) court.visible = false;
-
-  const g = new THREE.Group();
-  g.name = 'V16_Kamsis_Courtyard_Plaza';
-  const cx = 234.0, cy = -21.5;
-  g.position.copy(b2t(cx, cy, 0));
-
-  // Circular tiled garden patio + decorative outer stone border ring
-  const patio = new THREE.Mesh(new THREE.CylinderGeometry(6.6, 6.8, 0.12, 32), M.tileFloor);
-  patio.position.y = 0.06; patio.receiveShadow = true; g.add(patio);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(6.4, 7.1, 32), M.concreteLight);
-  rim.rotation.x = -Math.PI * 0.5; rim.position.y = 0.13; rim.receiveShadow = true; g.add(rim);
-
-  // Crossed garden brick footpaths connecting cleanly to adjacent hostel lawn paths
-  addBox(g, 24.0, 0.10, 2.0, 0, 0.05, 0, M.tileFloor, false);
-  addBox(g, 2.0, 0.10, 19.0, 0, 0.05, 0, M.tileFloor, false);
-
-  // 6 Realistic Malaysian campus outdoor stone/wood picnic table & bench sets (4 on patio + 2 shaded on grass)
-  const addPicnicSet = (lx, lz, ry) => {
-    const tg = new THREE.Group();
-    tg.position.set(lx, 0.12, lz);
-    tg.rotation.y = ry;
-    // Table slab + pedestal legs
-    addBox(tg, 2.1, 0.10, 0.95, 0, 0.76, 0, M.tanTrim);
-    addBox(tg, 1.5, 0.70, 0.18, 0, 0.36, 0, M.concrete);
-    // Twin benches flanking table
-    for (const s of [-0.82, 0.82]) {
-      addBox(tg, 2.0, 0.08, 0.36, 0, 0.44, s, M.brownRail);
-      addBox(tg, 0.16, 0.40, 0.28, -0.65, 0.20, s, M.concrete, false);
-      addBox(tg, 0.16, 0.40, 0.28, 0.65, 0.20, s, M.concrete, false);
-    }
-    g.add(tg);
-  };
-  addPicnicSet(-3.4, -3.2, 0.65);
-  addPicnicSet(3.4, -3.2, -0.65);
-  addPicnicSet(-3.4, 3.2, -0.65);
-  addPicnicSet(3.4, 3.2, 0.65);
-  addPicnicSet(-10.2, -5.2, 0.25);
-  addPicnicSet(9.8, 5.0, -0.35);
-
-  // 4 Warm garden bollard lamps (glow softly at dusk/night) + soft patio pool + corner ornamental shrubs
-  for (const [lx, lz] of [[-6.8, -1.6], [6.8, 1.6], [-1.6, 6.8], [1.6, -6.8]]) {
-    addBollardLamp(g, lx, lz, M, 0, 1.05);
-  }
-  addGlowPool(g, 0, 0, 9.6, M, 0.16);
-  for (const [sx, sz] of [[-5.6, -5.6], [5.6, -5.6], [-5.6, 5.6], [5.6, 5.6]]) {
-    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 6), M.foliage);
-    sh.scale.set(1.2, 0.72, 1.2); sh.position.set(sx, 0.42, sz); g.add(sh);
-  }
-
-  root.add(g);
 }
 
 // === PHOTO 1 CAR PARK (node 14->265 between Building 14 & Building 13 / Pool) + Admin/Dewan Staff Car Park ===
@@ -3104,7 +3062,7 @@ export function applyV16CampusFixes(root, patch, K) {
   buildPusatIslamJPHCarPark(root, M, patch, K);
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
-  buildQuarters(root, M, patch, K, { makeBatch });
+  buildQuarters(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
   const hostelLook = buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
   buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool });
   buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, eachTriangle });

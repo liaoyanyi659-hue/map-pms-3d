@@ -1950,10 +1950,10 @@ function frame(now) {
   const near = walking ? 0.22 : clamp(dist * 0.02, 0.5, 40);
   if (Math.abs(near - camera.near) > camera.near * 0.1) { camera.near = near; camera.updateProjectionMatrix(); }
   // view offset (sheet open)
-  const [tx, ty] = sheetTarget();
-  if (Math.abs(tx - viewOff.x) + Math.abs(ty - viewOff.y) > 0.5) wake();
+  const [ox, oy] = sheetTarget();
+  if (Math.abs(ox - viewOff.x) + Math.abs(oy - viewOff.y) > 0.5) wake();
   const smooth=reduce()?1:1-Math.exp(-Math.max(0,now-offsetTime)/82);offsetTime=now;
-  viewOff.x+=(tx-viewOff.x)*smooth;viewOff.y+=(ty-viewOff.y)*smooth;
+  viewOff.x+=(ox-viewOff.x)*smooth;viewOff.y+=(oy-viewOff.y)*smooth;
   if (Math.abs(viewOff.x) + Math.abs(viewOff.y) > 0.5) camera.setViewOffset(innerWidth, innerHeight, viewOff.x, viewOff.y, innerWidth, innerHeight);
   else if (camera.view?.enabled) camera.clearViewOffset();
   // sun + shadow box follow the view

@@ -204,13 +204,18 @@ const GLOT = [[-115.7, 46], [-97.9, 46], [-96.7, 53], [-102.5, 53.6], [-104.6, 5
 const GKERB = [[-100.42, 2.57], [-100.42, 32.52], [-96.83, 54.39], [-92.19, 70.1], [-92.17, 70.3], [-92.38, 90.83]];     // west side of the road, as it was
 const GAPS = [[9.3, 11.3], [46, 53], [82, 90.3]];                                                                       // z: path, both ways into the car park
 const DITCH = [[-126.9, -4], [-117.5, 13], [-103.8, 38]];
-const HUTS = [[-155.9, 25.1, 2.6], [-168.8, 34, 1.5]];
+const HUTS = [[-155.9, 25.1, 2.6]];
 const SOIL = [[-155.9, 50.6, 3.7, 2.2], [-157.3, 59.6, 2.4, 4.6], [-147.2, 58.3, 4, 2.7], [-150, 67.5, 3, 3.7], [-144, 43.8, 1.9, 2], [-169.6, 37.6, 3, 4],
   [-173.5, 77.6, 3.2, 2.6], [-159.7, 80.9, 2.6, 2.4], [-111.5, 106.8, 5, 3], [-107.5, 114, 3.6, 3], [-149.5, 124.8, 4, 2.4]];
 const TREES = [[-105.6, -17.5], [-105.4, -9.5], [-104.6, -2.4], [-105, 17.6], [-105.6, 25], [-105.9, 32.4], [-112.8, 41.2], [-107.6, 41.8], [-119.9, 53.4], [-119.4, 60.4], [-118.4, 67.6],
   [-117.6, 74.4], [-116.8, 81.6], [-100.6, 57.6], [-98.6, 65.2], [-97.4, 73.2], [-175.3, 96.2], [-171, 107]];
 const LAWN = [[-100.6, -6], [-128, -6], [-160, 2], [-181, 11], [-186, 43], [-174, 58], [-192, 80], [-203, 106], [-206, 129], [-92.4, 129], [-92.4, 70], [-97, 54], [-100.6, 32]];
 const fenceX = (z) => -183.9 - (z + 2) * 0.4215;
+
+const NW_POND_W = [[-132, -59], [-122, -46], [-125, -24], [-134, -8], [-152, -7], [-164, -18], [-156, -42], [-144, -57]];
+const NW_POND_RIM = [[-130.5, -62.2], [-118.5, -47], [-121.8, -23], [-132, -5], [-153.5, -4], [-167.5, -17], [-159.2, -43.5], [-145.5, -60.2]];
+const LAKE_TAIL_W = [[46, 138], [76.5, 149], [77.5, 182], [48, 174]];
+const LAKE_TAIL_RIM = [[46, 134.8], [79.5, 146.5], [80.8, 185.2], [48, 177.2]];
 
 export function placeGardenProps(S, buf) {
   const info = S.instances.TREE_Broadleaf, at = (i) => info.offset + i * S.stride, far = (x, z, list, d) => list.every((p) => Math.hypot(p[0] - x, p[1] - z) > d);
@@ -229,9 +234,179 @@ export function placeGardenProps(S, buf) {
   const rest = Math.max(0, move.length - spots.length);
   for (let i = 0; i < Math.min(rest, wood.length); i++) spots.push(wood[Math.floor(i * wood.length / Math.min(rest, wood.length))]);
   move.forEach(([, , o], i) => { if (spots[i]) [buf[o], buf[o + 2]] = spots[i]; else buf[o + 1] = -40; });
+  // Also clear stray props inside the extended Tasik PMS east tail, on the reclaimed grass north of the new NW pond,
+  // and bogus stray wakaf gazebos around the lake not shown on the satellite picture.
+  for (const [kind, pInfo] of Object.entries(S.instances)) {
+    for (let i = 0; i < pInfo.count; i++) {
+      const o = pInfo.offset + i * S.stride, x = buf[o], z = buf[o + 2];
+      if (buf[o + 1] < -5) continue;
+      if (kind === 'PROTO_wakaf_gazebo' && (x < 85 && z > -40 && z < 180)) { buf[o + 1] = -40; continue; }
+      if ((kind === 'PROTO_riprap_rock' || kind === 'PROTO_lake_lamp_post') && x < -88 && z < -58) { buf[o + 1] = -40; continue; }
+      if (inPoly(LAKE_TAIL_RIM, x, z) || inPoly(NW_POND_RIM, x, z)) { buf[o + 1] = -40; continue; }
+    }
+  }
+}
+
+// Exact 2D convex polygon subtraction from a horizontal mesh (Campus_Area / Ground), keeping UVs & normals clean.
+// poly is an array of [x, z] points in order; signed area sets inward normal automatically.
+function punchConvexHole(root, name, poly) {
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) { const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length]; area += ax * bz - bx * az; }
+  const sgn = area > 0 ? 1 : -1;
+  const edges = poly.map((p, i) => {
+    const q = poly[(i + 1) % poly.length], dx = q[0] - p[0], dz = q[1] - p[1];
+    return { ax: p[0], az: p[1], nx: -dz * sgn, nz: dx * sgn };                  // inward normal
+  });
+  const clipEdge = (pts, e, keepIn) => {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const da = ((a.x - e.ax) * e.nx + (a.z - e.az) * e.nz) * (keepIn ? 1 : -1);
+      const db = ((b.x - e.ax) * e.nx + (b.z - e.az) * e.nz) * (keepIn ? 1 : -1);
+      if (da >= 0) out.push(a);
+      if ((da >= 0) !== (db >= 0)) {
+        const t = da / (da - db);
+        out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t,
+          nx: a.nx + (b.nx - a.nx) * t, ny: a.ny + (b.ny - a.ny) * t, nz: a.nz + (b.nz - a.nz) * t,
+          u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t });
+      }
+    }
+    return out;
+  };
+  const v = new THREE.Vector3(), nm = new THREE.Vector3();
+  const minX = Math.min(...poly.map((p) => p[0])), maxX = Math.max(...poly.map((p) => p[0]));
+  const minZ = Math.min(...poly.map((p) => p[1])), maxZ = Math.max(...poly.map((p) => p[1]));
+  const seen = new Set();
+  root.traverse((top) => {
+    if (top.name !== name) return;
+    top.traverse((o) => {
+    if (!o.isMesh || seen.has(o) || !o.geometry.attributes?.position) return;
+    seen.add(o);
+    const g = o.geometry, pos = g.attributes.position, norm = g.attributes.normal, uv = g.attributes.uv, idx = g.index;
+    const inv = o.matrixWorld.clone().invert(), count = idx ? idx.count : pos.count;
+    const nMat = new THREE.Matrix3().getNormalMatrix(o.matrixWorld), nInv = nMat.clone().invert();
+    const outP = [], outN = [], outU = [];
+    let touched = false;
+    const readV = (i) => {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      if (norm) nm.fromBufferAttribute(norm, i).applyMatrix3(nMat).normalize(); else nm.set(0, 1, 0);
+      return { x: v.x, y: v.y, z: v.z, nx: nm.x, ny: nm.y, nz: nm.z, u: uv ? uv.getX(i) : 0, v: uv ? uv.getY(i) : 0 };
+    };
+    const emit = (pts) => {
+      for (let k = 1; k + 1 < pts.length; k++) for (const p of [pts[0], pts[k], pts[k + 1]]) {
+        v.set(p.x, p.y, p.z).applyMatrix4(inv); outP.push(v.x, v.y, v.z);
+        if (norm) { nm.set(p.nx, p.ny, p.nz).applyMatrix3(nInv).normalize(); outN.push(nm.x, nm.y, nm.z); }
+        if (uv) outU.push(p.u, p.v);
+      }
+    };
+    for (let t = 0; t < count; t += 3) {
+      const tri = [0, 1, 2].map((k) => readV(idx ? idx.getX(t + k) : t + k));
+      if (Math.max(tri[0].x, tri[1].x, tri[2].x) < minX || Math.min(tri[0].x, tri[1].x, tri[2].x) > maxX
+        || Math.max(tri[0].z, tri[1].z, tri[2].z) < minZ || Math.min(tri[0].z, tri[1].z, tri[2].z) > maxZ) { emit(tri); continue; }
+      let inside = [tri];
+      const outside = [];
+      for (const e of edges) {
+        const next = [];
+        for (const p of inside) {
+          const outPart = clipEdge(p, e, false), inPart = clipEdge(p, e, true);
+          if (outPart.length >= 3) outside.push(outPart);
+          if (inPart.length >= 3) next.push(inPart);
+        }
+        inside = next;
+        if (!inside.length) break;
+      }
+      if (!inside.length) { emit(tri); continue; }
+      touched = true;
+      for (const p of outside) emit(p);
+    }
+    if (!touched) return;
+    const ng = new THREE.BufferGeometry();
+    ng.setAttribute('position', new THREE.Float32BufferAttribute(outP, 3));
+    if (norm) ng.setAttribute('normal', new THREE.Float32BufferAttribute(outN, 3));
+    if (uv) ng.setAttribute('uv', new THREE.Float32BufferAttribute(outU, 2));
+    o.geometry = ng;
+    });
+  });
+}
+
+// Rebuilt pond shapes from satellite: smaller NW detention pond moved south beside the garden; Tasik PMS east tail extended
+export function buildPonds(root, M, { eachTriangle }) {
+  root.updateMatrixWorld(true);
+  let lawnMat = M.turf, bankMat = M.concreteDark, basinMat = M.concreteDark;
+  root.getObjectByName('Campus_Area')?.traverse((o) => { if (o.isMesh) lawnMat = [].concat(o.material)[0]; });
+  root.getObjectByName('Pond_Banks')?.traverse((o) => { if (o.isMesh) bankMat = [].concat(o.material)[0]; });
+  root.getObjectByName('Pond_Basins')?.traverse((o) => { if (o.isMesh) basinMat = [].concat(o.material)[0]; });
+
+  const makeFlatPoly = (pts, y, mat, name) => {
+    const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, -z)), []);
+    const P = [], N = [], U = [];
+    for (const [a, b, c] of tris) for (const i of [a, b, c]) { P.push(pts[i][0], y, pts[i][1]); N.push(0, 1, 0); U.push(pts[i][0] * 0.2, pts[i][1] * 0.2); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    const m = new THREE.Mesh(g, mat);
+    m.name = name; m.receiveShadow = true;
+    return m;
+  };
+  const makeBankRing = (outer, inner, yTop, yBot, skipEdge = -1) => {
+    const P = [], U = [];
+    for (let i = 0; i < outer.length; i++) {
+      if (i === skipEdge) continue;
+      const j = (i + 1) % outer.length;
+      const q = [[outer[i][0], yTop, outer[i][1]], [outer[j][0], yTop, outer[j][1]], [inner[j][0], yBot, inner[j][1]], [inner[i][0], yBot, inner[i][1]]];
+      for (const k of [0, 2, 1, 0, 3, 2]) { P.push(...q[k]); U.push(q[k][0] * 0.2, q[k][2] * 0.2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, bankMat); m.receiveShadow = true;
+    return m;
+  };
+
+  // 1. NW detention pond: remove old oversized bank/basin, patch reclaimed lawn west of pool, punch new smaller south pond
+  for (const n of ['Pond_Banks', 'Pond_Basins']) eachTriangle(root, n, (x, z) => !(x < -88 && z < 4));
+  const patchLawn = makeFlatPoly([[-164, -138], [-88, -138], [-88, -3], [-164, -3]], 0.082, lawnMat, 'Campus_Area');
+  root.add(patchLawn);
+  for (const nm of ['Campus_Area', 'Ground']) punchConvexHole(root, nm, NW_POND_RIM);
+  const nwPond = root.getObjectByName('Pond_Water_488296991');
+  if (nwPond) {
+    let waterMat = null;
+    nwPond.traverse((o) => { if (o.isMesh && !waterMat) waterMat = [].concat(o.material)[0]; });
+    nwPond.clear();
+    if (waterMat) {
+      const m = makeFlatPoly(NW_POND_W, -0.4, waterMat, 'Pond_Water_488296991');
+      m.geometry.applyMatrix4(nwPond.matrixWorld.clone().invert());
+      nwPond.add(m);
+    }
+  }
+  const pg = new THREE.Group();
+  pg.name = 'V16_Pond_Fixes';
+  pg.add(makeBankRing(NW_POND_RIM, NW_POND_W, 0.085, -0.85));
+  pg.add(makeFlatPoly(NW_POND_W, -0.95, basinMat, 'V16_NW_Basin'));
+
+  // 2. Tasik PMS east tail extension: clear old east dam bank & lake path crossing, punch Campus_Area & Ground, extend water & banks
+  eachTriangle(root, 'Pond_Banks', (x, z) => !(x > 46 && x < 68 && z > 135 && z < 180));
+  eachTriangle(root, 'Life_LakePath', (x, z) => !inPoly(LAKE_TAIL_RIM, x, z));
+  for (const nm of ['Campus_Area', 'Ground']) punchConvexHole(root, nm, LAKE_TAIL_RIM);
+  const lake = root.getObjectByName('Pond_Water_488296989');
+  if (lake) {
+    let waterMat = null;
+    lake.traverse((o) => { if (o.isMesh && !waterMat) waterMat = [].concat(o.material)[0]; });
+    if (waterMat) {
+      const m = makeFlatPoly(LAKE_TAIL_W, -0.4, waterMat, 'V16_Lake_Tail');
+      m.geometry.applyMatrix4(lake.matrixWorld.clone().invert());
+      lake.add(m);
+    }
+  }
+  pg.add(makeBankRing(LAKE_TAIL_RIM, LAKE_TAIL_W, 0.085, -0.85, 3));             // skip west edge (open to main lake)
+  pg.add(makeFlatPoly(LAKE_TAIL_W, -0.95, basinMat, 'V16_Lake_Tail_Basin'));
+  root.add(pg);
 }
 
 export function buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle }) {
+  buildPonds(root, M, { eachTriangle });
   const g = new THREE.Group(), B = makeBatch(), TOP = 0.22;
   g.name = 'V16_Garden';
   let paving = M.concreteLight;

@@ -44,13 +44,19 @@ const inPoly = (p, x, z) => {
 const FR = BLOCKS.map((b) => [b, frame(...b.at)]);
 const insideBlock = (x, z, m) => FR.some(([b, F]) => { const [u, v] = F.inv(x, z); return b.parts.some(({ r }) => u > r[0] - m && u < r[1] + m && v > r[2] - m && v < r[3] + m); });
 
-// wall units of the old blocks go; trees and people step out of the buildings and off the paving
+// wall units of the old blocks go; trees and people step out of the buildings, the water tower pad and the open NW lawn
+const TOWER = { x: 281, z: -536 }, NORTH_SHED = { x: 209, z: -448.5 };
 export function placeNorthProps(S, buf) {
   for (const [kind, info] of Object.entries(S.instances)) {
     const tree = /TREE_|palm/.test(kind);
     for (let i = 0; i < info.count; i++) {
       const o = info.offset + i * S.stride, x = buf[o], z = buf[o + 2];
-      if (buf[o + 1] < -5 || !inArea(x, z, 1)) continue;
+      if (buf[o + 1] < -5) continue;
+      // Clear scattered trees on the open rectangular NW grass field, the water tower pad and the small red shed
+      if (tree && ((x > 132 && x < 206 && z > -538 && z < -448) || Math.hypot(x - TOWER.x, z - TOWER.z) < 12 || Math.hypot(x - NORTH_SHED.x, z - NORTH_SHED.z) < 6)) {
+        buf[o + 1] = -40; continue;
+      }
+      if (!inArea(x, z, 1)) continue;
       if (kind === 'PROTO_ac_unit' ? inArea(x, z, 3) : insideBlock(x, z, tree ? 3.6 : 0.5) || (!/^PROTO_car|Lamp/.test(kind) && [LANE, YARD, GRAVEL].some((p) => inPoly(p, x, z)))) buf[o + 1] = -40;
     }
   }
@@ -104,7 +110,34 @@ export function buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette,
     for (const s of [-0.85, 0.85]) B.box(M.lampTube, 0.42, 0.08, 0.18, x + s, 6.12, z);
     for (const r of [15, 8]) addGlowPool(g, x, z, r, M, 0.17);
   }
-  B.flush(g, '', [M.asphalt, gravel, M.lampTube]);
+  // Far-north elevated circular water tower (Tangki Air, from satellite; height and structure are estimates)
+  {
+    const { x, z } = TOWER, R = 6.2, legR = 5.4, hCol = 12.2, hTank = 6.2;
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0xc2c5c2, roughness: 0.78, metalness: 0.08 });
+    patch(tankMat, { kind: K.GENERIC });
+    B.box(M.concreteLight, 18, 0.18, 18, x, 0.12, z);
+    B.put(M.concrete, new THREE.CylinderGeometry(0.72, 0.82, hCol + 0.5, 12), B.at(x, hCol / 2, z));
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, b = (i + 1) * Math.PI / 4;
+      const p0 = [x + Math.cos(a) * legR, 0.2, z + Math.sin(a) * legR], p1 = [x + Math.cos(a) * (legR - 0.55), hCol, z + Math.sin(a) * (legR - 0.55)];
+      B.rod(M.concreteLight, p0, p1, 0.24, 8);
+      for (const y of [4.2, 8.2, hCol - 0.3]) {
+        const k = y / hCol, r = legR - 0.55 * k;
+        B.bar(M.concrete, [x + Math.cos(a) * r, y, z + Math.sin(a) * r], [x + Math.cos(b) * r, y, z + Math.sin(b) * r], 0.26);
+      }
+    }
+    B.put(tankMat, new THREE.CylinderGeometry(R, R * 0.9, 1.3, 24), B.at(x, hCol + 0.65, z));
+    B.put(tankMat, new THREE.CylinderGeometry(R, R, hTank, 24), B.at(x, hCol + 1.3 + hTank / 2, z));
+    B.put(M.concreteLight, new THREE.CylinderGeometry(R + 0.35, R + 0.35, 0.24, 24), B.at(x, hCol + 1.3 + hTank + 0.12, z));
+    B.put(tankMat, new THREE.ConeGeometry(R, 1.45, 24), B.at(x, hCol + 1.3 + hTank + 0.95, z));
+  }
+  // Small red-roofed utility shed on the east edge of the NW grass clearing (satellite; height estimated)
+  {
+    const { x, z } = NORTH_SHED, ry = -32 * RAD;
+    B.box(M.creamWall, 6.2, 2.7, 4.0, x, 1.35, z, 0, ry);
+    B.box(M.brightRedRoof, 7.2, 0.14, 5.0, x, 2.85, z, 0, ry);
+  }
+  B.flush(g, '', [M.asphalt, gravel, M.lampTube, M.concreteLight]);
   root.add(g);
 }
 

@@ -4,6 +4,7 @@
 // Layout and roof shapes are read off the satellite picture; floor counts are estimates (from the length of the shadows).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
+import { kerbLine, mergeInto } from 'pms/v16_carpark.js';
 
 const RAD = Math.PI / 180, EAVE = 0.85, B = 'BLD_Building_';
 export const frame = (cx, cz, t) => {
@@ -36,6 +37,7 @@ const SHEDS = [
   { k: '41', at: [-39.5, 319.4, 0], w: 9.6, d: 6.8, fl: 1, sh: 3.1, style: 'blank' },
   { k: '42', at: [-136.6, 347.6, 0], w: 28.2, d: 9.2, fl: 1, sh: 3.7, style: 'win' },
   { k: '44', at: [-350.3, 455.4, 26.5], w: 18.2, d: 28.4, fl: 2, sh: 3.5, style: 'win' },
+  { k: '45', at: [-343, 608.5, 0], w: 8.4, d: 6.0, fl: 1, sh: 2.9, style: 'blank' },
   { k: '46', at: [-217.6, 594, 0], w: 6.6, d: 8.2, fl: 1, sh: 3.0, style: 'blank' },
   // the small single-storey buildings round the campus; doors = u of the front doors, on the -v side
   { k: '06', at: [266.9, -302, 210], w: 14, d: 6.6, fl: 1, sh: 3.4, style: 'win', doors: [-3] },
@@ -48,7 +50,7 @@ const SHEDS = [
 // open car shelters: [x, z], length, depth, turn
 const SHELTERS = [
   ['40', -28, 288.6, 15, 5.6, 90], ['39', -89.9, 243.8, 10.6, 5, 90], ['43', -73.8, 390.4, 15, 4.9, 90], ['43', -89.4, 375.8, 11.4, 4.8, 90],
-  ['43', -88.8, 409, 10.2, 4.8, 90], ['46', -133.4, 587, 9, 5.2, 0], ['45', -263.4, 588.4, 13.6, 5.4, 0],
+  ['43', -88.8, 409, 10.2, 4.8, 90], ['46', -133.4, 587, 9, 5.2, 0], ['46', -168, 545.2, 18, 4.8, 0], ['45', -263.4, 588.4, 13.6, 5.4, 0],
   ['07', 50.8, -231.6, 27, 5.4, 180], ['08', -36.6, -196.4, 16, 5.8, 121.5], ['22', 193.2, -69.1, 34.4, 5.9, -56.5],
 ];
 // the little ones: old outline [x0, z0, x1, z1], cleared of porches and wall units
@@ -79,7 +81,7 @@ export function shiftLane(x, z) {
   return x;
 }
 
-export function buildQuarters(root, M, patch, K, { makeBatch }) {
+export function buildQuarters(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool }) {
   const wallMat = {};
   for (const k of KEYS) root.getObjectByName(k)?.traverse((o) => {
     if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat[k] ??= m;
@@ -87,7 +89,7 @@ export function buildQuarters(root, M, patch, K, { makeBatch }) {
   for (const k of KEYS) root.getObjectByName(k)?.clear();                         // the nodes stay: picking and labels look them up
   clearLooseParts(root);
   moveLanes(root);
-  moveFence(root);
+  moveFence(root, M, makeBatch);
 
   for (const k of KEYS) {
     const node = root.getObjectByName(k);
@@ -102,6 +104,7 @@ export function buildQuarters(root, M, patch, K, { makeBatch }) {
     kit.B.flush(g, k, [M.roofUnder, M.screed, M.concrete]);
     node.add(g);
   }
+  buildSouthGrounds(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
 }
 
 // walls along a closed outline given in the building's own axes
@@ -313,9 +316,21 @@ function moveLanes(root) {
   });
 }
 
-// The boundary of the map (fence, brick line and lawn) ran straight through block 45: it goes round the compound now
-const X = -313.4, Z0 = 526, Z1 = 606, OUT = 39;
-function moveFence(root) {
+// The west boundary in the base model ran straight down through Building 44 and Block 45: it follows the real diagonal
+// fence round Building 44's yard, crosses the southwest road at a gate, and wraps round Block 45 (satellite).
+const X = -313.4, Z_TOP = 315, Z0 = 526, Z1 = 616, OUT = 39;
+const SW_POLY = [[-311.5, Z_TOP], [-391, 462], [-381, 489], [-352.4, Z0], [-352.4, Z1], [-314.5, Z1]];
+const SW_RUNS = [
+  [[-311.5, Z_TOP], [-391, 462], [-384, 480.8]],                                 // west side down to the road gate
+  [[-381, 489.2], [-352.4, Z0], [-352.4, Z1], [-314.5, Z1]],                     // south of road, round Block 45 and back
+];
+const inPolyXZ = (p, x, z) => {
+  let hit = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) hit = !hit;
+  return hit;
+};
+
+function moveFence(root, M, makeBatch) {
   root.updateMatrixWorld(true);
   const add = (src, P, uvs) => {
     const g = new THREE.BufferGeometry(), n = P.length / 3;
@@ -327,73 +342,270 @@ function moveFence(root) {
     m.name = src.name; m.receiveShadow = true;
     root.add(m);
   };
-  const rect = (x0, x1, z0, z1, y) => [x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0];
+  const strip = (xa, za, xb, zb, y, hw = 1) => {
+    const dx = xb - xa, dz = zb - za, L = Math.hypot(dx, dz) || 1, nx = -dz / L * hw, nz = dx / L * hw;
+    return [xa - nx, y, za - nz, xb - nx, y, zb - nz, xb + nx, y, zb + nz, xa - nx, y, za - nz, xb + nx, y, zb + nz, xa + nx, y, za + nz];
+  };
   const c = new THREE.Vector3();
   root.getObjectByName('Campus_Boundary')?.traverse((o) => {
     const idx = o.isMesh && o.geometry.index;
     if (!idx) return;
     const keep = [], side = [];
     let y = 0.4;
-    for (let t = 0; t < idx.count; t += 3) {                                       // the long west side: two triangles from corner to corner
+    for (let t = 0; t < idx.count; t += 3) {
       const v = [0, 1, 2].map((k) => c.fromBufferAttribute(o.geometry.attributes.position, idx.getX(t + k)).applyMatrix4(o.matrixWorld).clone());
       const lo = Math.min(...v.map((q) => q.z)), hi = Math.max(...v.map((q) => q.z));
-      if (v.every((q) => q.x < -305) && lo < Z0 && hi > Z1) { side.push(...v); y = v[0].y; } else keep.push(idx.getX(t), idx.getX(t + 1), idx.getX(t + 2));
+      if (v.every((q) => q.x < -305) && lo < Z_TOP + 20 && hi > Z1 - 20) { side.push(...v); y = v[0].y; } else keep.push(idx.getX(t), idx.getX(t + 1), idx.getX(t + 2));
     }
     if (!side.length) return;
     o.geometry.setIndex(keep);
-    const n = side.reduce((a, q) => (q.z < a.z ? q : a)), s = side.reduce((a, q) => (q.z > a.z ? q : a)), W = X - OUT;
-    const xn = side.filter((q) => q.z < Z0).reduce((a, q) => a + q.x, 0) / side.filter((q) => q.z < Z0).length, xs = side.filter((q) => q.z > Z1).reduce((a, q) => a + q.x, 0) / side.filter((q) => q.z > Z1).length;
-    const strip = (xa, za, xb, zb) => [xa - 1, y, za, xb - 1, y, zb, xb + 1, y, zb, xa - 1, y, za, xb + 1, y, zb, xa + 1, y, za];
-    add(o, [...strip(xn, n.z, X, Z0 + 1), ...strip(X, Z1 - 1, xs, s.z), ...rect(W - 1, X - 1, Z0 - 1, Z0 + 1, y), ...rect(W - 1, X - 1, Z1 - 1, Z1 + 1, y), ...rect(W - 1, W + 1, Z0 + 1, Z1 - 1, y)], true);
+    const n = side.reduce((a, q) => (q.z < a.z ? q : a)), s = side.reduce((a, q) => (q.z > a.z ? q : a));
+    const xn = side.filter((q) => q.z < Z_TOP).reduce((a, q) => a + q.x, 0) / Math.max(1, side.filter((q) => q.z < Z_TOP).length);
+    const xs = side.filter((q) => q.z > Z1).reduce((a, q) => a + q.x, 0) / Math.max(1, side.filter((q) => q.z > Z1).length);
+    const out = [...strip(xn, n.z, -311.5, Z_TOP, y), ...strip(-314.5, Z1, xs, s.z, y)];
+    for (const run of SW_RUNS) for (let i = 1; i < run.length; i++) out.push(...strip(...run[i - 1], ...run[i], y));
+    add(o, out, true);
   });
   root.getObjectByName('Campus_Area')?.traverse((o) => {
     if (!o.isMesh) return;
     const y = c.fromBufferAttribute(o.geometry.attributes.position, 0).applyMatrix4(o.matrixWorld).y;
-    add(o, rect(X - OUT, X + 0.4, Z0, Z1, y), false);
+    const poly = [...SW_POLY, [-310.5, Z1], [-310.5, Z_TOP]];
+    const tris = THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, -z)), []);
+    const P = [];
+    for (const [a, b, d] of tris) for (const idx of [a, b, d]) P.push(poly[idx][0], y, poly[idx][1]);
+    add(o, P, false);
   });
-  const p = [0, 1, 2].map(() => new THREE.Vector3()), nrm = new THREE.Vector3();
-  root.getObjectByName('Life_Fence')?.traverse((o) => {
-    const idx = o.isMesh && o.geometry.index;
-    if (!idx) return;
-    const { position: pos, normal, uv } = o.geometry.attributes, keep = [], P = [], N = [], T = [], nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
-    const push = (t, f, g) => { for (let k = 0; k < 3; k++) { const i = idx.getX(t + k); P.push(...f(p[k])); nrm.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize(); N.push(...g(nrm)); T.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0); } };
-    for (let t = 0; t < idx.count; t += 3) {
-      p.forEach((q, k) => q.fromBufferAttribute(pos, idx.getX(t + k)).applyMatrix4(o.matrixWorld));
-      const x = (p[0].x + p[1].x + p[2].x) / 3, z = (p[0].z + p[1].z + p[2].z) / 3;
-      if (Math.abs(x - X) > 3 || z < Z0 || z > Z1) keep.push(idx.getX(t), idx.getX(t + 1), idx.getX(t + 2));
-      // the old stretch had holes for the building and the lanes, so the new one copies an unbroken run further north
-      const s = z - 420, line = (q) => q.x - (-314.5 + (649.5 - q.z) / 353.7 * 3.6);
-      if (Math.abs(x - X) > 3 || s < 0 || s > Z1 - Z0) continue;
-      push(t, (q) => [X - OUT + line(q), q.y, q.z - 420 + Z0], (q) => [q.x, q.y, q.z]);
-      if (s < OUT) for (const Z of [Z0, Z1]) push(t, (q) => [X - (q.z - 420), q.y, Z + line(q)], (q) => [-q.z, q.y, q.x]);
-    }
-    if (!P.length) return;
-    o.geometry.setIndex(keep);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
-    g.applyMatrix4(root.matrixWorld.clone().invert());
-    const m = new THREE.Mesh(g, o.material);
-    m.name = 'V16_Quarters_Fence';
-    m.castShadow = o.castShadow; m.receiveShadow = true;
-    root.add(m);
-  });
+  eachTriangle(root, 'Life_Fence', (x, z) => !(x < -308 && x > -318 && z > Z_TOP - 1 && z < Z1 + 1));
+  // Steel post & mesh fence along the new west boundary (leaving an 8 m open gateway over the southwest road)
+  const fg = new THREE.Group(), B = makeBatch();
+  fg.name = 'V16_Quarters_Fence';
+  const wire = new THREE.MeshStandardMaterial({ color: 0x3b4440, roughness: 0.7, metalness: 0.25, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
+  for (const run of SW_RUNS) for (let i = 1; i < run.length; i++) {
+    const [xa, za] = run[i - 1], [xb, zb] = run[i], L = Math.hypot(xb - xa, zb - za), ry = Math.atan2(-(zb - za), xb - xa);
+    const n = Math.max(1, Math.round(L / 4.2));
+    for (let j = 0; j <= n; j++) { const t = j / n; B.rod(M.steelDark, [xa + (xb - xa) * t, 0.1, za + (zb - za) * t], [xa + (xb - xa) * t, 2.2, za + (zb - za) * t], 0.045, 5); }
+    B.box(M.steelDark, L, 0.05, 0.05, (xa + xb) / 2, 2.15, (za + zb) / 2, 0, ry);
+    B.box(M.concrete, L, 0.25, 0.16, (xa + xb) / 2, 0.2, (za + zb) / 2, 0, ry);
+    B.plane(wire, L, 1.9, (xa + xb) / 2, 1.2, (za + zb) / 2, ry);
+  }
+  B.flush(fg, '', [wire, M.concrete]);
+  root.add(fg);
 }
 
-// props: nothing may stand inside the rebuilt blocks or hang where an old wall was; trees and lamps in the moved lanes step aside
+// Sports fields south of Kompleks Sukan, SE outdoor courts, SE utility/STP compound, SW Building_44 equipment yard,
+// far-south monsoon drain canal, Kompleks Sukan north parking forecourt and the NW track chute (all from satellite).
+function buildSouthGrounds(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool }) {
+  root.updateMatrixWorld(true);
+  // Remove bogus U-loop & north spur north of Kompleks Sukan and open road kerbs where east field parking & south apron join
+  const onULoop = (x, z) => (x > -246 && x < -215 && z > 261 && z < 285.5) || (x > -226 && x < -215.5 && z > 270 && z < 323.5) || (x > -286 && x < -240 && z > 274 && z < 282);
+  for (const n of ['Roads_asphalt', 'Kerbs', 'Drains', 'Speed_Bumps']) eachTriangle(root, n, (x, z) => !onULoop(x, z));
+  eachTriangle(root, 'Kerbs', (x, z) => !(x > -106.5 && x < -102.5 && z > 418 && z < 504) && !(x > -156 && x < -130 && z > 513 && z < 516.5));
+
+  const g = new THREE.Group(), B = makeBatch();
+  g.name = 'V16_South_Grounds';
+  const std = (color, rough = 0.88, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra }); patch(m, { kind: K.GENERIC }); return m; };
+  const sandPad = std(0xc5b89d, 0.94), pitchA = std(0x527236, 0.95), pitchB = std(0x47662e, 0.95);
+  const courtGrey = std(0x747c72, 0.86), courtRed = std(0x9a4a38, 0.82), courtGreen = std(0x2e6e48, 0.78), courtBlue = std(0x2b557c, 0.78);
+  const canalWater = std(0x1f2d2a, 0.25, { metalness: 0.12 }), tankWater = std(0x27403e, 0.28, { metalness: 0.1 });
+  const greyRoof = std(0x9aa09f, 0.55, { metalness: 0.15 }), fenceWire = new THREE.MeshStandardMaterial({ color: 0x353f3a, roughness: 0.7, transparent: true, opacity: 0.36, side: THREE.DoubleSide });
+  const noCast = [M.asphalt, M.concrete, M.concreteLight, M.concreteDark, M.canvas, M.screed, sandPad, pitchA, pitchB, courtGrey, courtRed, courtGreen, courtBlue, canalWater, tankWater, fenceWire, M.lampTube];
+  const poly = (mat, pts, y, h = 0.12) => {
+    const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: h, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2); B.put(mat, geo, B.at(0, y - h, 0));
+  };
+  const fenceBox = (x0, x1, z0, z1, h = 3.1, gap = null) => {
+    const seg = (xa, za, xb, zb) => {
+      const L = Math.hypot(xb - xa, zb - za), ry = Math.atan2(-(zb - za), xb - xa), n = Math.max(1, Math.round(L / 4.5));
+      for (let i = 0; i <= n; i++) B.rod(M.steelDark, [xa + (xb - xa) * i / n, 0.1, za + (zb - za) * i / n], [xa + (xb - xa) * i / n, h, za + (zb - za) * i / n], 0.04, 5);
+      for (const y of [h - 0.05, h * 0.5]) B.box(M.steelDark, L, 0.045, 0.045, (xa + xb) / 2, y, (za + zb) / 2, 0, ry);
+      B.plane(fenceWire, L, h - 0.15, (xa + xb) / 2, h / 2 + 0.05, (za + zb) / 2, ry);
+    };
+    const sides = [[x0, z0, x1, z0], [x1, z0, x1, z1], [x1, z1, x0, z1], [x0, z1, x0, z0]];
+    sides.forEach(([xa, za, xb, zb], idx) => {
+      if (gap && gap.side === idx) {
+        const L = Math.hypot(xb - xa, zb - za), t0 = Math.max(0, gap.a / L), t1 = Math.min(1, gap.b / L);
+        if (t0 > 0.02) seg(xa, za, xa + (xb - xa) * t0, za + (zb - za) * t0);
+        if (t1 < 0.98) seg(xa + (xb - xa) * t1, za + (zb - za) * t1, xb, zb);
+      } else seg(xa, za, xb, zb);
+    });
+  };
+  const rectLines = (cx, cz, w, d, y, lw = 0.16) => {
+    B.box(M.canvas, w, 0.02, lw, cx, y, cz - d / 2); B.box(M.canvas, w, 0.02, lw, cx, y, cz + d / 2);
+    B.box(M.canvas, lw, 0.02, d, cx - w / 2, y, cz); B.box(M.canvas, lw, 0.02, d, cx + w / 2, y, cz);
+  };
+
+  // --- 1. Big open sports fields south of Kompleks Sukan (3 pale sand/concrete courts + grass pitches + east parking)
+  for (const [cx, cz, w, d, mat] of [
+    [-236, 376, 34, 32, sandPad], [-201, 376, 18, 32, sandPad], [-160, 393, 44, 23, sandPad], [-170, 354, 28, 22, M.concrete],
+  ]) {
+    B.box(mat, w, 0.08, d, cx, 0.11, cz);
+    B.box(M.concreteLight, w + 0.5, 0.12, 0.25, cx, 0.12, cz - d / 2); B.box(M.concreteLight, w + 0.5, 0.12, 0.25, cx, 0.12, cz + d / 2);
+  }
+  B.box(M.concreteLight, 2.6, 0.1, 29, -231, 0.11, 345.5);                      // footpath from Kompleks Sukan road to upper courts
+  for (const [cx, cz, w, d, bands] of [[-284, 436, 56, 132, 12], [-212, 453, 56, 98, 10], [-148, 451, 44, 76, 8]]) {
+    for (let i = 0; i < bands; i++) B.box(i % 2 ? pitchA : pitchB, w, 0.04, d / bands, cx, 0.11, cz - d / 2 + (i + 0.5) * d / bands);
+    rectLines(cx, cz, w - 4, d - 6, 0.135, 0.2);
+    B.box(M.canvas, w - 4, 0.02, 0.2, cx, 0.135, cz);
+  }
+  // East roadside parking strip + southern asphalt turnaround pad
+  const eastLot = [[-120, 418], [-104.2, 418], [-104.2, 514.5], [-162, 514.5], [-162, 495], [-120, 495]];
+  poly(M.asphalt, eastLot, 0.22, 0.16);
+  kerbLine(B, M, [[-104.2, 418], [-120, 418], [-120, 495], [-162, 495], [-162, 514.5]], 0.34);
+  const temp = new THREE.Group(), cars = makeCarPalette(patch, K);
+  temp.position.y = 0.09;
+  for (let i = 0; i <= 26; i++) {
+    const z = 422 + i * 2.7;
+    B.box(M.canvas, 4.8, 0.02, 0.1, -116.8, 0.226, z);
+    if (i < 26 && [1, 3, 4, 8, 11, 14, 15, 19, 22, 24].includes(i)) addParkedCar(temp, -116.8, -(z + 1.35), (i % 3 ? 0 : Math.PI), i + 3, M, cars);
+  }
+
+  // --- 2. Southeast outdoor sports courts (south of Building_43): weathered concrete court + green/blue basketball/futsal
+  B.box(M.concreteLight, 68, 0.12, 34, -56, 0.11, 469);
+  B.box(courtGrey, 62, 0.04, 28, -56, 0.175, 469);
+  for (const cx of [-71, -41]) { rectLines(cx, 469, 23.8, 11, 0.2, 0.12); B.box(M.canvas, 0.12, 0.02, 11, cx, 0.2, 469); }
+  fenceBox(-90, -22, 452, 486, 3.1, { side: 3, a: 14, b: 18 });
+
+  B.box(M.concreteLight, 68, 0.12, 34, -56, 0.11, 505);
+  B.box(courtRed, 48, 0.04, 26, -56, 0.175, 505);
+  B.box(courtGreen, 40, 0.04, 20, -56, 0.195, 505);
+  for (const s of [-1, 1]) {
+    B.put(courtBlue, new THREE.CylinderGeometry(4.2, 4.2, 0.03, 18, 1, false, s < 0 ? 0 : Math.PI, Math.PI), B.at(-56 + s * 20, 0.21, 505));
+    // Basketball hoop + futsal goal at each end
+    const gx = -56 + s * 20.6;
+    B.rod(M.steelPost, [gx + s * 0.8, 0.16, 505], [gx + s * 0.8, 3.3, 505], 0.06, 6);
+    B.box(M.whiteWall, 0.08, 1.05, 1.8, gx, 3.25, 505);
+    B.rod(M.whiteWall, [gx, 0.18, 503.5], [gx, 2.2, 503.5], 0.04, 6); B.rod(M.whiteWall, [gx, 0.18, 506.5], [gx, 2.2, 506.5], 0.04, 6);
+    B.rod(M.whiteWall, [gx, 2.2, 503.5], [gx, 2.2, 506.5], 0.04, 6);
+  }
+  rectLines(-56, 505, 40, 20, 0.22, 0.14);
+  B.box(M.canvas, 0.14, 0.02, 20, -56, 0.22, 505);
+  const ringGeo = new THREE.RingGeometry(3.05, 3.2, 24); ringGeo.rotateX(-Math.PI / 2);
+  B.put(M.canvas, ringGeo, B.at(-56, 0.225, 505));
+  fenceBox(-90, -22, 488, 522, 3.2, { side: 3, a: 15, b: 19 });
+  for (const [lx, lz] of [[-89, 489], [-23, 489], [-89, 521], [-23, 521]]) {
+    B.rod(M.steelDark, [lx, 0.1, lz], [lx, 8.2, lz], 0.08, 6); B.box(M.lampTube, 0.6, 0.14, 0.35, lx, 8.15, lz);
+    addGlowPool(g, lx + (lx < -56 ? 12 : -12), lz + (lz < 505 ? 6 : -6), 14, M, 0.25);
+  }
+
+  // --- 3. Southeast fenced utility / STP compound (estimated utility building, concrete basins, kiosk & service loop)
+  poly(M.asphalt, [[-76.8, 592.3], [-70, 592.3], [-70, 544], [-25, 544], [-25, 632], [-74, 632], [-74, 596.9], [-76.8, 596.9]], 0.2, 0.14);
+  poly(M.turf, [[-69.5, 548.5], [-29.5, 548.5], [-29.5, 627.5], [-69.5, 627.5]], 0.215, 0.06);
+  fenceBox(-76, -23, 541, 635, 2.3, { side: 3, a: 37, b: 44 });
+  // North grey-roofed pump/control building (estimated height & openings)
+  B.box(M.creamWall, 23, 3.8, 11, -50, 1.9, 558);
+  B.box(greyRoof, 24.4, 0.22, 12.2, -50, 3.92, 558);
+  for (const u of [-55, -45]) { B.box(M.shutter, 3.2, 2.8, 0.1, u, 1.5, 563.56); B.box(M.louver, 2.0, 0.8, 0.1, u, 3.0, 552.45); }
+  // Concrete settling/aeration basins (recessed 6-chamber tank walls + visible dark water + grating walkway) & pump kiosk
+  B.box(M.concrete, 24, 1.38, 18, -51, 0.69, 597);
+  for (const dz of [-9, 0, 9]) B.box(M.concreteLight, 24.4, 0.44, 0.55, -51, 1.54, 597 + dz);
+  for (const dx of [-12, -4, 4, 12]) B.box(M.concreteLight, 0.55, 0.44, 18.4, -51 + dx, 1.54, 597);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) B.box(tankWater, 7.2, 0.14, 8.2, -59 + i * 8, 1.46, 592.5 + j * 9);
+  B.box(M.steelPost, 24.6, 0.12, 1.25, -51, 1.82, 597);
+  B.box(M.concreteDark, 6.5, 1.4, 4.2, -57, 0.72, 583.5);
+  const kKit = makeKit(B, M, M.creamWall, M.brightRedRoof), kF = frame(-56, 621, 0);
+  B.box(M.creamWall, 5.2, 2.7, 4.2, -56, 1.35, 621);
+  hip(kKit, kF, [-3.1, 3.1, -2.6, 2.6], 2.75, 'u', { pitch: 0.45 });
+
+  // --- 4. Southwest Building_44 fenced concrete equipment yard (estimated transformer/substation plinths)
+  const F44 = frame(-350.3, 455.4, 26.5);
+  const yPts = [[-27.5, -17], [11.5, -17], [11.5, 18], [-27.5, 18]].map((p) => F44.P(...p));
+  poly(M.concreteLight, yPts, 0.16, 0.12);
+  // Concrete drive connecting Building_44 yard south to north edge of road n184->n183
+  poly(M.concrete, [F44.P(-8, 17.5), F44.P(4, 17.5), [-356, 491.5], [-367.5, 487.5]], 0.15, 0.1);
+  for (let i = 0; i < 4; i++) {
+    const [xa, za] = yPts[i], [xb, zb] = yPts[(i + 1) % 4];
+    const segF = (p, q) => {
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]), ry = Math.atan2(-(q[1] - p[1]), q[0] - p[0]);
+      for (let k = 0; k <= Math.max(1, Math.round(L / 4)); k++) { const t = k / Math.max(1, Math.round(L / 4)); B.rod(M.steelDark, [p[0] + (q[0] - p[0]) * t, 0.1, p[1] + (q[1] - p[1]) * t], [p[0] + (q[0] - p[0]) * t, 2.3, p[1] + (q[1] - p[1]) * t], 0.04, 5); }
+      B.box(M.steelDark, L, 0.05, 0.05, (p[0] + q[0]) / 2, 2.25, (p[1] + q[1]) / 2, 0, ry);
+      B.plane(fenceWire, L, 2.1, (p[0] + q[0]) / 2, 1.15, (p[1] + q[1]) / 2, ry);
+    };
+    if (i === 2) { segF(yPts[2], F44.P(4.5, 18)); segF(F44.P(-8.5, 18), yPts[3]); } else segF([xa, za], [xb, zb]);
+  }
+  for (const v of [-11, -3.5, 4, 11.5]) {
+    const [px, pz] = F44.P(-18.5, v), [bx, bz] = F44.P(-21.6, v);
+    B.box(M.concrete, 7.2, 0.3, 4.4, px, 0.25, pz, 0, F44.ry);
+    B.box(M.steelDark, 4.4, 2.2, 2.6, px, 1.5, pz, 0, F44.ry);
+    B.box(M.steelPost, 1.1, 2.45, 2.1, bx, 1.55, bz, 0, F44.ry);
+  }
+
+  // --- 5. Far-south monsoon drain canal (west run, center run, east run + south branch beside STP)
+  const canal = (x0, x1, z, w = 6.2) => {
+    const L = Math.abs(x1 - x0), cx = (x0 + x1) / 2;
+    B.box(M.concrete, L, 0.14, w + 1.8, cx, 0.11, z);
+    B.box(canalWater, L, 0.08, w - 0.6, cx, 0.16, z);
+    for (const s of [-1, 1]) B.box(M.concreteLight, L, 0.22, 0.45, cx, 0.19, z + s * (w / 2 + 0.4));
+  };
+  canal(-362, -232.2, 534);
+  canal(-224.2, -103.8, 534);
+  canal(-94.2, -20, 531, 5.4);
+  // South branch between main road and STP compound (butts cleanly into south bank of east canal)
+  B.box(M.concrete, 6.2, 0.14, 52.2, -85.5, 0.11, 560.0);
+  B.box(canalWater, 4.2, 0.08, 53.0, -85.5, 0.162, 559.5);
+  for (const s of [-1, 1]) B.box(M.concreteLight, 0.4, 0.22, 52.0, -85.5 + s * 2.5, 0.19, 560.2);
+  // Low concrete bridge parapets flanking the two road crossings (keep clear of road width!)
+  for (const bx of [-232.2, -224.2, -103.8, -94.8]) B.box(M.concreteLight, 0.36, 0.6, 8.2, bx, 0.38, 534);
+
+  // --- 6. Kompleks Sukan north square parking forecourt (replaces bogus U-loop) + Running Track NW straight chute
+  poly(M.concreteLight, [[-284, 263], [-208, 263], [-208, 288.5], [-244, 288.5], [-244, 284], [-284, 284]], 0.22, 0.14);
+  poly(M.asphalt, [[-244, 286], [-217, 286], [-217, 327.5], [-244, 327.5]], 0.215, 0.14);
+  kerbLine(B, M, [[-284, 284], [-284, 263], [-208, 263], [-208, 288.5], [-217, 288.5]], 0.34);
+  for (let i = 0; i <= 7; i++) {
+    const z = 265.2 + i * 2.7;
+    B.box(M.canvas, 4.8, 0.02, 0.1, -212.5, 0.228, z);
+    if (i < 7 && [0, 1, 3, 5, 6].includes(i)) addParkedCar(temp, -212.5, -(z + 1.35), Math.PI, i + 9, M, cars);
+  }
+  addGlowPool(g, -226, 276, 15, M, 0.24);
+  mergeInto(B, temp);
+
+  // Running track NW straight chute extension (satellite shows a straight run-up protruding NNW from the NW curve)
+  const tartan = std(0x9b4538, 0.86);
+  noCast.push(tartan);
+  B.box(tartan, 9.4, 0.04, 34, -197.4, 0.302, 166);
+  for (let i = 0; i <= 6; i++) B.box(M.canvas, 0.06, 0.02, 33, -201.6 + i * 1.4, 0.326, 166);
+
+  kKit.B.flush(g, '', noCast);
+  root.add(g);
+}
+
+// props: nothing may stand inside the rebuilt blocks, sports fields, courts, STP, canal or track clearing;
+// stray field broadleaf trees are repurposed into neat roadside rows along the east parking & south road verge.
+const FIELD_EDGE_TREES = [
+  ...Array.from({ length: 12 }, (_, i) => [-106.5, 362 + i * 12.2]),
+  ...Array.from({ length: 11 }, (_, i) => [-310 + i * 13.5, 512.5]),
+];
 export function placeQuartersProps(S, buf) {
   const stride = S.stride;
+  let edgeIdx = 0;
   for (const [kind, info] of Object.entries(S.instances)) {
-    const room = /TREE_|palm/.test(kind) ? 2.6 : 0.5;
+    const tree = /TREE_|palm/.test(kind), room = tree ? 2.6 : 0.5;
     for (let i = 0; i < info.count; i++) {
       const o = info.offset + i * stride, x = buf[o], z = buf[o + 2];
-      if (z < 118 || z > 612 || x > 24) {
+      if (buf[o + 1] < -5) continue;
+      if (z < 118 || z > 650 || x > 24) {
         if (kind === 'PROTO_ac_unit' ? onOldSmall(x, z, 0.8) : insideQuarters(x, z, room)) buf[o + 1] = -40;
         continue;
       }
-      if (kind === 'TREE_Palm' && x > X - OUT - 3 && x < X + 2 && z > Z0 - 3 && z < Z1 + 3) { buf[o + 1] = -40; continue; }
+      // Clear palms & stray trees inside the expanded southwest boundary around Building 44 and Block 45
+      if (kind === 'TREE_Palm' && inPolyXZ(SW_POLY, x, z)) { buf[o + 1] = -40; continue; }
       if (kind === 'PROTO_ac_unit' ? onOldQuarters(x, z) : insideQuarters(x, z, room)) { buf[o + 1] = -40; continue; }
+      // Clear Building_44 equipment yard
+      if (tree && x > -386 && x < -330 && z > 426 && z < 484) { buf[o + 1] = -40; continue; }
+      // Open sports fields south of Kompleks Sukan -> move first 23 broadleaf trees into neat roadside rows, hide the rest
+      if (tree && x > -324 && x < -104 && z > 332 && z < 513) {
+        if (kind === 'TREE_Broadleaf' && edgeIdx < FIELD_EDGE_TREES.length) { [buf[o], buf[o + 2]] = FIELD_EDGE_TREES[edgeIdx++]; }
+        else buf[o + 1] = -40;
+        continue;
+      }
+      // Southeast courts, STP compound, monsoon drain canal, and open lawns around Blocks 45 & 46
+      if (tree && ((x > -96 && x < -15 && z > 445 && z < 646) || (x > -365 && x < -18 && z > 525 && z < 543) || (x > -350 && x < -108 && z > 543 && z < 622))) {
+        buf[o + 1] = -40; continue;
+      }
+      // Open grassy clearing west of running track & north of Kompleks Sukan (keep the treeline along the highway!)
+      const hwyEdge = -242 - Math.max(0, z - 130) * 0.43;
+      if (tree && x > hwyEdge && x < -204 && z > 130 && z < 288) { buf[o + 1] = -40; continue; }
+      // Clear Kompleks Sukan north forecourt parking of stray trees/props
+      if (tree && x > -286 && x < -206 && z > 260 && z < 290) { buf[o + 1] = -40; continue; }
       if (/^PROTO_car/.test(kind) && x > -106 && x < -103 && z > 552 && z < 568) buf[o + 1] = -40;
       else if (kind === 'TREE_Broadleaf' && x > -240 && x < -231 && z > 548 && z < 600) buf[o] = -228.6;
       else if (kind === 'TREE_Broadleaf' && x > -108 && x < -101 && z > 590 && z < 602) buf[o + 1] = -40;

@@ -64,6 +64,7 @@ const WALKS = (() => {
     [[85.3, -124.4], [85.2, -114.4], HIGH], [[85.2, -114.4], at(93.5, 64.2)],                                            // south to the Cafe Koi block
     [[67.4, -118.3], at(120, 68), { width: 2.5 }], [at(120, 68), at(120.2, 92), { width: 2.4 }],                         // south-west through the gap between JP and Cafe Koi
     ...round.slice(1).map((q, i) => [round[i], q]),                                                                      // from the walk outside the admin office round the lawn to JP
+    [[59.1, -207.2], [51.5, -229.0], { width: 2.6 }],                                                                     // 11:00 north-west link from Admin arcade gap to Building_07 shelter
     [[112.4, -209.3], [116, -209.6]],                                                                                    // and its east end to the north-east walk
   ];
 })();
