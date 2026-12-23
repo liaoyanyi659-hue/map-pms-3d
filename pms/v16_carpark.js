@@ -214,8 +214,14 @@ const fenceX = (z) => -183.9 - (z + 2) * 0.4215;
 
 const NW_POND_W = [[-132, -59], [-122, -46], [-125, -24], [-134, -8], [-152, -7], [-164, -18], [-156, -42], [-144, -57]];
 const NW_POND_RIM = [[-130.5, -62.2], [-118.5, -47], [-121.8, -23], [-132, -5], [-153.5, -4], [-167.5, -17], [-159.2, -43.5], [-145.5, -60.2]];
-const LAKE_TAIL_W = [[46, 138], [76.5, 149], [77.5, 182], [48, 174]];
-const LAKE_TAIL_RIM = [[46, 134.8], [79.5, 146.5], [80.8, 185.2], [48, 177.2]];
+const LAKE_TAIL_W = [[46.0, 137.8], [62.4, 141.7], [70.2, 146.8], [71.5, 180.6], [46.0, 170.0]];
+const LAKE_TAIL_RIM = [[46.0, 136.5], [62.9, 140.4], [71.5, 145.8], [72.8, 182.0], [46.0, 171.3]];
+// Continuous lakeside stone footpath looping cleanly round the extended east tail of Tasik PMS
+const LAKE_TAIL_PATH = [[54.5, 133.9], [59.5, 135.6], [65.5, 137.8], [71.5, 140.5], [75.2, 144.0], [76.5, 149.5], [77.1, 165.0], [77.2, 179.5], [75.8, 185.0], [71.0, 186.4], [63.5, 184.1], [56.5, 181.4], [54.2, 180.5]];
+// Car park southeast of Pusat Islam, between its front apron, the east road and the lakeside path (bay layout estimated)
+const PI_KERB_X = (z) => 83.46 - 0.02552 * (z - 113.97);
+const PI_SE_LOT = [[55.4, 121.8], [69.5, 117.2], [PI_KERB_X(117.2), 117.2], [PI_KERB_X(141.2), 141.2], [76.2, 139.2], [55.4, 130.3]];
+const PI_WAKAF = [39.4, 123.5, 2.0];                                             // real lakeside wakaf beside Pusat Islam motorcycle shed (photos)
 
 export function placeGardenProps(S, buf) {
   const info = S.instances.TREE_Broadleaf, at = (i) => info.offset + i * S.stride, far = (x, z, list, d) => list.every((p) => Math.hypot(p[0] - x, p[1] - z) > d);
@@ -234,15 +240,28 @@ export function placeGardenProps(S, buf) {
   const rest = Math.max(0, move.length - spots.length);
   for (let i = 0; i < Math.min(rest, wood.length); i++) spots.push(wood[Math.floor(i * wood.length / Math.min(rest, wood.length))]);
   move.forEach(([, , o], i) => { if (spots[i]) [buf[o], buf[o + 2]] = spots[i]; else buf[o + 1] = -40; });
-  // Also clear stray props inside the extended Tasik PMS east tail, on the reclaimed grass north of the new NW pond,
-  // and bogus stray wakaf gazebos around the lake not shown on the satellite picture.
+  // Also clear/reposition stray props inside the extended Tasik PMS east tail, PI SE car park, reclaimed NW lawn,
+  // and unverified wakaf gazebos (the real Pusat Islam lakeside wakaf is built explicitly at PI_WAKAF).
+  const eastLamps = [[75.8, 141.8], [79.0, 159.0]], eastBenches = [[79.3, 152.0], [79.4, 172.0]];
+  let lampI = 0, benchI = 0;
   for (const [kind, pInfo] of Object.entries(S.instances)) {
     for (let i = 0; i < pInfo.count; i++) {
       const o = pInfo.offset + i * S.stride, x = buf[o], z = buf[o + 2];
       if (buf[o + 1] < -5) continue;
       if (kind === 'PROTO_wakaf_gazebo' && (x < 85 && z > -40 && z < 180)) { buf[o + 1] = -40; continue; }
       if ((kind === 'PROTO_riprap_rock' || kind === 'PROTO_lake_lamp_post') && x < -88 && z < -58) { buf[o + 1] = -40; continue; }
-      if (inPoly(LAKE_TAIL_RIM, x, z) || inPoly(NW_POND_RIM, x, z)) { buf[o + 1] = -40; continue; }
+      if (kind === 'PROTO_riprap_rock' && x > 45.5 && x < 64 && z > 167 && z < 179) { buf[o + 1] = -40; continue; }
+      if (kind === 'PROTO_coconut_palm' && x > 42 && x < 46 && z > 124 && z < 128) { [buf[o], buf[o + 2]] = [46.8, 127.6]; continue; }
+      if (inPoly(PI_SE_LOT, x, z) || (kind === 'PROTO_shrub' && x > 54 && x < 84 && z > 116 && z < 144)) { buf[o + 1] = -40; continue; }
+      if (kind === 'TREE_Broadleaf' && x > 69 && x < 74 && z > 142 && z < 147) { [buf[o], buf[o + 2]] = [79.8, 145.2]; continue; }
+      if (inPoly(LAKE_TAIL_RIM, x, z)) {
+        if (kind === 'PROTO_lake_lamp_post' && lampI < eastLamps.length) [buf[o], buf[o + 2]] = eastLamps[lampI++];
+        else if (kind === 'PROTO_bench' && benchI < eastBenches.length) [buf[o], buf[o + 2]] = eastBenches[benchI++];
+        else if (kind === 'PROTO_coconut_palm' && x > 70 && z > 155 && z < 170) [buf[o], buf[o + 2]] = [79.4, 163.5];
+        else buf[o + 1] = -40;
+        continue;
+      }
+      if (inPoly(NW_POND_RIM, x, z)) { buf[o + 1] = -40; continue; }
     }
   }
 }
@@ -386,9 +405,9 @@ export function buildPonds(root, M, { eachTriangle }) {
   pg.add(makeBankRing(NW_POND_RIM, NW_POND_W, 0.085, -0.85));
   pg.add(makeFlatPoly(NW_POND_W, -0.95, basinMat, 'V16_NW_Basin'));
 
-  // 2. Tasik PMS east tail extension: clear old east dam bank & lake path crossing, punch Campus_Area & Ground, extend water & banks
-  eachTriangle(root, 'Pond_Banks', (x, z) => !(x > 46 && x < 68 && z > 135 && z < 180));
-  eachTriangle(root, 'Life_LakePath', (x, z) => !inPoly(LAKE_TAIL_RIM, x, z));
+  // 2. Tasik PMS east tail extension: clear old east dam bank & old east lake path bend, punch Campus_Area & Ground, extend water & banks
+  eachTriangle(root, 'Pond_Banks', (x, z) => !(x > 46.2 && x < 68 && z > 135 && z < 182));
+  eachTriangle(root, 'Life_LakePath', (x, z) => !(x > 56.0 && z > 132 && z < 190));
   for (const nm of ['Campus_Area', 'Ground']) punchConvexHole(root, nm, LAKE_TAIL_RIM);
   const lake = root.getObjectByName('Pond_Water_488296989');
   if (lake) {
@@ -400,7 +419,7 @@ export function buildPonds(root, M, { eachTriangle }) {
       lake.add(m);
     }
   }
-  pg.add(makeBankRing(LAKE_TAIL_RIM, LAKE_TAIL_W, 0.085, -0.85, 3));             // skip west edge (open to main lake)
+  pg.add(makeBankRing(LAKE_TAIL_RIM, LAKE_TAIL_W, 0.085, -0.85, 4));             // skip west edge (open to main lake)
   pg.add(makeFlatPoly(LAKE_TAIL_W, -0.95, basinMat, 'V16_Lake_Tail_Basin'));
   root.add(pg);
 }
@@ -435,6 +454,7 @@ export function buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addP
     B.put(mat, geo);
   };
   TRACKS.forEach((l, i) => strip(paving, l, 1.7, 0.17 + i * 0.004));
+  strip(paving, smooth(LAKE_TAIL_PATH), 2.0, 0.182);                             // continuous lakeside stone footpath round east tail of Tasik PMS
   strip(M.concreteLight, smooth(DITCH), 0.8, 0.115);
   strip(M.steelDark, smooth(DITCH), 0.42, 0.14);
   for (const [x, z, a, b] of SOIL) {
@@ -468,7 +488,39 @@ export function buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addP
     B.box(M.lampTube, 0.42, 0.08, 0.18, x - 0.8, 6.12, z + 1.6);
     addGlowPool(g, x - 2.5, z + 1.6, 12, M, 0.24);
   }
-  for (const [x, z, r] of HUTS) addWakafGazebo(g, x, -z, M, r, r > 2 ? 2.55 : 2.35);
+  // Pusat Islam SE car park (asphalt lot, kerbs, bays, cars and open road entrance; bay layout estimated)
+  const piGeo = new THREE.ExtrudeGeometry(new THREE.Shape(PI_SE_LOT.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: 0.13, bevelEnabled: false });
+  B.put(M.asphalt, piGeo.rotateX(-Math.PI / 2));
+  kerbLine(B, M, [[PI_KERB_X(117.2), 117.2], [69.5, 117.2]], 0.28);
+  kerbLine(B, M, [[55.4, 130.3], [76.2, 139.2], [PI_KERB_X(141.2), 141.2]], 0.28);
+  // Open west kerb of the east road for the Pusat Islam SE car park driveway (z = 123.5..135.5)
+  eachTriangle(root, 'Kerbs', (x, z) => !(x > 80.8 && x < 84.2 && z > 113.5 && z < 194.0));
+  kerbLine(B, M, [[PI_KERB_X(113.97), 113.97], [PI_KERB_X(123.5), 123.5]], 0.4);
+  kerbLine(B, M, [[PI_KERB_X(135.5), 135.5], [PI_KERB_X(193.52), 193.52]], 0.4);
+  const piCars = new THREE.Group();
+  // South-west row: 6 bays parallel to the lakeside kerb (clear of motorcycle shed end & walk route 707<->394)
+  const [sx0, sz0, sx1, sz1] = [58.0, 131.0, 74.8, 138.2], sL = Math.hypot(sx1 - sx0, sz1 - sz0), sux = (sx1 - sx0) / sL, suz = (sz1 - sz0) / sL, snx = suz, snz = -sux, sRy = Math.atan2(-suz, sux);
+  for (let i = 0; i <= 6; i++) {
+    const t = i * 2.75, lx = sx0 + sux * t + snx * 2.4, lz = sz0 + suz * t + snz * 2.4;
+    B.box(M.canvas, 0.1, 0.02, 4.7, lx, 0.136, lz, 0, sRy);
+    if (i < 6 && [0, 1, 3, 4, 5].includes(i)) {
+      const cx = sx0 + sux * (t + 1.37) + snx * 2.4, cz = sz0 + suz * (t + 1.37) + snz * 2.4;
+      addParkedCar(piCars, cx, -cz, sRy + (i % 2 ? Math.PI / 2 : -Math.PI / 2), [3, 6, 0, 10, 1, 14][i], M, cars);
+    }
+  }
+  // North row: 4 bays along z = 117.6..122.3 (clear of walk route 707<->394)
+  for (let i = 0; i <= 4; i++) {
+    const bx = 70.0 + i * 2.65;
+    B.box(M.canvas, 0.1, 0.02, 4.7, bx, 0.136, 120.0);
+    if (i < 4 && [0, 2, 3].includes(i)) addParkedCar(piCars, bx + 1.32, -120.0, i % 2 ? Math.PI / 2 : -Math.PI / 2, [2, 0, 8, 13][i], M, cars);
+  }
+  mergeInto(B, piCars);
+  B.rod(M.steelDark, [75.8, 0, 139.6], [75.8, 6.2, 139.6], 0.09, 8);
+  B.box(M.steelDark, 2, 0.09, 0.12, 75.8, 6.18, 139.6);
+  for (const s of [-0.85, 0.85]) B.box(M.lampTube, 0.42, 0.08, 0.18, 75.8 + s, 6.12, 139.6);
+  addGlowPool(g, 74, 131, 14, M, 0.18);
+
+  for (const [x, z, r] of [...HUTS, PI_WAKAF]) addWakafGazebo(g, x, -z, M, r, r > 2.2 ? 2.55 : 2.35);
   B.flush(g, '', [M.asphalt, M.canvas, M.lampTube, M.concreteLight, M.steelDark, paving, soil]);
   root.add(g);
 }

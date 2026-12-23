@@ -83,18 +83,40 @@ const signs = (makeCanvasTex) => {
     put('kedai', 0, 120, 400, 110, '#efe9d6', (w, h) => { g.strokeStyle = '#a08d5a'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12); text('KEDAI KOPERASI', w / 2, 56, 38, '#1c1a18'); text('POLITEKNIK MUADZAM SHAH', w / 2, 88, 21, '#1c1a18'); });
     put('mini', 410, 120, 230, 110, '#b3202a', (w) => { text('KOOP MINI', w / 2, 58, 36, '#1a1010'); text('KOPERASI POLITEKNIK', w / 2, 88, 15, '#f0dcd8'); });
     put('parcel', 0, 240, 640, 100, '#f2efe6', (w) => { g.fillStyle = '#1f3f8a'; g.fillRect(0, 84, w, 16); text('PUSAT PARCEL', w / 2, 66, 58, '#1f3f8a'); });
-    put('dobi', 0, 350, 640, 110, '#c9d2dc', (w, h) => { g.fillStyle = '#26357e'; g.fillRect(0, 78, w, h - 78); g.strokeStyle = '#c2353a'; g.lineWidth = 7; g.strokeRect(w / 2 - 110, 10, 220, 58); text('DOBI', w / 2, 56, 46, '#c2353a'); text('KOPERASI POLITEKNIK MUADZAM SHAH', w / 2, 101, 20, '#eef0f4'); });
+    put('dobi', 0, 350, 640, 110, '#dce2e8', (w, h) => {
+      g.fillStyle = '#24306e'; g.fillRect(0, 76, w, h - 76);
+      g.strokeStyle = '#c2353a'; g.lineWidth = 7; g.strokeRect(w / 2 - 122, 8, 244, 60);
+      text('COOP DOBI', w / 2, 54, 42, '#c2353a');
+      text('DIMILIKI OLEH : KOPERASI POLITEKNIK MUADZAM SHAH ROMPIN PAHANG BERHAD. (C1440)', w / 2, 99, 13, '#f0f3f7');
+    });
     put('bizz', 0, 470, 1024, 160, '#f0ede4', (w, h) => { g.fillStyle = '#a9352b'; g.fillRect(0, h - 22, w, 22); text('BIZZ MALL', w / 2, 112, 116, '#a9352b'); });
-    put('wash', 660, 0, 150, 450, '#6d6b69', (w) => {
+    put('wash', 660, 0, 150, 450, '#7c7b77', (w) => {
       for (const [y, t] of [[0, 'DRYER 13 KG'], [225, 'WASHER 13 KG']]) {
-        g.fillStyle = '#6d6b69'; g.fillRect(0, y, w, 225); g.strokeStyle = '#3f3e3d'; g.lineWidth = 3; g.strokeRect(1, y + 1, w - 2, 222);
-        g.fillStyle = '#2b3b8f'; g.fillRect(4, y + (y ? 190 : 6), w - 8, 26); text(t, w / 2, y + (y ? 210 : 26), 18, '#e8b7bd');
-        g.fillStyle = '#b9b9b7'; g.beginPath(); g.arc(w / 2, y + 112, 54, 0, 7); g.fill(); g.fillStyle = '#1b1c1e'; g.beginPath(); g.arc(w / 2, y + 112, 42, 0, 7); g.fill();
-        g.fillStyle = y ? '#d5744c' : '#4a8fb0'; g.fillRect(w / 2 - 13, y + 104, 26, 14);
-        g.fillStyle = '#d6d6d2'; g.fillRect(36, y + (y ? 14 : 188), 78, 20);
+        g.fillStyle = '#858480'; g.fillRect(0, y, w, 225); g.strokeStyle = '#484745'; g.lineWidth = 3; g.strokeRect(1, y + 1, w - 2, 222);
+        g.fillStyle = '#2552b0'; g.fillRect(4, y + (y ? 186 : 6), w - 8, 30);
+        text(t, w / 2, y + (y ? 208 : 27), 17, '#ffffff');
+        g.fillStyle = '#d4d5d2'; g.beginPath(); g.arc(w / 2, y + 106, 54, 0, 7); g.fill();
+        g.strokeStyle = '#5c5d5e'; g.lineWidth = 3; g.stroke();
+        g.fillStyle = y ? '#d8dfd8' : '#262b2e'; g.beginPath(); g.arc(w / 2, y + 106, 42, 0, 7); g.fill();
+        g.fillStyle = y ? '#e07c48' : '#3a8bc2'; g.fillRect(w / 2 - 18, y + 98, 36, 12);
+        g.fillStyle = '#d8d8d4'; g.fillRect(10, y + (y ? 10 : 184), w - 20, 26);
+        g.fillStyle = '#2d2f33'; g.fillRect(w - 34, y + (y ? 14 : 188), 20, 18);
       }
     });
     put('blok2', 0, 640, 120, 190, '#e0b21e', (w, h) => { g.strokeStyle = '#2b2620'; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12); text('BLOK', w / 2, 54, 32, '#1f1b16'); text('2', w / 2, 164, 118, '#1f1b16'); });
+    put('token', 140, 640, 160, 320, '#2754a8', (w, h) => {
+      g.fillStyle = '#f2f0e8'; g.fillRect(8, 8, w - 16, 84); text('TOKEN', w / 2, 42, 24, '#24306e'); text('CHANGER', w / 2, 72, 18, '#c2353a');
+      g.fillStyle = '#f0cc2e'; g.fillRect(10, 98, w - 20, 48); g.fillStyle = '#1e2228'; g.fillRect(46, 116, 68, 12);
+      g.fillStyle = '#2754a8'; g.fillRect(8, 152, w - 16, 26); text('ACCEPT NOTE', w / 2, 171, 16, '#ffffff');
+      g.fillStyle = '#eef2f6'; g.fillRect(12, 182, w - 24, 82);
+      text('RM1 = 1x', w / 2, 202, 15, '#1c2430'); text('RM5 = 5x', w / 2, 222, 15, '#1c2430'); text('RM10 = 10x', w / 2, 242, 15, '#1c2430'); text('RM20 = 20x', w / 2, 260, 14, '#1c2430');
+      g.fillStyle = '#d8dce0'; g.fillRect(52, 274, 56, 30);
+    });
+    put('dobi_info', 320, 640, 220, 240, '#eceae4', (w, h) => {
+      g.fillStyle = '#2b5ca8'; g.fillRect(10, 10, 92, 74); g.fillStyle = '#3674b5'; g.fillRect(114, 10, 96, 74);
+      g.fillStyle = '#22262a'; g.fillRect(10, 98, 92, 130); g.fillStyle = '#8c2828'; g.fillRect(114, 98, 96, 130);
+      g.fillStyle = '#f0eee8'; for (let r = 0; r < 5; r++) { g.fillRect(18, 116 + r * 20, 76, 8); g.fillRect(122, 116 + r * 20, 80, 8); }
+    });
     put('kiosk', 830, 0, 160, 450, '#1c1d20', (w, h) => { g.strokeStyle = '#49b36a'; g.lineWidth = 9; g.strokeRect(5, 5, w - 10, h - 10); g.fillStyle = '#5a676e'; g.fillRect(24, 60, w - 48, 120); g.fillStyle = '#e6e4de'; g.fillRect(24, 200, 62, 72); g.fillRect(24, 292, w - 48, 74); text('CARD', w / 2, 414, 30, '#e6e4de'); });
   });
   return { map, cell };
@@ -227,11 +249,7 @@ function buildMall(M, W, wall, S, post, makeBatch) {
   B.box(M.concreteDark, 0.05, 1.35, 3.3, X + 0.04, 1.9, 11.4); shutter(11.4, 2.35, 2.85); B.box(M.tileFloor, 0.62, 0.07, 3.5, X + 0.32, 1.16, 11.4);
   for (const v of [10.1, 11.4, 12.7]) B.box(M.steelDark, 0.44, 0.3, 0.05, X + 0.24, 0.98, v);
   P('parcel', X + 0.12, 11.4, 1, 0, 3.4, 0.54, 3);
-  // laundry bay: five stacked machines in a dark niche
-  B.box(M.concreteDark, 0.05, 2.5, 3.9, X + 0.03, 1.4, 16);
-  for (let i = 0; i < 5; i++) P('wash', X + 0.1, 16 + (i - 2) * 0.74, 1, 0, 0.72, 2.16, 0.16);
-  P('dobi', X + 0.12, 16, 1, 0, 3.5, 0.6, 2.95);
-  B.box(M.brownRail, 0.42, 0.06, 2.1, X + 1.7, 0.6, 16); for (const v of [15.2, 16.8]) B.box(M.steelDark, 0.36, 0.44, 0.06, X + 1.7, 0.36, v);
+  shutter(16, 0.14, 2.8);                                                        // the real laundry (Coop Dobi) stands on the SW edge of the car park
   for (const v of [-9, 0, 9, 16]) B.box(M.lampTube, 0.12, 0.05, 1.2, 15.2, E - 0.16, v);
   return kit;
 }
@@ -342,7 +360,13 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
       row(s(edge[i], edge[i - 1]), s(edge[i - 1], edge[i]), d - 0.3, full);
     }
   }
-  for (const { pts, open } of LOTS) { pave(pts); kerbLine(B, M, [...pts.slice(open), ...pts.slice(0, open)], 0.36); }
+  for (const [li, { pts, open }] of LOTS.entries()) {
+    pave(pts);
+    if (li === 1) {                                                              // leave opening on the SW kerb for the Coop Dobi laundry pavilion
+      kerbLine(B, M, [pts[1], pts[2], pts[3], pts[4], [266.6, 30.7]], 0.36);
+      kerbLine(B, M, [[271.3, 35.6], pts[5], pts[0]], 0.36);
+    } else kerbLine(B, M, [...pts.slice(open), ...pts.slice(0, open)], 0.36);
+  }
   pave(WOMEN); row([121.6, -5.5], [97.6, -1.4], 4.8, 6);
   if (W.lot) { const l = new THREE.Group(); l.position.set(LOT_AT[0], 0, LOT_AT[1]); addParts(l, W.lot, ''); g.add(l); } else addWalkwaySegment(g, SLOPE[0][0], -SLOPE[0][1], SLOPE[1][0], -SLOPE[1][1], M, { bright: true, width: 2.35 });
   for (const p of SHEDLOT) pave(p);
@@ -375,7 +399,53 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
     for (const s of [-1, 1]) for (const u of [-2.8, 0, 2.8]) { const [a, b] = F.P(u, s * (d / 2 + 0.03)); B.box(M.brownRail, 0.95, 0.6, 0.06, a, 2.15, b, 0, F.ry); B.box(M.louver, 0.8, 0.46, 0.08, a, 2.15, b, 0, F.ry); }
     const [a, b] = F.P(w / 2 + 0.03, 0); B.box(M.brownRail, 0.06, 2.05, 0.95, a, 1.05, b, 0, F.ry);
   }
-  B.flush(g, '', [M.asphalt, M.canvas, post, M.concreteLight]);
+  // Standalone Coop Dobi self-service laundry pavilion along the SW edge of Bizz Mall car park (from owner's photos; roof pitch & rear depth estimated)
+  {
+    const FD = frame(269.15, 32.55, 45.93), F0 = 0.30, H0 = 3.32;                // +u SE along kerb, -v NE front into car park, +v SW towards Block 6
+    const metalRoof = new THREE.MeshStandardMaterial({ color: 0xb4b8bc, roughness: 0.48, metalness: 0.28, side: THREE.DoubleSide });
+    patch(metalRoof, { kind: K.METAL_DECK, p: [-1, ...FD.D(0, 1), 0] });
+    const greyScreen = new THREE.MeshStandardMaterial({ color: 0x9fa3a6, roughness: 0.56, metalness: 0.22 });
+    patch(greyScreen, { kind: K.GENERIC });
+    const boxD = (mat, w, h, d, u, y, v, rx = 0) => { const [x, z] = FD.P(u, v); B.box(mat, w, h, d, x, y, z, rx, FD.ry); };
+    const postD = (name, u, v, du, dv, w, h, y) => { const [x, z] = FD.P(u, v), [ox, oz] = FD.D(du, dv); P(name, x, z, ox, oz, w, h, y); };
+    // Smooth grey cement raised floor slab + side & rear plaster walls + enclosed rear machine housing
+    boxD(M.screed, 6.1, F0, 3.6, 0.4, F0 / 2, 0.05);
+    boxD(M.whiteWall, 4.9, H0 - F0, 0.92, -0.05, (H0 + F0) / 2, 1.32);           // back wall & rear housing for the 5 stacked machines
+    boxD(M.whiteWall, 0.16, H0 - F0, 2.95, -2.42, (H0 + F0) / 2, 0.32);          // right inner wall (NW)
+    boxD(M.whiteWall, 0.16, H0 - F0, 2.95, 2.32, (H0 + F0) / 2, 0.32);           // left inner wall (SE)
+    // Five stacked LG 13 KG washer-dryers recessed in dark trim along the back wall
+    boxD(M.concreteDark, 4.04, 2.28, 0.06, -0.05, F0 + 1.14, 0.85);
+    for (let i = 0; i < 5; i++) postD('wash', -1.61 + i * 0.78, 0.81, 0, -1, 0.76, 2.18, F0 + 0.02);
+    // Blue-and-yellow token changer mounted on the right inner wall (-u) + instructional posters on both inner walls
+    boxD(M.steelDark, 0.14, 1.28, 0.54, -2.27, F0 + 0.64, -0.52);
+    postD('token', -2.19, -0.52, 1, 0, 0.52, 1.24, F0 + 0.02);
+    postD('dobi_info', -2.33, 0.22, 1, 0, 0.86, 0.96, F0 + 0.95);
+    postD('dobi_info', 2.23, 0.22, -1, 0, 0.86, 0.96, F0 + 0.95);
+    // Front-right white horizontal-louvered wing screen (NW edge)
+    boxD(M.whiteWall, 0.12, H0 - F0, 0.66, -2.42, (H0 + F0) / 2, -1.44);
+    for (let i = 0; i < 14; i++) boxD(M.concreteLight, 0.16, 0.05, 0.54, -2.42, F0 + 0.24 + i * 0.19, -1.44, 0.25);
+    // Left corrugated grey metal privacy screen (SE edge, Hostel Block 6 visible behind it)
+    boxD(greyScreen, 0.12, H0 - F0, 0.66, 2.32, (H0 + F0) / 2, -1.44);
+    boxD(greyScreen, 1.12, H0 - F0 - 0.1, 0.1, 2.88, (H0 + F0) / 2, -0.15);
+    for (let i = 0; i < 14; i++) boxD(M.concreteLight, 1.06, 0.03, 0.13, 2.88, F0 + 0.2 + i * 0.2, -0.15);
+    // Wooden slatted waiting bench & small folding table on the left front apron
+    boxD(M.brownRail, 1.25, 0.06, 0.44, 2.86, F0 + 0.46, -1.25);
+    for (const du of [-0.54, 0.54]) for (const dv of [-0.16, 0.16]) boxD(M.steelDark, 0.05, 0.45, 0.05, 2.86 + du, F0 + 0.23, -1.25 + dv);
+    boxD(M.concreteLight, 0.82, 0.04, 0.52, 2.88, F0 + 0.72, -0.62);
+    for (const du of [-0.35, 0.35]) for (const dv of [-0.21, 0.21]) boxD(M.steelDark, 0.035, 0.72, 0.035, 2.88 + du, F0 + 0.36, -0.62 + dv);
+    // Front fascia signboard (COOP DOBI) & steel support posts + sloping corrugated metal canopy roof + interior light
+    boxD(M.concreteLight, 4.74, 0.68, 0.08, -0.05, 3.02, -1.60);
+    postD('dobi', -0.05, -1.65, 0, -1, 4.7, 0.66, 2.69);
+    for (const u of [-2.42, 2.32, 3.38]) { const [px, pz] = FD.P(u, -1.65); B.rod(M.steelDark, [px, F0, pz], [px, 3.44, pz], 0.055, 6); }
+    const roofSlope = Math.atan2(0.28, 4.2);
+    boxD(M.steelDark, 6.2, 0.09, 0.09, 0.42, 3.41, -1.65);
+    boxD(M.steelDark, 6.2, 0.09, 0.09, 0.42, 3.34, 0.25);
+    boxD(metalRoof, 6.5, 0.11, 4.2, 0.42, 3.53, -0.05, roofSlope);
+    boxD(M.lampTube, 1.8, 0.06, 0.14, -0.05, 3.30, -0.32);
+    const [gx, gz] = FD.P(-0.05, -0.9);
+    addGlowPool(g, gx, gz, 6.2, M, F0 + 0.04);
+  }
+  B.flush(g, '', [M.asphalt, M.canvas, post, M.concreteLight, M.screed, M.lampTube]);
   for (const [x, z] of [WEST.P(MOUTH[0], -7), WEST.P(MOUTH[0], 6), EAST.P(MOUTH[0], -7), EAST.P(MOUTH[0], 6), MALL.P(15.4, 14), MALL.P(15.4, 0), MALL.P(-1, -25)]) addGlowPool(g, x, z, 5.5, M);
   for (const [x, z] of [[137.2, -22.3], [110, -5], [92.3, -2.4], [125.5, -2], [182, 48.5], [210.5, 27.6], [250, -22], [168.3, 55], [168, -102.8], [180, -97.7], [206, -85], SIDE.P(-14, 12), SIDE.P(3, 12)]) addGlowPool(g, x, z, 5, M);
   root.add(g);
@@ -405,7 +475,7 @@ export function placeKamsisProps(S, buf) {
       if (buf[o + 1] < -5 || x < 90 || x > 296 || z < -122 || z > 205) continue;
       if (z < -26 && x > 143 && x < 226) { placeAtShed(kind, buf, o, walk); continue; }
       if (z < -62) continue;
-      if (insideBuilding(x, z, kind === 'PROTO_ac_unit' ? 4 : tree ? 2.4 : 0.4) || (x > 90 && x < 97.5 && z > -9 && z < 4.4) || (x > 96 && x < 123 && z > (tree ? -2 : 1) && z < 4.8) || STORES.some((s) => Math.hypot(x - s[0], z - s[1]) < (tree ? 9 : 5.6))) { buf[o + 1] = -40; continue; }
+      if (insideBuilding(x, z, kind === 'PROTO_ac_unit' ? 4 : tree ? 2.4 : 0.4) || Math.hypot(x - 269.15, z - 32.55) < 5.5 || (x > 90 && x < 97.5 && z > -9 && z < 4.4) || (x > 96 && x < 123 && z > (tree ? -2 : 1) && z < 4.8) || STORES.some((s) => Math.hypot(x - s[0], z - s[1]) < (tree ? 9 : 5.6))) { buf[o + 1] = -40; continue; }
       if (/^PROTO_car/.test(kind) && x > OLD_LOT[0] && x < OLD_LOT[1] && z > OLD_LOT[2] && z < OLD_LOT[3]) { buf[o + 1] = -40; continue; }
       const lot = [...PAVED, WOMEN, ROADSIDE].findIndex((p) => inPoly(p, x, z) || (tree && p.some((q, j) => { const r = p[(j + 1) % p.length], L = Math.hypot(r[0] - q[0], r[1] - q[1]), t = ((x - q[0]) * (r[0] - q[0]) + (z - q[1]) * (r[1] - q[1])) / L; return t > 0 && t < L && Math.abs((x - q[0]) * (r[1] - q[1]) - (z - q[1]) * (r[0] - q[0])) / L < 1.6; })));
       if (lot >= 0) {
