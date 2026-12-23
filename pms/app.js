@@ -52,6 +52,8 @@ const QUALITY = {
   mid: { label: '标准', dpr: 1.5, shadow: 1024, palms: 8000, palmShadow: false, near: 420, far: 2200, leaves: 0.85, detail: 650, mirror: 0.4, mirrorFar: 600, mirrorEvery: 2 },
   high: { label: '高', dpr: 2, shadow: 2048, palms: Infinity, palmShadow: true, near: 700, far: Infinity, leaves: 1, detail: 1000, mirror: 0.6, mirrorFar: Infinity, mirrorEvery: 1 },
 };
+// phones: no second drawing for the lake reflection (it needs nearly every shader twice; the water still mirrors the sky)
+if (IS_MOBILE) { QUALITY.mid.mirror = 0; Object.assign(QUALITY.high, { mirror: 0, palmShadow: false, near: 420 }); }
 // v13 auto quality: steps from lightest to richest; the viewer measures real frame times and moves
 // down a step below ~25 fps, up a step after a few seconds at ~50+ fps (never back above a step that was too slow)
 const QUALITY_MODES = { auto: '自动', low: '省电', mid: '标准', high: '高' };
@@ -61,7 +63,8 @@ const LADDER = (() => {
   // reflection (same cost as before v13's visual pass): it is switched on only when there is headroom
   const raw = [['min', 0.75, 0], ['low', 1, 0], ['mid', 1, 0], ['mid', 1, 0.4], ['mid', 1.5, 0.4], ['high', 1.5, 0.6], ['high', 2, 0.6]];
   const out = [];
-  for (const [q, d, mirror] of raw) {
+  for (const [q, d, m] of raw) {
+    const mirror = IS_MOBILE ? 0 : m;
     const dpr = Math.min(d, dprMax);
     if (!out.some((o) => o.q === q && o.dpr === dpr && o.mirror === mirror)) out.push({ q, dpr, mirror });
   }
@@ -127,9 +130,11 @@ if (!STR[state.lang]) state.lang = 'zh';
 const t = (k) => STR[state.lang][k] ?? STR.zh[k] ?? k;
 const tx = (zh, ...a) => tr(zh, state.lang, ...a);          // any Chinese text of the page or scene.json in the chosen language
 let walk = null;
+// v16: what happened when the browser threw the picture away (see watchContext); lives as long as the tab
+function lostInfo() { try { return JSON.parse(sessionStorage.getItem('pms3d.lost')) || {}; } catch { return {}; } }
 const auto = {
   level: clamp(store.get('autoLevel', LADDER.findIndex((o) => o.q === (IS_MOBILE ? 'mid' : 'high'))), 0, LADDER.length - 1),
-  ceil: LADDER.length - 1, sum: 0, n: 0, good: 0,
+  ceil: Math.min(LADDER.length - 1, lostInfo().cap ?? 99), sum: 0, n: 0, good: 0,
   last: performance.now() + 3000,       // no judging in the first seconds (downloads, shader compiles)
 };
 // effective settings: a fixed preset, or the auto step (its preset with the step's pixel ratio)
@@ -288,6 +293,12 @@ renderer.toneMapping = THREE.AgXToneMapping;
     renderer.toneMapping = THREE.CustomToneMapping;
   }
 }
+let preparing = 0, ready = false;           // see prepareShaders
+const shaderErrors = [];                   // named in the quality panel, so that a photo of the screen tells what is wrong
+renderer.debug.onShaderError = (gl, program, vs, fs) => {
+  const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].join(' ').trim();
+  shaderErrors.push(log.slice(0, 90)); console.error('shader', log);
+};
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;     // v13: redrawn only when the view or the scene changes (frame())
@@ -365,7 +376,16 @@ function sampleTimePreset(P, hour) {
   };
 }
 let _pmremT = 0;
+let lampsOn = -1;
 function applyLook(skipPmrem = false) {
+  setLook(skipPmrem);
+  // the number of lamps that are on is built into every shader: prepare the new set in small groups too
+  let n = 0;
+  scene.traverseVisible((o) => { if (o.isLight) n++; });
+  if (n !== lampsOn && ready) prepareShaders(true);
+  lampsOn = n;
+}
+function setLook(skipPmrem) {
   const P = S.presets;
   const W = P.weather[state.weather];
   let T, lit, shade, isNight;
@@ -832,14 +852,74 @@ function updateLod(force) {
 }
 
 // ---------------------------------------------------------------- quality, toggles
+// A phone cannot take all shaders at once. They are prepared in small groups while the last picture stays on screen;
+// the set for the old setting is given back first.
+async function prepareShaders(fresh) {
+  const run = ++preparing, all = new Map();
+  scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) for (const m of [].concat(o.material)) if (!all.has(m)) all.set(m, o); });
+  if (fresh) for (const m of all.keys()) m.dispose();
+  const objs = [...new Set(all.values())], step = IS_MOBILE ? 24 : 1e9;
+  const note = ready && setTimeout(() => toast(tx('正在准备画面…'), 60000), 500);
+  try {
+    for (const rt of mirror.rt ? [null, mirror.rt] : [null]) for (let i = 0; i < objs.length; i += step) {
+      const part = objs.slice(i, i + step);
+      if (rt && rt !== mirror.rt) break;                         // resized or switched off meanwhile
+      renderer.setRenderTarget(rt);
+      const done = renderer.compileAsync({ traverse: (f) => part.forEach(f), traverseVisible() {} }, camera, scene);
+      renderer.setRenderTarget(null);
+      await done;
+      if (run !== preparing) { clearTimeout(note); return; }                             // another setting was chosen in the meantime
+    }
+  } catch (e) { console.warn('shaders', e); }
+  clearTimeout(note);
+  if (note && $('#toast').textContent === tx('正在准备画面…')) $('#toast').hidden = true;
+  if (run === preparing) { preparing = 0; auto.last = performance.now(); auto.sum = auto.n = 0; shadowDirty = true; mirror.key = ''; wake(); }
+}
+
+// The browser can take the graphics memory away (too little of it, or the phone was used for something else). three.js
+// goes on, but everything that was drawn once is gone: sky light, soft shade. So the page starts again at the same place,
+// one quality step lower if it happened while the map was in use.
+function watchContext() {
+  let seen = performance.now(), gone = false;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { seen = performance.now(); if (gone) again(); } });
+  const again = () => {
+    const was = lostInfo(), now = Date.now(), times = (was.times || []).filter((x) => now - x < 180000);
+    if (times.length >= 3) { const why = tx('手机的图形内存不够。请关掉其他网页或应用，再重新打开地图。'); if ($('#loading')) fail(why); else toast(why, 60000); return; }
+    const lower = gone === 'used', info = { n: (was.n || 0) + 1, times: [...times, now], cap: was.cap, time: state.time, weather: state.weather, told: false, lower };
+    if (lower) {
+      if (state.quality === 'high') store.set('quality2', 'mid');
+      else if (state.quality === 'mid') store.set('quality2', 'low');
+      else { info.cap = Math.max(0, auto.level - 1); store.set('autoLevel', info.cap); store.set('quality2', 'auto'); }
+    }
+    try { sessionStorage.setItem('pms3d.lost', JSON.stringify(info)); } catch { return; }   // cannot count: do not risk a loop
+    if (ready) {
+      const r = (v, d = 1) => +v.toFixed(d), hour = state.sunHour === null ? '' : ',' + state.sunHour;
+      if (walk?.active) history.replaceState(null, '', `#walk=${r(walk.pos.x)},${r(-walk.pos.z)},${r(walk.yaw, 3)},${r(walk.pitch, 3)}${hour}`);
+      else if (!/^#[por]=/.test(location.hash)) {
+        const p = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), c = controls.target;
+        history.replaceState(null, '', `#cam=${r(c.x)},${r(c.y)},${r(c.z)},${r(p.radius)},${r(p.phi, 3)},${r(p.theta, 3)}${hour}`);
+      }
+    }
+    location.reload();
+  };
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    gone = document.hidden || performance.now() - seen < 3000 && seen > 5000 ? 'away' : 'used';
+    if (!document.hidden) setTimeout(again, 400);
+  });
+}
+
 function applyQuality() {
-  const q = Q = qNow();
+  const q = Q = qNow(), mirrorBefore = !!mirror.rt;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.dpr));
   shadowDirty = true; detail.key = ''; wake();
   mirror.scale = q.mirror || 0; mirror.far = q.mirrorFar || Infinity; mirror.every = q.mirrorEvery || 1;
   sizeMirror();
   onResize();
-  sun.castShadow = q.shadow > 0;
+  // without shadows the light keeps its place in the shaders and the shadow is only faded out: switching between the
+  // settings then needs no new shaders, which is what made phones drop the picture
+  sun.castShadow = true;
+  sun.shadow.intensity = q.shadow > 0 ? 1 : 0;
+  if (!q.shadow && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   if (q.shadow && sun.shadow.mapSize.x !== q.shadow) {
     sun.shadow.mapSize.set(q.shadow, q.shadow);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
@@ -856,6 +936,7 @@ function applyQuality() {
   updateLod(true);
   $$('#qualitySeg button').forEach((b) => b.classList.toggle('on', b.dataset.k === state.quality));
   store.set('quality2', state.quality);
+  if (ready && mirror.rt && !mirrorBefore) prepareShaders(false);
 }
 
 // v13: small things vanish (and stop casting shadows) when the camera is far from what it looks at
@@ -1991,6 +2072,7 @@ let frames = 0, fpsT = performance.now(), lastDraw = 0, lastActive = false;
 const shadowAt = new THREE.Vector4(1e9, 0, 0, 0);
 controls.addEventListener('change', wake);
 function frame(now) {
+  if (preparing || renderer.getContext().isContextLost()) return;
   SHARED.uTime.value = now / 1000;
   if (fly) wake();
   const walking = !!(walk && walk.step(now));
@@ -2042,7 +2124,7 @@ function frame(now) {
   const active = now - wakeT < 700;
   const animated = rain.mesh.visible || routeFx.group.children.length > 0 || !!state.sel || !!state.selPlace;
   if (!active && now - lastDraw < (animated ? 33 : 125)) { lastActive = false; return; }
-  if (sun.castShadow && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > 2 * texel
+  if (Q.shadow && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > 2 * texel
       || Math.abs(t.y - shadowAt.y) > 2 * texel || Math.abs(t.z - shadowAt.z) > 2 * texel)) {
     renderer.shadowMap.needsUpdate = true;
     shadowAt.set(t.x, t.y, t.z, half);
@@ -2061,7 +2143,8 @@ function frame(now) {
       const st = LADDER[auto.level];
       const mode = state.quality === 'auto' ? tx('自动（{0}）', tx(QUALITY[st.q].label) + (st.mirror ? tx('＋倒影') : '')) + ' · ' : '';
       const fps = now - wakeT < 1000 ? `${Math.round(frames * 1000 / (now - fpsT))} fps` : tx('静止时降帧省电');
-      $('#perf').textContent = `${mode}${fps} · ${tx('{0} M 三角面 · {1} 次绘制 · 像素比 {2}', (i.triangles / 1e6).toFixed(2), i.calls, renderer.getPixelRatio())}`;
+      $('#perf').textContent = `${mode}${fps} · ${tx('{0} M 三角面 · {1} 次绘制 · 像素比 {2}', (i.triangles / 1e6).toFixed(2), i.calls, renderer.getPixelRatio())}`
+        + (lostInfo().n ? ' · ' + tx('画面重置 {0} 次', lostInfo().n) : '') + (shaderErrors.length ? ` · ⚠ ${shaderErrors.length}: ${shaderErrors[0]}` : '');
     }
     frames = 0; fpsT = now;
   }
@@ -2099,6 +2182,7 @@ async function main() {
     oldKamsis ? null : fetchBuf(DATA + 'kamsis.glb', () => {}).catch((e) => (console.warn('kamsis.glb', e), null)),
   ]);
   $('#loadText').textContent = tx('正在解压模型…');
+  watchContext();
   const loader = new GLTFLoader();
   const draco = new DRACOLoader().setDecoderPath({js:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'),wasm:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm')});
   loader.setDRACOLoader(draco);
@@ -2118,23 +2202,19 @@ async function main() {
     if (names.includes('MAT_Water')) mirror.box.expandByObject(o);
   });
   setupInstances(protos.scene, new Float32Array(ib));
-  SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6);
+  SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6, IS_MOBILE ? 4 : 6);
   buildLabels();
   buildRouteGraph();
   wireUI();
   applyQuality();
   applyToggles();
+  { const lost = lostInfo(); if (lost.told === false) { state.time = lost.time || state.time; state.weather = lost.weather || state.weather; } }
   applyLook();
 
   homeView(true);
   // compile shaders before the first frame (avoids a long stall on the first draw)
-  if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
-  if (renderer.compileAsync && mirror.rt) {   // v13: the reflection draws without tone mapping: own shader variants
-    renderer.setRenderTarget(mirror.rt);
-    const done = renderer.compileAsync(scene, camera);
-    renderer.setRenderTarget(null);
-    await done;
-  }
+  await prepareShaders(false);          // with the lake reflection: it draws without tone mapping and needs its own variants
+  ready = true;
   renderer.setAnimationLoop(frame);
   $('#loadBar').style.width = '100%';
   $('#loading').classList.add('done');
@@ -2186,6 +2266,11 @@ async function main() {
   };
   addEventListener('hashchange', openHash);
   openHash();
+  const lost = lostInfo();
+  if (lost.told === false) {              // started again by watchContext: same time of day, and say what happened
+    if (lost.lower) toast(tx('手机刚才清掉了画面，已自动恢复，画质调低了一级。'), 6000);
+    lost.told = true; try { sessionStorage.setItem('pms3d.lost', JSON.stringify(lost)); } catch { /* told again */ }
+  }
   setTimeout(() => walk.prepare(), 1800);
   window.__pms = { THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk };
 }

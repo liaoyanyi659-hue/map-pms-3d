@@ -28,7 +28,7 @@ export function surfaceUniforms(kind, surf) {
 }
 // v16 soft shade: the finished campus is drawn once from straight above, height as colour, and blurred twice.
 // box = x0, z0, width, depth in metres; the shader (pmsShade) turns the heights into missing sky light
-export function bakeShade(renderer, root, box, pxPerM) {
+export function bakeShade(renderer, root, box, pxPerM, ring = 6) {
   const w = Math.round(box.z * pxPerM), h = Math.round(box.w * pxPerM), hidden = [];
   const target = () => new T.WebGLRenderTarget(w, h, {depthBuffer:true, magFilter:T.LinearFilter, minFilter:T.LinearFilter, generateMipmaps:false});
   const raw = target(), out = target(), scene = new T.Scene(), parent = root.parent;
@@ -53,7 +53,7 @@ export function bakeShade(renderer, root, box, pxPerM) {
     vertexShader:'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader:`varying vec2 u; uniform sampler2D tH; uniform vec2 px;
       float mean(float R) { float s = 0., n = 0.;
-        for (int i = -6; i <= 6; i++) for (int j = -6; j <= 6; j++) { vec2 d = vec2(i, j) / 6.; float k = max(0., 1.1 - dot(d, d)); s += k * texture2D(tH, u + d * R * px).r; n += k; }
+        for (int i = -${ring}; i <= ${ring}; i++) for (int j = -${ring}; j <= ${ring}; j++) { vec2 d = vec2(i, j) / ${ring}.; float k = max(0., 1.1 - dot(d, d)); s += k * texture2D(tH, u + d * R * px).r; n += k; }
         return s / n; }
       void main(){ gl_FragColor = vec4(mean(.7), mean(2.5), mean(9.), 1.); }`}));
   quad.frustumCulled = false;
