@@ -10,7 +10,7 @@ import { frame, hip, eachTriangle } from 'pms/v16_quarters.js';
 export const HOSTELS = [
   ['BLD_Building_34', 113.6, 154.6, -4, 'A'], ['BLD_Building_35', 158, 149.6, 164, 'B'], ['BLD_Building_31', 203.7, 135.7, -20, 'C'], ['BLD_Building_32', 244.8, 115.2, 149, 'D'],
   ['BLD_Building_27', 115, 31.6, -8, '1'], ['BLD_roof_021h_hostel', 161.3, 19.3, 162, '2'], ['BLD_Building_26', 199.7, -8.2, 145, '3'],
-  ['BLD_roof_023h_hostel', 227.1, -50.1, -52, '4'], ['BLD_Building_23', 255.1, -88.3, 117, '5'], ['BLD_Building_29', 263.7, 58.1, 136, '6'],
+  ['BLD_roof_023h_hostel', 227.1, -50.1, -52, '4'], ['BLD_Building_23', 255.1, -88.3, 117, '5'], ['BLD_Building_29', 264.3, 57, 142, '6'],
 ].map(([k, x, z, t, n]) => ({ k, x, z, t, n, F: frame(x, z, t) }));
 export const insideHostel = (x, z, m = 0) => HOSTELS.some(({ F }) => { const [u, v] = F.inv(x, z); return Math.abs(u) < 14.2 + m && Math.abs(v) < 27 + m; });
 

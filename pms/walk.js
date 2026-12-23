@@ -15,7 +15,7 @@ function defaultSpots(anchors = {}) {
     pi: anchors.pi
       ? { ...anchors.pi, pitch: 0.08 }
       : { x: 52.0, y: 0.24, z: 95.0, yaw: lookYaw(52.0, 95.0, 38.0, 88.0), pitch: 0.08 },
-    jrkv: { x: 184.5, y: 0.16, z: -190.5, yaw: lookYaw(184.5, -190.5, 174.0, -193.0), pitch: 0.06 },
+    jrkv: { x: 183.8, y: 0.2, z: -178.2, yaw: lookYaw(183.8, -178.2, 170.0, -190.0), pitch: 0.06 },
     // v16.2: indoors - cafeteria, Cafe Akademik and the Dewan Besar hall
     cafe: anchors.cafe ? { ...anchors.cafe, pitch: 0.06 } : { x: 102, y: 0.28, z: 88, yaw: lookYaw(102, 88, 130, 90), pitch: 0.06 },
     atas: anchors.atas ? { ...anchors.atas, pitch: 0.06 } : { x: 136, y: 0.28, z: -245, yaw: lookYaw(136, -245, 150, -250), pitch: 0.06 },

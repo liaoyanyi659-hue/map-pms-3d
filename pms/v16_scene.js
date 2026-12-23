@@ -15,6 +15,7 @@ import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
 import { buildJkm, placeJkmProps } from 'pms/v16_jkm.js';
 import { buildHostels, placeHostelProps } from 'pms/v16_hostels.js';
 import { buildKamsis, placeKamsisProps } from 'pms/v16_kamsis.js';
+import { buildJRKV, placeJRKVProps } from 'pms/v16_jrkv.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -2224,215 +2225,6 @@ function replaceKamsisCourtWithSeatingLawn(root, M) {
   root.add(g);
 }
 
-// === PHOTO 2 & PHOTO 3 REMAKE: Iconic Fan-Shaped JRKV (BLD_roof_048_jrkv) + 2-Storey Circular Open-Air Rotunda Amphitheatre ===
-function remakeJRKVComplex(root, M, patch, K) {
-  const jrkv = root.getObjectByName('BLD_roof_048_jrkv');
-  if (!jrkv) return;
-  // Remove old lumpy 4-storey blob completely so JRKV pin & picking match the crisp new fan architecture!
-  const oldM = [];
-  jrkv.traverse((o) => { if (o !== jrkv && o.isMesh) oldM.push(o); });
-  for (const m of oldM) m.parent?.remove(m);
-
-  const g = new THREE.Group();
-  g.name = 'V16_JRKV_FanComplex';
-  // Origin at the exact center of the iconic Circular 2-Storey Open-Air Rotunda!
-  const rotBx = 178.0, rotBy = 192.0;
-  g.position.copy(b2t(rotBx, rotBy, 0));
-
-  // Crisp mullioned multi-pane JRKV studio window texture (glows warmly at night!)
-  const winTex = makeCanvasTex(256, 128, (c, w, h) => {
-    c.fillStyle = '#1c2832'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#d4d6d2'; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6);
-    c.fillStyle = '#c0c6ca';
-    for (let i = 1; i < 4; i++) c.fillRect((i / 4) * w - 2.5, 4, 5, h - 8);
-    c.fillRect(4, h * 0.44, w - 8, 5);
-  });
-  const jrkvWinMat = new THREE.MeshStandardMaterial({
-    map: winTex, roughness: 0.18, metalness: 0.2,
-    emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0.0,
-  });
-  jrkvWinMat.userData.v16Night = 'glass';
-  patch(jrkvWinMat, { kind: K.GENERIC });
-
-  // --- PART 1: ICONIC 2-STOREY CIRCULAR OPEN-AIR COLONNADED ROTUNDA AMPHITHEATRE (Photo 2 left-center & Photo 3 center!) ---
-  const rIn = 9.2, rOut = 14.8, rotH = 7.4;
-  // Concentric circular sandstone/terracotta tiled sunken plaza floor (Photo 2 bullseye pattern!)
-  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(rOut, rOut, 0.16, 40), M.concreteLight);
-  plaza.position.y = 0.08; plaza.receiveShadow = true; g.add(plaza);
-  const ringPat1 = new THREE.Mesh(new THREE.RingGeometry(4.2, 6.2, 36), M.tileFloor);
-  ringPat1.rotation.x = -Math.PI * 0.5; ringPat1.position.y = 0.18; ringPat1.receiveShadow = true; g.add(ringPat1);
-  const ringPat2 = new THREE.Mesh(new THREE.RingGeometry(7.2, 9.0, 36), M.concrete);
-  ringPat2.rotation.x = -Math.PI * 0.5; ringPat2.position.y = 0.18; ringPat2.receiveShadow = true; g.add(ringPat2);
-  // White tensile pyramid shade canopy inside the open circular courtyard (visible dead-center in Photo 3!)
-  const tent = new THREE.Mesh(new THREE.ConeGeometry(3.2, 1.55, 4), M.canvas);
-  tent.position.set(-1.5, 3.35, 1.0); tent.castShadow = true; g.add(tent);
-  for (const sx of [-2.0, 2.0]) for (const sz of [-2.0, 2.0]) {
-    addBox(g, 0.10, 2.6, 0.10, -1.5 + sx * 0.72, 1.35, 1.0 + sz * 0.72, M.steelPost, false);
-  }
-  // Warm hanging lantern under tensile canopy + circular amphitheatre night PointLight & plaza pool
-  const jrkvBulb = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.28, 8), M.warmLantern);
-  jrkvBulb.position.set(-1.5, 2.52, 1.0); g.add(jrkvBulb);
-  addGlowPool(g, 0, 0, 13.8, M, 0.21);
-  addNightLight(g, 0, 4.8, 0, 32, 52, 0xffd084);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const rl = addBox(g, 1.25, 0.07, 0.18, Math.cos(a) * 11.8, 3.55, Math.sin(a) * 11.8, M.lampTube, false);
-    rl.rotation.y = -a + Math.PI * 0.5;
-  }
-  // Curved 2nd-floor & roof concrete gallery deck slabs + curved white balustrades + 16 radial colonnade columns!
-  for (const fy of [3.75, rotH]) {
-    const slab = new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 40), M.creamWall);
-    slab.rotation.x = -Math.PI * 0.5; slab.position.y = fy; slab.castShadow = true; slab.receiveShadow = true; g.add(slab);
-    const slabBot = new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 40), M.hallGlow);
-    slabBot.rotation.x = Math.PI * 0.5; slabBot.position.y = fy - 0.18; g.add(slabBot);
-  }
-  // Curved concrete fascia & railing cylinders around inner courtyard rim (open-sided cylinder walls!)
-  const railGeo = new THREE.CylinderGeometry(rIn + 0.15, rIn + 0.15, 0.95, 36, 1, true);
-  const rail2 = new THREE.Mesh(railGeo, M.creamWall); rail2.position.y = 4.25; g.add(rail2);
-  const rail1 = new THREE.Mesh(new THREE.CylinderGeometry(rIn + 0.15, rIn + 0.15, 0.45, 36, 1, true), M.terracottaWall);
-  rail1.position.y = 0.30; g.add(rail1);
-  // 16 Radial structural columns framing the open 2-storey circular gallery
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    for (const r of [rIn + 0.35, rOut - 0.45]) {
-      const col = addBox(g, 0.46, rotH, 0.46, Math.cos(a) * r, rotH * 0.5, Math.sin(a) * r, M.whiteWall);
-      col.rotation.y = -a;
-    }
-  }
-  // Circular sloped bright-red corrugated metal ring roof capping the 2-storey rotunda (Photo 2 & Photo 3!)
-  const rrSegs = 40;
-  const rrPos = [], rrUv = [], rrIdx = [];
-  for (let i = 0; i <= rrSegs; i++) {
-    const a = (i / rrSegs) * Math.PI * 2;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    rrPos.push(ca * (rIn - 0.8), rotH + 0.12, sa * (rIn - 0.8));
-    rrPos.push(ca * (rOut + 1.0), rotH + 1.65, sa * (rOut + 1.0));
-    rrUv.push((i / rrSegs) * 28, 0, (i / rrSegs) * 28, 3.2);
-    if (i < rrSegs) {
-      const k = i * 2;
-      rrIdx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-    }
-  }
-  const rrGeo = new THREE.BufferGeometry();
-  rrGeo.setAttribute('position', new THREE.Float32BufferAttribute(rrPos, 3));
-  rrGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rrUv, 2));
-  rrGeo.setIndex(rrIdx);
-  rrGeo.computeVertexNormals();
-  const rrMesh = new THREE.Mesh(rrGeo, M.brightRedRoof);
-  rrMesh.castShadow = true; rrMesh.receiveShadow = true;
-  g.add(rrMesh);
-
-  // --- HELPER: Crisp 3-Storey Architectural JRKV Teaching Wing (Photo 3!) ---
-  const addJRKVWing = (cx, cz, len, wid, angleRad, wallH = 11.2, roofH = 2.6, gabled = false) => {
-    const wg = new THREE.Group();
-    wg.position.set(cx, 0, cz);
-    wg.rotation.y = angleRad;
-    // Terracotta ground floor + warm cream 2nd & 3rd storeys + crisp white slab bands
-    addBox(wg, len, 3.6, wid, 0, 1.8, 0, M.terracottaWall);
-    addBox(wg, len, wallH - 3.6, wid, 0, 3.6 + (wallH - 3.6) * 0.5, 0, M.creamWall);
-    for (const fy of [3.65, 7.35, wallH - 0.15]) {
-      addBox(wg, len + 0.40, 0.36, wid + 0.40, 0, fy, 0, M.whiteWall, false);
-    }
-    // Rhythmic full-height white structural pilasters & recessed multi-pane window banks on BOTH long facades!
-    const nBays = Math.max(4, Math.round(len / 5.2));
-    const bw = (len * 0.94) / nBays;
-    for (let i = 0; i <= nBays; i++) {
-      const px = -len * 0.47 + i * bw;
-      addBox(wg, 0.44, wallH + 0.1, wid + 0.48, px, wallH * 0.5, 0, M.whiteWall);
-      if (i < nBays) {
-        const mx = px + bw * 0.5;
-        for (const wy of [1.85, 5.45, 9.15]) {
-          addBox(wg, bw * 0.72, 1.85, wid + 0.18, mx, wy, 0, jrkvWinMat, false);
-        }
-      }
-    }
-    // End wall windows
-    for (const wy of [5.45, 9.15]) {
-      addBox(wg, len + 0.18, 1.80, wid * 0.52, 0, wy, 0, jrkvWinMat, false);
-    }
-    // Overhanging red corrugated metal hipped / pitched roof
-    const r = makeHipRoof(len + 2.4, wid + 2.4, gabled ? len * 0.78 : Math.max(0.8, len - wid * 0.65), 0.5, wallH - 0.08, wallH + roofH, M.brightRedRoof);
-    wg.add(r);
-    g.add(wg);
-  };
-
-  // Remember: local (x, z) inside g centered at Blender (178, 192) -> Blender (178 + x, 192 - z)!
-  // --- PART 2: NORTH-EAST RADIATING WING 1 (angle +34 deg in Blender -> ry = +34 deg!) ---
-  // Runs from Rotunda NE rim (190, 200) -> (228, 226) [local (12,-8) -> (50,-34)], center local (32, -22)
-  addJRKVWing(32.5, -22.0, 48.0, 15.5, THREE.MathUtils.degToRad(34.0), 11.2, 2.5);
-
-  // --- PART 3: CENTRAL RADIAL STUDIO BLOCK WING 2 (Photo 3 tall prominent pitched centerpiece behind Rotunda!) ---
-  // Runs from Rotunda East rim (192, 194) -> (227, 201) [local (14,-2) -> (49,-9)], center local (32, -5.5)
-  addJRKVWing(31.5, -5.5, 36.0, 17.0, THREE.MathUtils.degToRad(11.0), 11.8, 3.2, true);
-
-  // --- PART 4: SOUTH LONG EAST-WEST WING 3 ("Jabatan Rekabentuk & Komunikasi...", Photo 2 horizontal wing & Photo 3 right wing!) ---
-  // Runs cleanly East-West at by = 166.5 [local z = +25.5], bx = 186..258 [local x = +8..+80], center local (44, +25.5)
-  addJRKVWing(44.5, 25.5, 68.0, 16.5, 0, 11.2, 2.6);
-
-  // --- PART 5: CURVED OUTER EAST ARC WING 4 (enclosing BOTH triangular green courtyards between Wing 1 & Wing 3, Photo 2 right!) ---
-  // Concentric circular arc centered at Rotunda (0,0), radius R = 64m (57..71m), spanning Blender angles -18 deg -> +34 deg!
-  const arcRIn = 57.5, arcROut = 70.5, arcH = 11.2;
-  const a0 = THREE.MathUtils.degToRad(-17.0), a1 = THREE.MathUtils.degToRad(33.0);
-  const arcSegs = 7;
-  for (let i = 0; i < arcSegs; i++) {
-    const t0 = a0 + (i / arcSegs) * (a1 - a0);
-    const t1 = a0 + ((i + 1) / arcSegs) * (a1 - a0);
-    const tm = (t0 + t1) * 0.5;
-    const rMid = (arcRIn + arcROut) * 0.5;
-    const chord = 2 * rMid * Math.sin((t1 - t0) * 0.5) + 1.4;
-    // In Three.js XZ, Blender angle theta maps to (cos(theta), -sin(theta)); tangent along arc is (-sin, -cos) -> ry = theta + PI/2
-    const cx = Math.cos(tm) * rMid;
-    const cz = -Math.sin(tm) * rMid;
-    const ry = tm + Math.PI * 0.5;
-    const sg = new THREE.Group();
-    sg.position.set(cx, 0, cz);
-    sg.rotation.y = ry;
-    const w = arcROut - arcRIn;
-    addBox(sg, chord, 3.6, w, 0, 1.8, 0, M.terracottaWall);
-    addBox(sg, chord, arcH - 3.6, w, 0, 3.6 + (arcH - 3.6) * 0.5, 0, M.creamWall);
-    for (const fy of [3.65, 7.35, arcH - 0.15]) addBox(sg, chord + 0.15, 0.34, w + 0.36, 0, fy, 0, M.whiteWall, false);
-    for (const wy of [1.85, 5.45, 9.15]) addBox(sg, chord * 0.84, 1.80, w + 0.18, 0, wy, 0, jrkvWinMat, false);
-    addBox(sg, 0.42, arcH + 0.1, w + 0.44, -chord * 0.45, arcH * 0.5, 0, M.whiteWall);
-    // Clean single-slope cantilevered curved red metal roof sloping outward (matches Photo 2 smooth arc!)
-    const slRoof = new THREE.Mesh(new THREE.BoxGeometry(chord + 0.8, 0.16, w + 2.4), M.brightRedRoof);
-    slRoof.position.set(0, arcH + 1.15, 0);
-    slRoof.rotation.x = 0.16;
-    slRoof.castShadow = true; slRoof.receiveShadow = true;
-    sg.add(slRoof);
-    g.add(sg);
-  }
-  // Short red covered walkway bridge connecting Wing 2 studio end directly to Outer Arc Wing 4 (Photo 2 right-middle!)
-  const brg = new THREE.Group();
-  brg.position.set(53.0, 0, -10.0);
-  brg.rotation.y = THREE.MathUtils.degToRad(11.0);
-  addBox(brg, 11.5, 0.18, 3.2, 0, 0.09, 0, M.concrete, false);
-  const bRoof = makeArchedRoof(12.2, 4.0, 0.90, M.brightRedRoof, false, 14);
-  bRoof.position.y = 3.0; brg.add(bRoof);
-  g.add(brg);
-
-  // --- PART 6: SOUTH MECHANICAL / CHILLER PLANT & SUBSTATION YARD (Photo 2 bottom-center right beneath Wing 3!) ---
-  const meX = 48.0, meZ = 45.5; // Blender (226, 146.5), cleanly north of south road (by=130) & south of Wing 3 (by=158)!
-  addBox(g, 28.0, 0.14, 14.5, meX, 0.07, meZ, M.concreteDark, false);
-  addBox(g, 28.4, 0.22, 0.28, meX, 0.11, meZ + 7.2, M.kerbMat, false);
-  // White M&E control / substation house
-  addBox(g, 8.5, 3.8, 6.5, meX - 6.0, 1.9, meZ - 2.0, M.whiteWall);
-  addBox(g, 9.0, 0.30, 7.0, meX - 6.0, 3.9, meZ - 2.0, M.concreteLight, false);
-  // 4 Cylindrical cooling towers / chillers + transformer banks (exact dots visible in Photo 2 bottom-right!)
-  for (let i = 0; i < 4; i++) {
-    const ct = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 2.8, 12), i % 2 === 0 ? M.terracottaWall : M.concreteLight);
-    ct.position.set(meX + 3.5 + i * 2.8, 1.45, meZ - 3.2);
-    ct.castShadow = true; g.add(ct);
-    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.25, 12), M.steelDark);
-    fan.position.set(meX + 3.5 + i * 2.8, 2.95, meZ - 3.2); g.add(fan);
-  }
-  for (let i = 0; i < 3; i++) {
-    addBox(g, 2.4, 2.1, 3.2, meX - 7.0 + i * 3.4, 1.1, meZ + 3.8, M.concreteLight);
-  }
-
-  g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_048_jrkv'; });
-  jrkv.add(g);
-}
-
 // === PHOTO 1 CAR PARK (node 14->265 between Building 14 & Building 13 / Pool) + Admin/Dewan Staff Car Park ===
 function buildExtraCampusCarParks(root, M, patch, K) {
   const g = new THREE.Group();
@@ -3246,6 +3038,7 @@ export function patchInstancesBuffer(S, buf) {
     }
   }
   placeKamsisProps(S, buf);
+  placeJRKVProps(S, buf);
   return placeJPHProps(S, buf);
 }
 
@@ -3297,7 +3090,7 @@ export function applyV16CampusFixes(root, patch, K) {
   buildDewan(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, roomMat, computeOBB, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
   buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, makeCarPalette, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
   remakeHEPandCentralHub(root, M);
-  remakeJRKVComplex(root, M, patch, K);
+  buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
   replaceKamsisCourtWithSeatingLawn(root, M);
   upgradeJP_JTMK_Kamsis(root, M, patch, K);
   buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
