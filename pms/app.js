@@ -1127,7 +1127,7 @@ viewpoints.push(
   ['中央红廊环','HEP · 环形有盖连廊与行政区','v16-hep-ring.jpg',[86,5,-158,78,1.15,-2.11]],
   ['伊斯兰中心航拍','Pusat Islam · U形天井附楼','v16-pi-drone.jpg',[42,6,92,76,1.02,0.96]],
   ['JPH 湖畔码头','IVORY INN · 2层与观景码头','v16-jph-jetty.jpg',[-22,3,10,82,1.20,-0.90]],
-  ['食堂大厅','Café · 单层开放挑高','v16-cafeteria-hall.jpg',[120,4,89,68,1.16,-0.95]],
+  ['食堂大厅','Café · 单层开放挑高','v16-cafeteria-hall.jpg',[108,4,90,58,1.18,-1.2]],
   ['游泳池','Kolam Renang · 围墙与弧顶','v16-pool-exterior.jpg',[-41,3,-70,42,1.33,1.02]],
   ['JKM 工坊与礼堂','Workshops & Dewan Besar','v16-workshops.jpg',[180,7,-335,165,1.22,2.48]]
 );

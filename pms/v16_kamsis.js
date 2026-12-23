@@ -22,7 +22,7 @@ const insideBuilding = (x, z, m) => BLOCKS.some(({ F }) => { const [u, v] = F.in
   || (([u, v]) => Math.abs(u) < 17 + m && v > -29 - m && v < 21.4 + m)(MALL.inv(x, z));
 
 // covered walks, from the satellite picture (x, z)
-const MAIN = [[96, 64], [143, 61.5], [168.3, 55], [182, 48.5], [194, 39], [210.5, 27.6], [232.4, 9], [234.8, -3], [262.9, -38.1], [264.1, -42]];
+const MAIN = [[91.1, 64.6], [143, 61.5], [168.3, 55], [182, 48.5], [194, 39], [210.5, 27.6], [232.4, 9], [234.8, -3], [262.9, -38.1], [264.1, -42]];
 // a side walk starts beside the walk it leaves, between two of its posts
 const from = ([x, z], [u, v], d = 1.5) => { const L = Math.hypot(u - x, v - z); return [[x + (u - x) / L * d, z + (v - z) / L * d], [u, v]]; };
 const LINES = [
@@ -46,7 +46,7 @@ const APRONS = [
 const LOTS = [
   { pts: [[164.4, 195.4], [100, 195.4], [100, 184.9], [172.4, 184.9], [172.4, 194.4]], open: 1 },
   { pts: [[290.9, 36.8], [290.7, -9], MALL.P(17.5, -16.5), MALL.P(17.5, 21.6), [263.4, 27.4], [272.5, 36.8]], open: 1 },
-  { pts: [[159.3, 101.5], [150.8, 104.2], [147, 73.2], [152.1, 72.4], [153.7, 85], [160.2, 84.2], [161.5, 95.2], [158.1, 96.3]], open: 1 },     // service yard on the east side of the cafeteria
+  { pts: [[159.3, 101.5], [148.4, 104.6], [144.7, 73.5], [152.1, 72.4], [153.7, 85], [160.2, 84.2], [161.5, 95.2], [158.1, 96.3]], open: 1 },     // service yard on the east side of the cafeteria
 ];
 const PAVED = [...APRONS.map((a) => [...a.edge, ...offset(a.edge, a.d).reverse()]), ...LOTS.map((l) => l.pts)];
 const STORES = [[179.6, 187, -7, 9.4, 5.6], [285.2, 41.4, 0, 9.6, 6.4], [155.4, 76.4, 83, 7, 3.2], [156.3, 91, 83, 8, 4.6], [285.2, -111, 90, 8.8, 4.1]];           // small cream stores with red roofs: x, z, turn, size

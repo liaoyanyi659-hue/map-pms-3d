@@ -171,3 +171,129 @@ function moveFenceLine(root) {
   m.name = src.name; m.receiveShadow = true;
   root.add(m);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The garden between the highway and the lake: footpaths, the small car park beside the road, a ditch, two huts and the
+// lawn, all from the satellite picture (x, z in metres). The bays, the cars, the lamps and the ditch's depth are estimates.
+// [garden data
+const PATHS = {
+  road: [[-100.3, 10.3], [-102.8, 10.3], [-115.9, 11.1], [-124.6, 13], [-130.9, 15.4], [-135.7, 20.1], [-139.6, 24], [-141.5, 28], [-142, 33.4]],
+  loop: [[-114.6, 49.6], [-116.4, 46.6], [-119.4, 39.8], [-123.8, 36.7], [-130.1, 34.3], [-136.5, 33.4], [-142, 33.4], [-149.1, 35.1], [-155.4, 37.8], [-160.2, 41.4],
+    [-163.3, 46.9], [-164.9, 53.3], [-164.9, 59.6], [-163, 65.1], [-160, 70.5], [-155.4, 74.6], [-150.8, 76.9], [-144.4, 77.3], [-139.6, 78.2], [-136.1, 80.9], [-134.9, 85.7], [-134.9, 90.9]],
+  lot: [[-134.9, 90.9], [-123.8, 91.3], [-117, 90.4], [-111.4, 89]],
+  west: [[-159.8, 70.7], [-165, 74.1], [-171.3, 79.3], [-177.6, 85.6], [-184, 90.4], [-190.3, 95.9], [-195.8, 102.2], [-198.5, 108.5], [-198.2, 114.1], [-195, 119.6], [-188.7, 123.6],
+    [-180.8, 122.9], [-171.3, 122.4], [-161.8, 123.7], [-155.5, 122.8], [-152.4, 118.8], [-151.2, 114.1], [-151.2, 111.7]],
+  middle: [[-150.8, 76.9], [-151.1, 83.3], [-153.9, 89.6], [-157.1, 95.1], [-158.2, 100.6], [-156.3, 106.2], [-151.2, 111.7], [-146, 116.4], [-139.7, 121.5], [-133.4, 124], [-123.9, 124.8],
+    [-117.6, 123.6], [-113.7, 119.6], [-113.2, 114.9], [-115.2, 109.3], [-119.2, 104.6], [-125.5, 99.1], [-131, 95.9], [-134.9, 90.9]],
+};
+// smooth line through the points, about one point a metre
+const smooth = (p) => {
+  const out = [p[0]];
+  for (let i = 1; i < p.length; i++) {
+    const a = p[Math.max(0, i - 2)], b = p[i - 1], c = p[i], d = p[Math.min(p.length - 1, i + 1)], n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1])));
+    for (let j = 1; j <= n; j++) {
+      const t = j / n;
+      out.push([0, 1].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3)));
+    }
+  }
+  return out;
+};
+// garden data]
+const TRACKS = Object.values(PATHS).map(smooth);
+const GLOT = [[-115.7, 46], [-97.9, 46], [-96.7, 53], [-102.5, 53.6], [-104.6, 55.5], [-99.6, 79], [-98.2, 81.4], [-91.9, 82], [-92, 90.3], [-112.3, 90.3]];
+const GKERB = [[-100.42, 2.57], [-100.42, 32.52], [-96.83, 54.39], [-92.19, 70.1], [-92.17, 70.3], [-92.38, 90.83]];     // west side of the road, as it was
+const GAPS = [[9.3, 11.3], [46, 53], [82, 90.3]];                                                                       // z: path, both ways into the car park
+const DITCH = [[-126.9, -4], [-117.5, 13], [-103.8, 38]];
+const HUTS = [[-155.9, 25.1, 2.6], [-168.8, 34, 1.5]];
+const SOIL = [[-155.9, 50.6, 3.7, 2.2], [-157.3, 59.6, 2.4, 4.6], [-147.2, 58.3, 4, 2.7], [-150, 67.5, 3, 3.7], [-144, 43.8, 1.9, 2], [-169.6, 37.6, 3, 4],
+  [-173.5, 77.6, 3.2, 2.6], [-159.7, 80.9, 2.6, 2.4], [-111.5, 106.8, 5, 3], [-107.5, 114, 3.6, 3], [-149.5, 124.8, 4, 2.4]];
+const TREES = [[-105.6, -17.5], [-105.4, -9.5], [-104.6, -2.4], [-105, 17.6], [-105.6, 25], [-105.9, 32.4], [-112.8, 41.2], [-107.6, 41.8], [-119.9, 53.4], [-119.4, 60.4], [-118.4, 67.6],
+  [-117.6, 74.4], [-116.8, 81.6], [-100.6, 57.6], [-98.6, 65.2], [-97.4, 73.2], [-175.3, 96.2], [-171, 107]];
+const LAWN = [[-100.6, -6], [-128, -6], [-160, 2], [-181, 11], [-186, 43], [-174, 58], [-192, 80], [-203, 106], [-206, 129], [-92.4, 129], [-92.4, 70], [-97, 54], [-100.6, 32]];
+const fenceX = (z) => -183.9 - (z + 2) * 0.4215;
+
+export function placeGardenProps(S, buf) {
+  const info = S.instances.TREE_Broadleaf, at = (i) => info.offset + i * S.stride, far = (x, z, list, d) => list.every((p) => Math.hypot(p[0] - x, p[1] - z) > d);
+  const move = [], stay = [];
+  for (let i = 0; i < info.count; i++) {
+    const o = at(i), x = buf[o], z = buf[o + 2];
+    if (buf[o + 1] < -5 || x < -262 || x > -86 || z < -40 || z > 160) continue;
+    (inPoly(LAWN, x, z) ? move : stay).push([x, z, o]);
+  }
+  // the lawn is open: its trees stand along the road and round the car park, the others in the strip of wood along the fence
+  const spots = TREES.filter(([x, z]) => far(x, z, stay, 3)), wood = [];
+  for (let z = 4, r = 0; z < 128; z += 5.6, r++) for (let x = fenceX(z) + 4.2 + (r % 2) * 2.6, k = 0; x < -170; x += 6.4, k++) {
+    const p = [x + ((r * 7 + k * 5) % 5 - 2) * 0.5, z + ((r * 3 + k * 11) % 7 - 3) * 0.4];
+    if (!inPoly(LAWN, p[0] + 1.5, p[1]) && far(...p, stay, 5) && far(...p, HUTS, 7)) wood.push(p);
+  }
+  const rest = Math.max(0, move.length - spots.length);
+  for (let i = 0; i < Math.min(rest, wood.length); i++) spots.push(wood[Math.floor(i * wood.length / Math.min(rest, wood.length))]);
+  move.forEach(([, , o], i) => { if (spots[i]) [buf[o], buf[o + 2]] = spots[i]; else buf[o + 1] = -40; });
+}
+
+export function buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle }) {
+  const g = new THREE.Group(), B = makeBatch(), TOP = 0.22;
+  g.name = 'V16_Garden';
+  let paving = M.concreteLight;
+  root.getObjectByName('Life_LakePath')?.traverse((o) => { if (o.isMesh) paving = [].concat(o.material)[0]; });
+  const soil = new THREE.MeshStandardMaterial({ color: 0xb08a5e, roughness: 1 });
+  patch(soil, { kind: K.GENERIC });
+
+  // a strip on the ground with its two edges
+  const strip = (mat, line, w, y) => {
+    const pos = [], uv = [];
+    const side = line.map((p, i) => {
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * w / 2, nz = (b[0] - a[0]) / L * w / 2;
+      return [[p[0] - nx, p[1] - nz], [p[0] + nx, p[1] + nz]];
+    });
+    const face = (...q) => { for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); uv.push(q[k][0], q[k][2]); } };
+    for (let i = 1; i < side.length; i++) {
+      const [a, b] = side[i - 1], [c, d] = side[i];
+      face([a[0], y, a[1]], [b[0], y, b[1]], [d[0], y, d[1]], [c[0], y, c[1]]);
+      face([a[0], 0, a[1]], [a[0], y, a[1]], [c[0], y, c[1]], [c[0], 0, c[1]]);
+      face([b[0], y, b[1]], [b[0], 0, b[1]], [d[0], 0, d[1]], [d[0], y, d[1]]);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    B.put(mat, geo);
+  };
+  TRACKS.forEach((l, i) => strip(paving, l, 1.7, 0.17 + i * 0.004));
+  strip(M.concreteLight, smooth(DITCH), 0.8, 0.115);
+  strip(M.steelDark, smooth(DITCH), 0.42, 0.14);
+  for (const [x, z, a, b] of SOIL) {
+    const s = new THREE.Shape(Array.from({ length: 16 }, (_, i) => { const t = i / 8 * Math.PI, r = 0.86 + ((i * 7 + Math.round(-x)) % 5) * 0.06; return new THREE.Vector2(x + Math.cos(t) * a * r, -z + Math.sin(t) * b * r); }));
+    B.put(soil, new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2), B.at(0, 0.115, 0));
+  }
+
+  // car park: one row of bays on the garden side, a planted island towards the road
+  const geo = new THREE.ExtrudeGeometry(new THREE.Shape(GLOT.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: TOP, bevelEnabled: false });
+  B.put(M.asphalt, geo.rotateX(-Math.PI / 2));
+  const [nw, ne, , , , , , , se, sw] = GLOT, D = [(sw[0] - nw[0]) / 44.43, (sw[1] - nw[1]) / 44.43], along = (t, o = 0) => [nw[0] + D[0] * t + D[1] * o, nw[1] + D[1] * t - D[0] * o];
+  kerbLine(B, M, [ne, nw, along(2.4)], 0.36);
+  kerbLine(B, M, [along(4.9), along(41.8)], 0.36);
+  kerbLine(B, M, [along(44.2), sw, se], 0.36);
+  kerbLine(B, M, GLOT.slice(2, 8), 0.36);
+  const ry = Math.atan2(D[0], D[1]), temp = new THREE.Group(), cars = makeCarPalette(patch, K);
+  temp.position.y = TOP - 0.13;
+  for (let i = 0; i <= 13; i++) { const [x, z] = along(6.4 + i * 2.6, 2.6); B.box(M.canvas, 4.7, 0.02, 0.1, x, TOP + 0.006, z, 0, ry); }
+  for (const [i, n] of [[1, 5], [2, 14], [6, 9], [10, 22]]) { const [x, z] = along(7.7 + i * 2.6, 2.6); addParkedCar(temp, x, -z, ry + (n % 2 ? Math.PI : 0), n, M, cars); }
+  mergeInto(B, temp);
+
+  // the kerb of the road again, now with the ways in
+  eachTriangle(root, 'Kerbs', (x, z) => !(z > 2.6 && z < 90.8 && GKERB.slice(1).some(([c, d], i) => { const [a, b] = GKERB[i]; return z >= b - 0.3 && z <= d + 0.3 && Math.abs(x - (a + (c - a) * (z - b) / (d - b))) < 0.45; })));
+  const kerbAt = (z) => { const i = Math.max(1, GKERB.findIndex((p) => p[1] >= z)), [a, b] = GKERB[i - 1], [c, d] = GKERB[i]; return [a + (c - a) * (z - b) / (d - b), z]; };
+  let from = GKERB[0][1];
+  for (const [a, b] of [...GAPS, [GKERB[5][1], 0]]) { kerbLine(B, M, [kerbAt(from), ...GKERB.filter((p) => p[1] > from && p[1] < a), kerbAt(a)], 0.4); from = b; }
+
+  for (const [x, z] of [[-103.2, 53.4], [-98.5, 78.5]]) {
+    B.rod(M.steelDark, [x + 0.9, 0, z + 1.6], [x + 0.9, 6.2, z + 1.6], 0.09, 8);
+    B.box(M.steelDark, 2, 0.09, 0.12, x, 6.18, z + 1.6);
+    B.box(M.lampTube, 0.42, 0.08, 0.18, x - 0.8, 6.12, z + 1.6);
+    addGlowPool(g, x - 2.5, z + 1.6, 12, M, 0.24);
+  }
+  for (const [x, z, r] of HUTS) addWakafGazebo(g, x, -z, M, r, r > 2 ? 2.55 : 2.35);
+  B.flush(g, '', [M.asphalt, M.canvas, M.lampTube, M.concreteLight, M.steelDark, paving, soil]);
+  root.add(g);
+}

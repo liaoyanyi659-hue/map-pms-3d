@@ -9,7 +9,7 @@ import { buildPool, placePoolProps } from 'pms/v16_pool.js';
 import { buildJPHFront, placeJPHProps } from 'pms/v16_jph.js';
 import { buildDewan } from 'pms/v16_dewan.js';
 import { buildAkademik, placeAkademikProps } from 'pms/v16_akademik.js';
-import { buildGateCarPark, placeCarParkProps } from 'pms/v16_carpark.js';
+import { buildGateCarPark, placeCarParkProps, buildGarden, placeGardenProps } from 'pms/v16_carpark.js';
 import { buildNorthBlocks, placeNorthProps } from 'pms/v16_north.js';
 import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
 import { buildJkm, placeJkmProps } from 'pms/v16_jkm.js';
@@ -1163,88 +1163,157 @@ function makeCafeKit(patch, K, atas = false) {
 }
 
 // 1-storey open-air pillared cafeteria hall with a clerestory louver monitor roof (beside Pusat Islam)
-function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, lanes = [] } = {}) {
-  // Rebuilt from the user's interior photos: open sides, a raised clerestory over the middle, orange pillars with
-  // clusters of wall fans, sloping panel ceiling, and all the stalls in one wall along the long side `stall` (+Z / -Z).
-  const B = makeBatch();
-  const { room, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit } = makeCafeKit(patch, K);
+// Axes of the hall, metres from its middle: x = north, z = east (towards the stalls). Outline, porch and raised roof: satellite
+// picture; the front, the order of the stalls and the furniture: photos. Heights, kiosk and table counts are estimates.
+const CAFE = { x: 122.6, z: 89.3, ry: 97 * Math.PI / 180 };
+const cafePt = (x, z) => { const c = Math.cos(CAFE.ry), s = Math.sin(CAFE.ry); return [CAFE.x + x * c + z * s, CAFE.z - x * s + z * c]; };
+function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
+  const B = makeBatch(), stall = 1;
+  const { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit } = makeCafeKit(patch, K);
   const eaveH = 4.05, floorY = 0.28;
-  const monL = L * 0.62, monW = W * 0.56;             // raised middle part
+  const EX = 17.8, EZ = 22.35, HX = 16.4, HZ = 20.95;   // eaves, floor
+  const ax = 7.2, z0 = -10.1, z1 = 12.8;              // walls of the raised middle part
   const ringY0 = 4.85, ringY1 = 5.95;                 // concrete ring beam it stands on
-  const px = L * 0.47, pz = W * 0.46;                 // outer pillar lines
-  const depth = Math.min(4.8, W * 0.15), zf = pz - depth;   // stall front, measured from the middle
+  const px = 15.6, pz = 20, zf = 16.2;                // outer pillar lines, stall front
+  const PF = -24.9, PB = -18.5, PX2 = 7;              // porch: front and back beam, half width
+  const pink = room(null, { color: 0xefc3b2, day: 0.3, lit: 0.42 }), lilac = room(null, { color: 0xc9bccb, day: 0.16, lit: 0.34 }), chalk = room(null, { color: 0xe9e8e3, day: 0.3, lit: 0.42 });
+
+  // flat face through the points, turned so that it looks towards `dir`
+  const sheet = (mat, pts, dir, uvs) => {
+    const a = new THREE.Vector3(...pts[0]), n = new THREE.Vector3().crossVectors(new THREE.Vector3(...pts[1]).sub(a), new THREE.Vector3(...pts[2]).sub(a));
+    const flip = n.dot(new THREE.Vector3(...dir)) < 0, pos = [], uv = [];
+    const add = (i) => { pos.push(...pts[i]); uv.push(...(uvs ? uvs[i] : [pts[i][0] * 0.25, (Math.abs(dir[2]) > 0.9 ? pts[i][1] : pts[i][2]) * 0.25])); };
+    for (let i = 1; i < pts.length - 1; i++) { add(0); add(flip ? i + 1 : i); add(flip ? i : i + 1); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    B.put(mat, geo);
+  };
+  // four slopes between two rectangles [x0, x1, z0, z1]
+  const slopes = (mat, a, b, ya, yb, up) => {
+    const c = (r, y) => [[r[0], y, r[2]], [r[1], y, r[2]], [r[1], y, r[3]], [r[0], y, r[3]]], lo = c(a, ya), hi = c(b, yb);
+    for (let i = 0; i < 4; i++) sheet(mat, [lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]], [0, up, 0]);
+  };
 
   // --- floor, pillars, beams ---
-  B.box(M.concreteLight, L, floorY - 0.02, W, 0, (floorY - 0.02) / 2, 0);
-  B.plane(floorMat, L, W, 0, floorY, 0, 0, -Math.PI / 2, L / 6.2, W / 6.2);
-  const pillar = (x, z, t, top, foot) => {
-    B.box(pillarMat, t, top - floorY, t, x, (top + floorY) / 2, z);
+  const tile = room(tileTex(makeCanvasTex(128, 128, (c, w) => {
+    c.fillStyle = '#a59b84'; c.fillRect(0, 0, w, w);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { c.fillStyle = ['#d8cdb4', '#d3c8ae', '#dbd1ba', '#d5cab1'][i * 2 + j]; c.fillRect(i * 64 + 1, j * 64 + 1, 62, 62); }
+  })), { rough: 0.42, day: 0.05, lit: 0.34, color: 0xf0ebe0 });
+  B.box(M.concreteLight, 2 * HX, floorY - 0.02, 2 * HZ, 0, (floorY - 0.02) / 2, 0);
+  B.plane(floorMat, 2 * HX, 2 * HZ, 0, floorY, 0, 0, -Math.PI / 2, 2 * HX / 6.2, 2 * HZ / 6.2);
+  const PW = 7.9, FE = -25.4;                         // porch floor: half width and front edge
+  B.box(M.concreteLight, 2 * PW, floorY - 0.02, -HZ - FE, 0, (floorY - 0.02) / 2, (FE - HZ) / 2);
+  B.plane(tile, 2 * PW, -HZ - FE, 0, floorY, (FE - HZ) / 2, 0, -Math.PI / 2, 2 * PW / 0.9, (-HZ - FE) / 0.9);
+  B.plane(tile, 2 * PW, floorY, 0, floorY / 2, FE - 0.01, Math.PI, 0, 2 * PW / 0.9, 0.5);
+  // the grooved ramp before the middle pillar, on a concrete apron
+  B.box(M.concreteLight, 8, 0.12, 2.2, 0, 0.06, FE - 1.1);
+  const groove = std({ roughness: 0.95, map: makeCanvasTex(384, 128, (c, w, h) => {
+    c.fillStyle = '#8f908c'; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(60,60,58,.25)'; for (let i = 0; i < 26; i++) c.fillRect((i * 97) % w, (i * 53) % h, 30 + (i * 31) % 50, 6 + (i * 7) % 12);
+    c.strokeStyle = '#5f605d'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.stroke();
+    for (const s of [0, 1]) {
+      c.save(); c.beginPath(); c.rect(s * w / 2, 0, w / 2, h); c.clip(); c.beginPath();
+      for (let i = -5; i < 8; i++) { const x = s ? w - i * 30 : i * 30; c.moveTo(x, 0); c.lineTo(x + (s ? -128 : 128), h); }
+      c.stroke(); c.restore();
+    }
+  }) });
+  sheet(groove, [[-1.35, floorY, FE], [1.35, floorY, FE], [1.6, 0.125, FE - 1.05], [-1.6, 0.125, FE - 1.05]], [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+  for (const s of [-1, 1]) sheet(M.concreteLight, [[s * 1.35, floorY, FE], [s * 1.6, 0.12, FE - 1.05], [s * 1.35, 0.1, FE]], [s, 0, 0]);
+
+  const pillar = (x, z, t, top, foot, mat = pillarMat) => {
+    B.box(mat, t, top - floorY, t, x, (top + floorY) / 2, z);
     if (foot) B.box(foot, t + 0.02, 1.35, t + 0.02, x, floorY + 0.75, z);
     B.box(footMat, t + 0.07, 0.14, t + 0.07, x, floorY + 0.07, z);
   };
-  const nx = Math.max(4, Math.round(L / 6.2)), nz = Math.max(3, Math.round(W / 6.2));
-  for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) pillar(-px + (i / nx) * 2 * px, s * pz, 0.4, eaveH);
-  for (let j = 1; j < nz; j++) for (const s of [-1, 1]) pillar(s * px, -pz + (j / nz) * 2 * pz, 0.4, eaveH);
+  for (let i = 0; i < 7; i++) for (const s of [-1, 1]) pillar(s * px, -pz + i * pz * 2 / 7, 0.4, eaveH);
   for (const s of [-1, 1]) {
-    B.box(beamMat, 2 * px + 0.4, 0.5, 0.36, 0, eaveH - 0.18, s * pz);
+    pillar(s * 11.3, -pz, 0.4, eaveH);
     B.box(beamMat, 0.36, 0.5, 2 * pz, s * px, eaveH - 0.18, 0);
+    B.box(beamMat, px - 7.4, 0.5, 0.36, s * (px + 7.4) / 2, eaveH - 0.18, -pz);
   }
+  B.box(beamMat, 2 * px + 0.4, 0.5, 0.36, 0, eaveH - 0.18, pz);
+  // porch: three pink pillars in front, a deep brown beam behind, flat panel ceiling between them
+  for (const x of [-PX2, 0, PX2]) { pillar(x, PF, 0.45, 3.7, null, pink); B.box(tile, 0.53, 0.16, 0.53, x, floorY + 0.08, PF); }
+  B.box(pink, 2 * PX2 + 0.45, 0.42, 0.4, 0, 3.76, PF);
+  for (const s of [-1, 1]) { B.box(pink, 0.4, 0.42, PB - PF, s * PX2, 3.76, (PB + PF) / 2); pillar(s * PX2, PB, 0.4, 3.3); }
+  B.box(pillarMat, 2 * PX2 + 0.4, 1.26, 0.36, 0, 3.8, PB);
+  B.plane(ceilMat, 15.9, 7.4, 0, 3.79, (PB - 25.9) / 2, 0, Math.PI / 2, 15.9 / 2.4, 7.4 / 2.4);
+  for (const x of [4.7, 1.3, -4.3]) B.box(M.lampTube, 1.2, 0.05, 0.55, x, 3.77, -21.2);
+
   // inner pillars under the ring beam, 3-4 fans each
-  const inner = [], ax = monL / 2, az = monW / 2;
-  const mx = Math.max(3, Math.round(monL / 6)), mz = Math.max(2, Math.round(monW / 7));
-  for (let i = 0; i <= mx; i++) for (const s of [-1, 1]) inner.push([-ax + (i / mx) * monL, s * az]);
-  for (let j = 1; j < mz; j++) for (const s of [-1, 1]) inner.push([s * ax, -az + (j / mz) * monW]);
+  const inner = [];
+  for (const z of [z0, (z0 + z1) / 2, z1]) for (const s of [-1, 1]) inner.push([s * ax, z]);
+  for (const z of [z0, z1]) inner.push([0, z]);
   inner.forEach(([x, z], n) => {
     pillar(x, z, 0.5, ringY0 + 0.1, n % 3 === 0 ? geoMat : n % 3 === 1 ? footMat : null);
     fans(B, x, z, [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]].slice(0, n % 4 === 2 ? 3 : 4));
   });
 
   // --- ring beam + clerestory (walls with real window openings) ---
-  const T = 0.3, winY0 = 6.2, winY1 = 7.3, topY = 7.95;
-  const outMat = M.creamWall;
-  for (const s of [-1, 1]) {
-    for (const [len, along] of [[monL, true], [monW, false]]) {
-      const off = s * ((along ? monW : monL) / 2);
-      const bx = (mat, l, h, t, c, y) => (along ? B.box(mat, l, h, t, c, y, off) : B.box(mat, t, h, l, off, y, c));
-      bx(wallMat, len + T, ringY1 - ringY0, T, 0, (ringY0 + ringY1) / 2);
-      bx(wallMat, len + T, winY0 - ringY1, T * 0.7, 0, (winY0 + ringY1) / 2);
-      bx(outMat, len + T, topY - winY1, T * 0.7, 0, (topY + winY1) / 2);
-      const n = Math.max(3, Math.round(len / 3.1)), step = len / n;
-      for (let i = 0; i <= n; i++) bx(wallMat, i % n ? 0.62 : 0.5, winY1 - winY0, T * 0.7, -len / 2 + i * step, (winY0 + winY1) / 2);
-      for (let i = 0; i < n; i++) {
-        const c = -len / 2 + (i + 0.5) * step;
-        if (along) B.plane(louver, step - 0.6, winY1 - winY0, c, (winY0 + winY1) / 2, off, 0);
-        else B.plane(louver, step - 0.6, winY1 - winY0, off, (winY0 + winY1) / 2, c, Math.PI / 2);
-      }
+  const T = 0.3, winY0 = 6.2, winY1 = 7.3, topY = 7.95, outMat = M.creamWall, zm = (z0 + z1) / 2;
+  for (const [len, along, off, mid] of [[2 * ax, true, z0, 0], [2 * ax, true, z1, 0], [z1 - z0, false, -ax, zm], [z1 - z0, false, ax, zm]]) {
+    const bx = (mat, l, h, t, c, y) => (along ? B.box(mat, l, h, t, mid + c, y, off) : B.box(mat, t, h, l, off, y, mid + c));
+    bx(wallMat, len + T, ringY1 - ringY0, T, 0, (ringY0 + ringY1) / 2);
+    bx(wallMat, len + T, winY0 - ringY1, T * 0.7, 0, (winY0 + ringY1) / 2);
+    bx(outMat, len + T, topY - winY1, T * 0.7, 0, (topY + winY1) / 2);
+    const n = Math.max(3, Math.round(len / 3.1)), step = len / n;
+    for (let i = 0; i <= n; i++) bx(wallMat, i % n ? 0.62 : 0.5, winY1 - winY0, T * 0.7, -len / 2 + i * step, (winY0 + winY1) / 2);
+    for (let i = 0; i < n; i++) {
+      const c = mid - len / 2 + (i + 0.5) * step;
+      if (along) B.plane(louver, step - 0.6, winY1 - winY0, c, (winY0 + winY1) / 2, off, 0);
+      else B.plane(louver, step - 0.6, winY1 - winY0, off, (winY0 + winY1) / 2, c, Math.PI / 2);
     }
   }
 
   // --- roofs and the ceilings under them ---
-  const eW = L + 2.8, eD = W + 2.8, y0 = eaveH - 0.15, y1 = 6.0;
-  B.hip(M.brightRedRoof, eW, eD, monL + 0.2, monW + 0.2, y0, y1);
-  B.hip(ceilMat, eW - 0.3, eD - 0.3, monL - 0.1, monW - 0.1, y0 - 0.06, ringY0 + 0.45, 0.4, true);
+  const y0 = eaveH - 0.15, y1 = 6.0, red = M.brightRedRoof, ring = [-ax - 0.1, ax + 0.1, z0 - 0.1, z1 + 0.1];
+  slopes(red, [-EX, EX, -EZ, EZ], ring, y0, y1, 1);
+  const cX = EX - 0.15, cZ = EZ - 0.15, cy0 = y0 - 0.06, cy1 = ringY0 + 0.45;
+  slopes(ceilMat, [-cX, cX, -cZ, cZ], [-ax, ax, z0, z1], cy0, cy1, -1);
+  B.box(M.whiteWall, 2 * EX, 0.24, 0.12, 0, y0 - 0.02, EZ);
   for (const s of [-1, 1]) {
-    B.box(M.whiteWall, eW, 0.24, 0.12, 0, y0 - 0.02, s * eD / 2);
-    B.box(M.whiteWall, 0.12, 0.24, eD, s * eW / 2, y0 - 0.02, 0);
+    B.box(M.whiteWall, 0.12, 0.24, 2 * EZ, s * EX, y0 - 0.02, 0);
+    B.box(M.whiteWall, EX - 8, 0.24, 0.12, s * (EX + 8) / 2, y0 - 0.02, -EZ);
   }
-  g.add(makeHipRoof(monL + 2.2, monW + 2.2, monL * 0.42, 0.5, 7.80, 10.45, M.brightRedRoof));
-  B.hip(ceilMat, monL, monW, monL * 0.42, 0.3, 7.7, 9.6, 0.4, true);
-  B.plane(ceilMat, monL * 0.42, 0.3, 0, 9.6, 0, 0, Math.PI / 2);
+  // raised roof: ridge along the hall, straight gable towards the porch, a short hip over the stalls
+  const RX = 8.3, ry0 = 7.8, ry1 = 9.95, zg = z0 - 0.95, ze = z1 + 1.1, za = 10.6;
+  for (const s of [-1, 1]) {
+    sheet(red, [[s * RX, ry0, zg], [s * RX, ry0, ze], [0, ry1, za], [0, ry1, zg]], [0, 1, 0]);
+    sheet(ceilMat, [[s * RX, ry0 - 0.06, zg], [s * RX, ry0 - 0.06, ze], [0, ry1 - 0.1, za], [0, ry1 - 0.1, zg]], [0, -1, 0]);
+    B.box(M.whiteWall, 0.1, 0.2, ze - zg, s * RX, ry0 - 0.02, (ze + zg) / 2);
+    sheet(M.whiteWall, [[s * RX, ry0 - 0.12, zg - 0.02], [s * RX, ry0 + 0.08, zg - 0.02], [0, ry1 + 0.05, zg - 0.02], [0, ry1 - 0.17, zg - 0.02]], [0, 0, -1]);
+  }
+  sheet(red, [[-RX, ry0, ze], [RX, ry0, ze], [0, ry1, za]], [0, 1, 0]);
+  sheet(ceilMat, [[-RX, ry0 - 0.06, ze], [RX, ry0 - 0.06, ze], [0, ry1 - 0.1, za]], [0, -1, 0]);
+  B.box(M.whiteWall, 2 * RX, 0.2, 0.1, 0, ry0 - 0.02, ze);
+  const gy = (x) => ry0 + (RX - Math.abs(x)) / RX * (ry1 - ry0) - 0.08;
+  for (const s of [-1, 1]) sheet(outMat, [[-ax, topY - 0.1, z0 + s * 0.08], [-ax, gy(ax), z0 + s * 0.08], [0, gy(0), z0 + s * 0.08], [ax, gy(ax), z0 + s * 0.08], [ax, topY - 0.1, z0 + s * 0.08]], [0, 0, s]);
+  // porch roof: gable towards Pusat Islam, its ridge runs back to the raised part
+  const QX = 8.05, qz = -26, qy = y1 + 0.02;
+  for (const s of [-1, 1]) {
+    sheet(red, [[s * QX, y0, qz], [s * QX, y0, -EZ], [0, qy, z0 - 0.1], [0, qy, qz]], [0, 1, 0]);
+    sheet(M.whiteWall, [[s * QX, y0 - 0.06, qz], [s * QX, y0 - 0.06, PF], [0, qy - 0.08, PF], [0, qy - 0.08, qz]], [0, -1, 0]);
+    sheet(M.whiteWall, [[s * QX, y0 - 0.16, qz - 0.02], [s * QX, y0 + 0.07, qz - 0.02], [0, qy + 0.07, qz - 0.02], [0, qy - 0.18, qz - 0.02]], [0, 0, -1]);
+    B.box(M.whiteWall, 0.1, 0.24, -EZ - qz, s * QX, y0 - 0.03, (qz - EZ) / 2);
+  }
+  const qAt = (x) => y0 + (QX - Math.abs(x)) / QX * (qy - y0) - 0.06;
+  sheet(pink, [[-7.22, 3.9, PF - 0.19], [-7.22, qAt(7.22), PF - 0.19], [0, qAt(0), PF - 0.19], [7.22, qAt(7.22), PF - 0.19], [7.22, 3.9, PF - 0.19]], [0, 0, -1]);
+
   const ceilAt = (x, z) => {
-    const kx = (Math.abs(x) - (monL - 0.1) / 2) / ((eW - 0.3 - monL + 0.1) / 2), kz = (Math.abs(z) - (monW - 0.1) / 2) / ((eD - 0.3 - monW + 0.1) / 2);
-    const k = Math.max(0, kx, kz), dy = y0 - 0.06 - (ringY0 + 0.45);
-    return { y: ringY0 + 0.45 + k * dy, alongZ: kz >= kx, tx: dy / ((eW - 0.3 - monL + 0.1) / 2), tz: dy / ((eD - 0.3 - monW + 0.1) / 2) };
+    const kx = (Math.abs(x) - ax) / (cX - ax), kz = z > 0 ? (z - z1) / (cZ - z1) : (z0 - z) / (z0 + cZ), dy = cy0 - cy1;
+    return { y: cy1 + Math.max(0, kx, kz) * dy, alongZ: kz >= kx, tx: dy / (cX - ax), tz: dy / (z > 0 ? cZ - z1 : z0 + cZ) };
   };
   const troffer = (x, z) => {
     const c = ceilAt(x, z);
     const rx = c.alongZ ? -Math.atan(c.tz) * Math.sign(z) : 0, rz = c.alongZ ? 0 : Math.atan(c.tx) * Math.sign(x);
     B.box(M.lampTube, 1.2, 0.05, 0.55, x, c.y - 0.03, z, rx, 0, rz);
   };
-  for (let x = -px + 3; x <= px - 2.9; x += 4.6) for (const z of [-(az + pz) / 2, (az + pz) / 2]) if (Math.abs(x) < ax + 1) troffer(x, z);
-  for (let z = -az + 2; z <= az - 1.9; z += 4.6) for (const x of [-(ax + px) / 2, (ax + px) / 2]) troffer(x, z);
-  for (let x = -monL * 0.36; x <= monL * 0.37; x += monL * 0.18) for (const s of [-1, 1]) {
-    B.box(M.lampTube, 1.2, 0.05, 0.5, x, 7.7 + 1.9 * 0.42 - 0.06, s * monW * 0.29, s * Math.atan(1.9 / (monW / 2 - 0.15)));
-  }
+  for (let z = -16; z < 15; z += 4.6) for (const s of [-1, 1]) { troffer(s * 10, z); troffer(s * 13.6, z + 1.2); }
+  for (const x of [-5, -1.8, 1.8, 5]) { troffer(x, 14.5); troffer(x, -13.4); }
+  for (let z = -8; z < 10; z += 4.4) for (const s of [-1, 1]) B.box(M.lampTube, 0.5, 0.05, 1.2, s * 4.4, gy(4.4) - 0.06, z, 0, 0, -s * Math.atan((ry1 - ry0) / RX));
 
   // --- stall wall. t runs left to right as you face it ---
   const X = (t) => stall * (px - t), Z = (d) => stall * d, face = stall > 0 ? Math.PI : 0;
@@ -1284,7 +1353,7 @@ function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, lanes = [] } =
   ];
   let t = 0;
   for (const { w, paint } of segs) {
-    const map = makeCanvasTex(Math.round(w * PX), Math.round(Hf * PX), (c, cw, ch) => { c.fillStyle = '#dcc6a4'; c.fillRect(0, 0, cw, ch); paint(c, cw, ch); });
+    const map = makeCanvasTex(Math.round(w * PX), 444, (c, cw, ch) => { c.fillStyle = '#dcc6a4'; c.fillRect(0, 0, cw, ch); paint(c, cw, ch); });
     // the top edge drops with the ceiling towards the corner of the hall
     const top = (a) => Math.min(Hf, ceilAt(X(a), zf).y - 0.03 - floorY), geo = new THREE.PlaneGeometry(w, Hf);
     [top(t), top(t + w)].forEach((h, i) => { geo.attributes.position.setY(i, h - Hf / 2); geo.attributes.uv.setY(i, h / Hf); });
@@ -1334,25 +1403,39 @@ function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, lanes = [] } =
   }), { day: 0.15, lit: 0.4, side: THREE.DoubleSide });
   for (const i of [2, 5]) if (inner[i]) B.plane(smoke, 0.9, 0.5, inner[i][0] + 0.7, 2.55, inner[i][1], 0);
 
-  // --- furniture ---
+  // --- the front part: ticket kiosk, the short wall opposite, drinks machine, two banners ---
+  B.box(chalk, 3.4, 3.1, 2, -7.95, floorY + 1.55, -19.4);
+  B.plane(wood, 0.95, 1.15, -6.24, floorY + 2.0, -19.3, Math.PI / 2);
+  B.box(frame, 0.22, 0.05, 1.9, -6.16, floorY + 1.36, -19.4);
+  B.box(lilac, 1.5, 3.1, 1.9, 7.4, floorY + 1.55, -19.4);
+  B.box(redTop, 0.16, 0.7, 0.7, 6.58, floorY + 2.25, -19.5);
+  B.box(redTop, 1.2, 1.88, 0.8, 5.6, floorY + 0.96, -12.4);
+  B.plane(room(makeCanvasTex(192, 300, (c, w, h) => {
+    c.fillStyle = '#c8371f'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#e9ecec'; c.fillRect(12, 14, 142, 150);
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) { c.fillStyle = ['#c23a2c', '#2f6fae', '#3f8a4a', '#e0a92e', '#6b3c2a', '#d9d9d9'][(i * 5 + r * 7) % 6]; c.fillRect(18 + i * 15, 22 + r * 36, 10, 24); }
+    c.fillStyle = '#dfe9ec'; c.fillRect(16, 178, 84, 42); c.fillStyle = '#2c2c2c'; c.fillRect(112, 176, 30, 44); c.fillStyle = '#1f1d1d'; c.fillRect(24, 244, 120, 32);
+  }), { day: 0.4, lit: 0.8 }), 1.16, 1.84, 5.6, floorY + 0.98, -12.815, Math.PI);
+  const cloth = room(null, { color: 0xd9dad6, day: 0.22, lit: 0.4, side: THREE.DoubleSide });
+  for (const x of [5, -5]) { B.plane(cloth, 2.4, 0.62, x, 4.42, z0 - 0.1); for (const s of [-1, 1]) B.box(frame, 0.02, 0.2, 0.02, x + s * 1.18, 4.8, z0 - 0.1); }
+
+  // --- furniture: red tables on the left of the middle aisle, blue ones on the right ---
   const clear = (x, z, r) => inner.every(([a, b]) => Math.hypot(a - x, b - z) > r);
-  const offLanes = (x, z, turn) => lanes.every(([x0, z0, x1, z1]) => {
-    const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz;
+  const offLanes = (x, z) => lanes.every(([xa, za, xb, zb]) => {
+    const dx = xb - xa, dz = zb - za, L2 = dx * dx + dz * dz;
     for (let u = -1.25; u <= 1.26; u += 0.25) {
-      const a = x + (turn ? 0 : u), b = z + (turn ? u : 0), t = Math.min(1, Math.max(0, ((a - x0) * dx + (b - z0) * dz) / L2));
-      if (Math.hypot(a - x0 - dx * t, b - z0 - dz * t) < 0.95) return false;
+      const t = Math.min(1, Math.max(0, ((x + u - xa) * dx + (z - za) * dz) / L2));
+      if (Math.hypot(x + u - xa - dx * t, z - za - dz * t) < 1.35) return false;
     }
     return true;
   });
-  for (let x = -4.6; x <= px - 2.6; x += 2.55) for (let d = -pz + 2.6; d <= zf - 5.2; d += 3.25) {
-    if (Math.abs(x - 7.8) > 1 && clear(x, Z(d), 1.75) && offLanes(x, Z(d), true)) unit(B, x, floorY, Z(d), Math.PI / 2, redTop);
-  }
-  for (let x = -px + 5.2; x <= -8; x += 3.5) for (let d = -pz + 2.2; d <= zf - 3.4; d += 2.45) {
-    if (Math.abs(d) > 1.1 && clear(x, Z(d), 1.75) && offLanes(x, Z(d), false)) unit(B, x, floorY, Z(d), 0, blueTop);
+  for (const [cols, mat] of [[[2.9, 5.5, 9.3, 11.9], redTop], [[-5.5, -9.3, -11.9], blueTop]]) for (const x of cols) for (let z = Math.abs(x) > 7 ? -15.4 : -7.9; z < 11; z += 2.35) {
+    if (clear(x, z, 1.75) && offLanes(x, z)) unit(B, x, floorY, z, 0, mat);
   }
 
   B.flush(g, '', [M.concreteLight, redTop, blueTop, steel, frame, wood, white, footMat, fanMat, pillarMat]);
-  addGlowPool(g, 0, 0, Math.max(L, W) * 0.48, M, floorY + 0.04);
+  addGlowPool(g, 0, 0, 20, M, floorY + 0.04);
+  addGlowPool(g, 0, -23, 8, M, floorY + 0.05);
   addNightLight(g, 0, 4.6, 0, 24, 40, 0xffe2b4);
 }
 
@@ -1360,20 +1443,15 @@ function populateCafeteriaHall(g, L, W, M, patch, K, { stall = 1, lanes = [] } =
 function fixCafeteria(root, M, patch, K) {
   const cafe = root.getObjectByName('BLD_roof_019_cafeteria');
   if (!cafe) return;
-  const obb = computeOBB(cafe);
-  if (!obb) return;
   cafe.traverse((o) => { if (o.isMesh) o.visible = false; });
 
   const g = new THREE.Group();
   g.name = 'V16_Cafeteria_Hall';
-  g.position.set(obb.cx, 0, obb.cz);
-  g.rotation.y = obb.ry;
-  populateCafeteriaHall(g, obb.len - 1.0, obb.wid - 1.0, M, patch, K, {
-    stall: 1,
-    // walking routes through the hall (data/scene.json routes, in the hall's axes): no tables on these lines
-    lanes: [[23, -15.1, -23, -13], [23, -15.1, -23, 17.7], [-14.8, -17.7, -23, 17.7], [-14.8, -17.7, 23, -15.1]],
-  });
-  addWalkAnchor('cafe', g, -21.5, 0, 10, 5, 0.28);
+  g.position.set(CAFE.x, 0, CAFE.z);
+  g.rotation.y = CAFE.ry;
+  // walking routes through the hall (data/scene.json routes, in the hall's axes): no tables on these lines
+  populateCafeteriaHall(g, M, patch, K, { lanes: [[-1.6, -26, -1.6, 13.5], [17, 5.75, -17, 5.75]] });
+  addWalkAnchor('cafe', g, -1.6, -22.6, -0.6, 10, 0.28);
   g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_019_cafeteria'; });
   cafe.add(g);
 }
@@ -2977,6 +3055,7 @@ export function patchInstancesBuffer(S, buf) {
 
   placeAkademikProps(S, buf);
   placeCarParkProps(S, buf);
+  placeGardenProps(S, buf);
   placeNorthProps(S, buf);
   placeAdminProps(S, buf);
   placeJkmProps(S, buf);
@@ -3024,6 +3103,15 @@ export function patchInstancesBuffer(S, buf) {
         buf[o] = nx;
         buf[o + 2] = -ny;
       }
+    }
+  }
+  // people and shrubs that stood where the cafeteria's porch and its walk are now
+  for (const [kind, x, z, nx, nz, y] of [['PROTO_student_female', 94.6, 93.2, ...cafePt(3.6, -21.6), 0.28], ['PROTO_student_female', 93.1, 93.8, ...cafePt(4.4, -21.9), 0.28],
+    ['PROTO_student_male', 94.2, 94.2, 93.6, 97.6], ['PROTO_student_male', 92.2, 94.7, 92.9, 97.9], ['PROTO_student_female', 93.6, 91.1, 93.4, 88.6], ['PROTO_shrub', 95.1, 89, 95.6, 87.4], ['PROTO_shrub', 95.9, 95.7, 97, 100.4]]) {
+    const info = S.instances[kind];
+    for (let i = 0; info && i < info.count; i++) {
+      const o = info.offset + i * stride;
+      if (Math.hypot(buf[o] - x, buf[o + 2] - z) < 0.3) { buf[o] = nx; buf[o + 2] = nz; if (y) buf[o + 1] = y; break; }
     }
   }
   placeKamsisProps(S, buf);
@@ -3092,6 +3180,7 @@ export function applyV16CampusFixes(root, patch, K) {
   const hostelLook = buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
   buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool });
   buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, eachTriangle });
+  buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle });
   buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
   buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addGlowPool });
@@ -3100,8 +3189,17 @@ export function applyV16CampusFixes(root, patch, K) {
   clearOldPartsInside(root, 'V16_DewanBesar_Old', 56.5, 23.6, ['Walkways']);   // with the short one that led from its south end to the admin block
   clearOldPartsInside(root, 'V16_CafeAkademik_Lane', 61, 5, ['Kerbs', 'Drains', 'Life_Entrances', 'Walkways']);
   clearOldPartsInside(root, 'V16_JKM_OldEast', 31.5, 53, ['Life_Entrances', 'Walkways']);
-  clearOldPartsInside(root, 'V16_Cafeteria_Hall', 27.5, 19.6, ['Life_Entrances']);
-  clearOldPartsInside(root, 'V16_Cafeteria_Hall', 24.6, 19.4, ['Walkways']);
+  clearOldPartsInside(root, 'V16_Cafeteria_Hall', 20, 29, ['Life_Entrances']);
+  // the blue Cafe board stood before the porch: along the walk to the lawn beside the zebra crossing
+  for (const name of ['Life_Entrances001_1', 'Life_Entrances001_3', 'Life_Sign_roof_019']) root.getObjectByName(name)?.traverse((o) => {
+    if (!o.isMesh || !o.geometry.index) return;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index, inv = o.matrixWorld.clone().invert(), v = new THREE.Vector3(), hit = new Set();
+    for (let i = 0; i < idx.count; i++) { v.fromBufferAttribute(pos, idx.getX(i)).applyMatrix4(o.matrixWorld); if (v.x > 93 && v.x < 95.6 && v.z > 94 && v.z < 99) hit.add(idx.getX(i)); }
+    for (const i of hit) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); v.z -= 12.6; v.applyMatrix4(inv); pos.setXYZ(i, v.x, v.y, v.z); }
+    pos.needsUpdate = true; o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere();
+  });
+  clearOldPartsInside(root, 'V16_Cafeteria_Hall', 19.4, 24.6, ['Walkways']);
+  eachTriangle(root, 'Walkways', (x, z) => !(x > 91.8 && x < 108 && z > 62.4 && z < 84) && !(x > 89 && x < 95 && z > 78.5 && z < 82));     // two short ones the satellite picture does not show
 
   // Globally unify ALL campus roofs (Hostels, Academic, Admin, Bizz Mall, Coop Mart, Sukan, Walkways)
   // and strip ALL crinkled straight-skeleton ridge worms from MAT_RoofTrim while keeping crisp white eaves!
@@ -3117,18 +3215,18 @@ export function applyV16CampusFixes(root, patch, K) {
   addWalkwayChain(walkGroup, [
     [90.8, -108.6], [90.2, -80.2], [89.6, -66.5], [88.4, -36.0], [87.1, -9.8],
   ], M, { kerb: 'left' });
-  addWalkwaySegment(walkGroup, 90.5, -94.0, 96.8, -94.0, M);
-  addWalkwaySegment(walkGroup, 89.6, -66.5, 104.5, -66.5, M);
+  for (const [a, b, w] of [[cafePt(0, -31), cafePt(0, -27.5), 3.3], [cafePt(25, 5.75), cafePt(16.9, 5.75), 2.45]]) addWalkwaySegment(walkGroup, a[0], -a[1], b[0], -b[1], M, { width: w });   // to the porch and the north side of the cafeteria
   addWalkwaySegment(walkGroup, 87.3, -10.0, 95.8, -7.2, M);
   addWalkwaySegment(walkGroup, 87.1, -9.8, 85.8, 9.2, M, { width: 2.15, kerb: 'left' });
   addWalkwaySegment(walkGroup, 85.8, 9.2, 87.8, 16.4, M, { overhead: true });
   addWalkwaySegment(walkGroup, 87.8, 16.4, 87.0, 22.5, M);                          // on to the side door of the Cafe Koi block
 
   // === #07 Overhead cross-road canopies (the walks round Coop Mart and Bizz Mall are in v16_kamsis.js) ===
-  addWalkwaySegment(walkGroup, 145.8, -106.7, 148.5, -112.8, M, { overhead: true });
-  addWalkwaySegment(walkGroup, 148.5, -112.8, 151.2, -122.2, M);
   addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true });
 
+  const kerbSlab = new THREE.Mesh(new THREE.BoxGeometry(3, 0.2, 2.4), M.concreteLight);      // from the zebra crossing to the walk
+  kerbSlab.position.set(88.1, 0.1, 80.3); kerbSlab.rotation.y = 0.12; kerbSlab.receiveShadow = true;
+  walkGroup.add(kerbSlab);
   root.add(walkGroup);
   flushGlowPools(root, M);
   addGroundDetails(root, M);
