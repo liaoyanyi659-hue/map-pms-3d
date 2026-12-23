@@ -1,6 +1,6 @@
 // v15 | Blender photo-inspired facades, gallery cameras and distance culling
 // v14 | campus exploration, route preview, mesh contact shadows and close-up materials
-import {asset, atlas, surfaceUniforms, loadDetail} from 'pms/surface.js';
+import {asset, atlas, surfaceUniforms, loadDetail, bakeShade} from 'pms/surface.js';
 import {icon, badge} from 'pms/icons.js';
 import {findPath} from 'pms/path.js';
 import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS} from 'pms/v16_scene.js';
@@ -152,7 +152,10 @@ const SHARED = {
   // v12 lawn mask (data/lawn_mask.png, loaded with scene.json); black = plain lawn until then
   uLawn: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) },
   uLawnBox: { value: new THREE.Vector4(0, 0, 1, 1) },
+  // v16 soft shade in corners and under roofs: heights of the campus seen from above (surface.js bakeShade)
+  uShade: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uShadeBox: { value: new THREE.Vector4(-400, -700, 800, 1400) }, uShadeOn: { value: 1 },
 };
+SHARED.uShade.value.needsUpdate = true;
 SHARED.uLawn.value.needsUpdate = true;
 const MAT_U = new WeakMap();
 // v13 lake reflections: both ponds lie at y = -0.4, so one mirror camera serves them; small things,
@@ -192,6 +195,7 @@ function patch(mat, spec, o = {}) {
   const surf = surfOf(mat, spec, o);
   mat.defines = Object.assign({}, mat.defines, { PMS_KIND: spec.kind, PMS_SURF: surf ? 1 : 0 });
   const mirrored = mat.name === 'MAT_Water', leafy = mat.name === 'MAT_TreeCards';
+  if (!leafy && spec.kind !== K.WATER) mat.defines.PMS_SHADE = 1;
   if (mirrored) { mat.defines.PMS_MIRROR = 1; Object.assign(U, mirror.U); }
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, SHARED, U, surfaceUniforms(spec.kind, surf));
@@ -204,6 +208,7 @@ function patch(mat, spec, o = {}) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + SH.FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SH.FRAG_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + SH.FRAG_EMIT)
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + SH.FRAG_SHADE)
       .replace('#include <opaque_fragment>', SH.FRAG_MIRROR + SH.FRAG_HAZE + '\n#include <opaque_fragment>');
     if (leafy) sh.fragmentShader = sh.fragmentShader
       .replace('#include <alphatest_fragment>', SH.FRAG_LEAF_ALPHA + '\n#include <alphatest_fragment>')
@@ -494,6 +499,56 @@ const lampFx = {
 // ---------------------------------------------------------------- build the world
 const fineFacades=[];
 let campusRoot = null;             // walk mode builds its collision world from this
+// v16: car parks, walks and grounds are put together from hundreds of small parts. Parts of one group that share a
+// material become one mesh: the same picture with about half the draw calls
+function mergeParts(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4(), mtx = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
+  const local = (m) => { const s = m.userData.pmsSpec; return s && (s.kind === K.TANK || (s.kind === K.GENERIC && s.p?.[1] > 0)); };   // tile pattern follows the part's own axes
+  for (const top of root.children) {
+    if (!/^V16_/.test(top.name)) continue;
+    const bins = new Map();
+    (function visit(o) {
+      if (!o.visible || S.objects[o.name]) return;
+      const g = o.geometry;
+      if (o.isMesh && !o.isInstancedMesh && o !== top && !o.children.length && !Array.isArray(o.material) && !Object.keys(o.userData).length
+        && !local(o.material) && g.attributes.normal && g.attributes.uv && g.drawRange.count === Infinity) {
+        const k = o.material.uuid + o.renderOrder;
+        if (!bins.has(k)) bins.set(k, []);
+        bins.get(k).push(o);
+      }
+      for (const c of o.children) visit(c);
+    })(top);
+    inv.copy(top.matrixWorld).invert();
+    for (const list of bins.values()) {
+      if (list.length < 2) continue;
+      let n = 0;
+      for (const o of list) n += (o.geometry.index || o.geometry.attributes.position).count;
+      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), T = new Float32Array(n * 2);
+      let at = 0;
+      for (const o of list) {
+        const { position, normal, uv } = o.geometry.attributes, ix = o.geometry.index, count = (ix || position).count;
+        mtx.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(mtx);
+        const flip = mtx.determinant() < 0;
+        for (let t = 0; t < count; t++) {
+          const c = flip && t % 3 ? t + (t % 3 === 1 ? 1 : -1) : t, i = ix ? ix.getX(c) : c;
+          v.fromBufferAttribute(position, i).applyMatrix4(mtx).toArray(P, at * 3);
+          v.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize().toArray(N, at * 3);
+          T[at * 2] = uv.getX(i); T[at * 2 + 1] = uv.getY(i);
+          at++;
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(T, 2));
+      const m = new THREE.Mesh(geo, list[0].material);
+      m.name = list[0].name; m.renderOrder = list[0].renderOrder;
+      for (const o of list) o.parent.remove(o);
+      top.add(m);
+    }
+  }
+}
 function setupCampus(root) {
   campusRoot = root;
   const mats = new Set();
@@ -503,6 +558,7 @@ function setupCampus(root) {
   });
   for (const m of mats) prepMaterial(m, false);
   applyV16CampusFixes(root, patch, K);
+  mergeParts(root);
   for (const top of root.children) {
     const flat = FLAT.test(top.name);
     top.traverse((o) => {
@@ -1850,7 +1906,8 @@ function wireUI() {
     if (moved > 8 || dt > 600) return;
     const r = cv.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    const hit = ray.intersectObjects(pick.meshes, false).find((h) => h.object.visible && !S.objects[h.object.userData.key]?.gone);
+    const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };   // parts of a hidden old building do not catch the tap
+    const hit = ray.intersectObjects(pick.meshes, false).find((h) => shown(h.object) && !S.objects[h.object.userData.key]?.gone);
     const key = hit?.object.userData.key;
     if (key) select(key, null);
     else if ($('#sheet-card').classList.contains('open')) closeSheets();
@@ -2014,7 +2071,7 @@ function frame(now) {
 async function main() {
   $('#loading strong').textContent = tx('PMS 校园地图'); $('#loadText').textContent = tx('正在加载…');
   const prog = { campus: 0, protos: 0, inst: 0 };
-  const WGT = { campus: 0.78, protos: 0.08, inst: 0.14 };
+  const WGT = { campus: 0.44, protos: 0.11, inst: 0.45 };
   const upd = () => {
     const p = Object.keys(WGT).reduce((a, k) => a + WGT[k] * prog[k], 0);
     $('#loadBar').style.width = (p * 92).toFixed(0) + '%';
@@ -2061,6 +2118,7 @@ async function main() {
     if (names.includes('MAT_Water')) mirror.box.expandByObject(o);
   });
   setupInstances(protos.scene, new Float32Array(ib));
+  SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6);
   buildLabels();
   buildRouteGraph();
   wireUI();

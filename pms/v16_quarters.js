@@ -403,12 +403,13 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, makeCarPalette, addPa
 
   const g = new THREE.Group(), B = makeBatch();
   g.name = 'V16_South_Grounds';
-  const std = (color, rough = 0.88, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra }); patch(m, { kind: K.GENERIC }); return m; };
-  const sandPad = std(0xc5b89d, 0.94), pitchA = std(0x527236, 0.95), pitchB = std(0x47662e, 0.95);
+  const std = (color, rough = 0.88, extra = {}, s) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra }); patch(m, s ? { kind: K.GENERIC, s } : { kind: K.GENERIC }); return m; };
+  const sandPad = std(0xc5b89d, 0.94, {}, 'concrete');
   const courtGrey = std(0x747c72, 0.86), courtRed = std(0x9a4a38, 0.82), courtGreen = std(0x2e6e48, 0.78), courtBlue = std(0x2b557c, 0.78);
   const canalWater = std(0x1f2d2a, 0.25, { metalness: 0.12 }), tankWater = std(0x27403e, 0.28, { metalness: 0.1 });
+  canalWater.name = 'MAT_Canal';                                                 // walk mode: nobody walks on it (collide.js)
   const greyRoof = std(0x9aa09f, 0.55, { metalness: 0.15 }), fenceWire = new THREE.MeshStandardMaterial({ color: 0x353f3a, roughness: 0.7, transparent: true, opacity: 0.36, side: THREE.DoubleSide });
-  const noCast = [M.asphalt, M.concrete, M.concreteLight, M.concreteDark, M.canvas, M.screed, sandPad, pitchA, pitchB, courtGrey, courtRed, courtGreen, courtBlue, canalWater, tankWater, fenceWire, M.lampTube];
+  const noCast = [M.asphalt, M.concrete, M.concreteLight, M.concreteDark, M.canvas, M.screed, sandPad, courtGrey, courtRed, courtGreen, courtBlue, canalWater, tankWater, fenceWire, M.lampTube];
   const poly = (mat, pts, y, h = 0.12) => {
     const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: h, bevelEnabled: false });
     geo.rotateX(-Math.PI / 2); B.put(mat, geo, B.at(0, y - h, 0));
@@ -434,23 +435,45 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, makeCarPalette, addPa
     B.box(M.canvas, lw, 0.02, d, cx - w / 2, y, cz); B.box(M.canvas, lw, 0.02, d, cx + w / 2, y, cz);
   };
 
-  // --- 1. Big open sports fields south of Kompleks Sukan (3 pale sand/concrete courts + grass pitches + east parking)
+  // --- 1. Open playing fields south of Kompleks Sukan, fitted on the satellite picture (3-5 m): plain grass with worn and dry
+  // patches, no markings; pale concrete courts, the footpath to them, and the shallow drains that divide the fields
   for (const [cx, cz, w, d, mat] of [
-    [-236, 376, 34, 32, sandPad], [-201, 376, 18, 32, sandPad], [-160, 393, 44, 23, sandPad], [-170, 354, 28, 22, M.concrete],
+    [-231.5, 367.5, 41, 33, sandPad], [-197, 368, 18.5, 33, sandPad], [-153, 392.5, 52, 22.5, sandPad], [-165.5, 352, 24.5, 13.5, M.concrete],
   ]) {
     B.box(mat, w, 0.08, d, cx, 0.11, cz);
     B.box(M.concreteLight, w + 0.5, 0.12, 0.25, cx, 0.12, cz - d / 2); B.box(M.concreteLight, w + 0.5, 0.12, 0.25, cx, 0.12, cz + d / 2);
   }
-  B.box(M.concreteLight, 2.6, 0.1, 29, -231, 0.11, 345.5);                      // footpath from Kompleks Sukan road to upper courts
-  for (const [cx, cz, w, d, bands] of [[-284, 436, 56, 132, 12], [-212, 453, 56, 98, 10], [-148, 451, 44, 76, 8]]) {
-    for (let i = 0; i < bands; i++) B.box(i % 2 ? pitchA : pitchB, w, 0.04, d / bands, cx, 0.11, cz - d / 2 + (i + 0.5) * d / bands);
-    rectLines(cx, cz, w - 4, d - 6, 0.135, 0.2);
-    B.box(M.canvas, w - 4, 0.02, 0.2, cx, 0.135, cz);
+  B.box(M.concreteLight, 2.6, 0.1, 20.5, -215.5, 0.11, 340.8);                    // footpath from the Kompleks Sukan road to the courts
+  {
+    // ragged patches: one picture of torn edges, laid over the lawn as see-through sheets
+    const c = document.createElement('canvas'), n = 128; c.width = c.height = n;
+    const x2 = c.getContext('2d'), img = x2.createImageData(n, n), hash = (i, k) => { const t = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return t - Math.floor(t); };
+    const noise = (x, y) => { const i = Math.floor(x), k = Math.floor(y), f = x - i, h = y - k, a = f * f * (3 - 2 * f), b = h * h * (3 - 2 * h); return (hash(i, k) * (1 - a) + hash(i + 1, k) * a) * (1 - b) + (hash(i, k + 1) * (1 - a) + hash(i + 1, k + 1) * a) * b; };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const r = Math.hypot(x / n - 0.5, y / n - 0.5) * 2, f = noise(x / 22, y / 22) * 0.5 + noise(x / 9, y / 9) * 0.3 + noise(x / 4, y / 4) * 0.2;
+      const v = Math.min(1, Math.max(0, (f - 0.18 - r * r * 0.62) * 3.2)) * 255, o = (y * n + x) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = v; img.data[o + 3] = 255;
+    }
+    x2.putImageData(img, 0, 0);
+    const torn = new THREE.CanvasTexture(c), sheet = (spec, color, opacity) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: 0.96, metalness: 0, transparent: true, opacity, alphaMap: torn, depthWrite: false });
+      patch(m, spec); noCast.push(m); return m;
+    };
+    const bare = sheet({ kind: K.GENERIC, s: null }, 0xa38d62, 0.85), dry = sheet({ kind: K.GRASS, p: [0.05, 0, 0, 0], a: [0.115, 0.115, 0.034], b: [0.19, 0.165, 0.06] }, 0xffffff, 0.7), lush = sheet({ kind: K.GRASS, p: [0.05, 0, 0, 0], a: [0.05, 0.085, 0.02], b: [0.085, 0.125, 0.034] }, 0xffffff, 0.75);
+    const lay = (mat, y, list) => list.forEach(([x, z, w, d, turn = 0], i) => { const p = new THREE.PlaneGeometry(w, d); p.rotateX(-Math.PI / 2); B.put(mat, p, B.at(x, y + i * 0.0012, z, 0, turn * RAD)); });
+    lay(lush, 0.094, [[-228, 399, 62, 30], [-285, 452, 70, 84], [-272, 376, 48, 40], [-206, 470, 40, 30]]);
+    lay(dry, 0.104, [[-152, 445, 66, 96], [-212, 436, 60, 64, 20], [-226, 474, 48, 44], [-296, 392, 60, 36, -20], [-262, 480, 60, 30], [-318, 420, 22, 90]]);
+    lay(bare, 0.118, [[-290, 407, 36, 13, -28], [-274.5, 405, 9, 11], [-187.5, 414, 13, 26, 18], [-215, 432, 22, 25], [-201, 437, 9, 8], [-227, 472, 22, 20], [-212, 459, 9, 8], [-155, 438, 6, 44, -3], [-156, 470, 5, 32], [-309, 364, 20, 16], [-322, 404, 14, 40, -8], [-148, 418, 26, 8]]);
+    const line = (mat, w, y, pts) => { for (let i = 1; i < pts.length; i++) { const [xa, za] = pts[i - 1], [xb, zb] = pts[i]; B.box(mat, Math.hypot(xb - xa, zb - za) + w, 0.03, w, (xa + xb) / 2, y, (za + zb) / 2, 0, Math.atan2(za - zb, xb - xa)); } };
+    const earth = std(0x7d6f49, 0.96);
+    noCast.push(earth);
+    for (const pts of [[[-318, 363], [-315.5, 431], [-313.5, 495]], [[-250.5, 387], [-248.5, 495]], [[-313.5, 495], [-249, 494], [-190, 496]]]) line(earth, 0.55, 0.1, pts);
+    line(M.concreteLight, 0.8, 0.1, [[-185.7, 344], [-182.5, 412], [-182.5, 491]]); line(M.steelDark, 0.42, 0.108, [[-185.7, 344], [-182.5, 412], [-182.5, 491]]);   // the dark one on the east side: open drain
   }
   // East roadside parking strip + southern asphalt turnaround pad
-  const eastLot = [[-120, 418], [-104.2, 418], [-104.2, 514.5], [-162, 514.5], [-162, 495], [-120, 495]];
+  const eastLot = [[-120, 418], [-104.2, 418], [-104.2, 514.5], [-162, 514.5], [-162, 510], [-186, 510], [-186, 493], [-120, 493]];
   poly(M.asphalt, eastLot, 0.22, 0.16);
-  kerbLine(B, M, [[-104.2, 418], [-120, 418], [-120, 495], [-162, 495], [-162, 514.5]], 0.34);
+  kerbLine(B, M, [[-104.2, 418], [-120, 418], [-120, 493], [-186, 493], [-186, 510], [-162, 510], [-162, 514.5]], 0.34);
   const temp = new THREE.Group(), cars = makeCarPalette(patch, K);
   temp.position.y = 0.09;
   for (let i = 0; i <= 26; i++) {

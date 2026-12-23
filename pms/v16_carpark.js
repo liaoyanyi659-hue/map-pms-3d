@@ -212,10 +212,17 @@ const TREES = [[-105.6, -17.5], [-105.4, -9.5], [-104.6, -2.4], [-105, 17.6], [-
 const LAWN = [[-100.6, -6], [-128, -6], [-160, 2], [-181, 11], [-186, 43], [-174, 58], [-192, 80], [-203, 106], [-206, 129], [-92.4, 129], [-92.4, 70], [-97, 54], [-100.6, 32]];
 const fenceX = (z) => -183.9 - (z + 2) * 0.4215;
 
-const NW_POND_W = [[-132, -59], [-122, -46], [-125, -24], [-134, -8], [-152, -7], [-164, -18], [-156, -42], [-144, -57]];
-const NW_POND_RIM = [[-130.5, -62.2], [-118.5, -47], [-121.8, -23], [-132, -5], [-153.5, -4], [-167.5, -17], [-159.2, -43.5], [-145.5, -60.2]];
-const LAKE_TAIL_W = [[46.0, 137.8], [62.4, 141.7], [70.2, 146.8], [71.5, 180.6], [46.0, 170.0]];
-const LAKE_TAIL_RIM = [[46.0, 136.5], [62.9, 140.4], [71.5, 145.8], [72.8, 182.0], [46.0, 171.3]];
+// corners cut twice: a soft shore line; water and rim keep the same number of points
+const softRing = (ring) => { for (let k = 0; k < 2; k++) ring = ring.flatMap(([x, z], i) => { const [u, v] = ring[(i + 1) % ring.length]; return [[x * 0.75 + u * 0.25, z * 0.75 + v * 0.25], [x * 0.25 + u * 0.75, z * 0.25 + v * 0.75]]; }); return ring; };
+const NW_POND_W = softRing([[-132, -59], [-122, -46], [-125, -24], [-134, -8], [-152, -7], [-164, -18], [-156, -42], [-144, -57]]);
+const NW_POND_RIM = softRing([[-130.5, -62.2], [-118.5, -47], [-121.8, -23], [-132, -5], [-153.5, -4], [-167.5, -17], [-159.2, -43.5], [-145.5, -60.2]]);
+// outline of the pond in the base model that the new one replaces: the hole it left in the lawn
+const NW_OLD_RIM = [[-110.32, -72.87], [-127.22, -32.24], [-128.41, -10.34], [-133.53, -8.4], [-142.97, -12.68], [-157.53, -20.5], [-157.93, -24.82], [-118.17, -103.73], [-98.89, -130.31], [-92.62, -134.6], [-105.2, -92.43], [-105.2, -79.14], [-99.69, -73.26], [-102.42, -68.58]];
+// Tasik PMS: the shore of the base model from B round the west side to A, then the longer east end (LAKE_TAIL_RIM runs from A to B)
+const LAKE_WEST = [[0.21, 150.26], [-35.57, 124.08], [-54.85, 101.42], [-61.12, 83.85], [-56.01, 72.1], [-57.99, 65.48], [-61.92, 57.66], [-70.96, 56.47], [-75.68, 51.39], [-81.59, 23.26], [-80.8, -31.45], [-83.98, -37.72], [-80.01, -40.06], [-69.41, -31.45], [-64.69, -13.08], [-48.94, -2.13], [-40.29, 21.68], [-5.66, 53.73], [-13.55, 83.05], [-14.35, 94.76], [-8.04, 108.05]];
+const LAKE_TAIL_RIM = [[47.83, 138.15], [62.38, 141.69], [69.5, 144.2], [72.3, 148], [72.9, 178.5], [71.6, 181.4], [52.94, 172.53]];
+const LAKE_TAIL_FOOT = [[46.75, 140.96], [61.4, 144.5], [67.9, 146.8], [69.4, 148.9], [69.9, 176.6], [69.3, 177], [54.56, 169.96]];
+const LAKE_OLD_CORNER = [[52.94, 172.52], [60.04, 178.79], [63.57, 174.5]];
 // Continuous lakeside stone footpath looping cleanly round the extended east tail of Tasik PMS
 const LAKE_TAIL_PATH = [[54.5, 133.9], [59.5, 135.6], [65.5, 137.8], [71.5, 140.5], [75.2, 144.0], [76.5, 149.5], [77.1, 165.0], [77.2, 179.5], [75.8, 185.0], [71.0, 186.4], [63.5, 184.1], [56.5, 181.4], [54.2, 180.5]];
 // Car park southeast of Pusat Islam, between its front apron, the east road and the lakeside path (bay layout estimated)
@@ -384,43 +391,34 @@ export function buildPonds(root, M, { eachTriangle }) {
     return m;
   };
 
-  // 1. NW detention pond: remove old oversized bank/basin, patch reclaimed lawn west of pool, punch new smaller south pond
-  for (const n of ['Pond_Banks', 'Pond_Basins']) eachTriangle(root, n, (x, z) => !(x < -88 && z < 4));
-  const patchLawn = makeFlatPoly([[-164, -138], [-88, -138], [-88, -3], [-164, -3]], 0.082, lawnMat, 'Campus_Area');
-  root.add(patchLawn);
-  for (const nm of ['Campus_Area', 'Ground']) punchConvexHole(root, nm, NW_POND_RIM);
-  const nwPond = root.getObjectByName('Pond_Water_488296991');
-  if (nwPond) {
-    let waterMat = null;
-    nwPond.traverse((o) => { if (o.isMesh && !waterMat) waterMat = [].concat(o.material)[0]; });
-    nwPond.clear();
-    if (waterMat) {
-      const m = makeFlatPoly(NW_POND_W, -0.4, waterMat, 'Pond_Water_488296991');
-      m.geometry.applyMatrix4(nwPond.matrixWorld.clone().invert());
-      nwPond.add(m);
-    }
-  }
+  // the water node is the mesh itself: labels and the mirror look it up, so only its shape changes
+  const setWater = (name, pts) => {
+    let m = null;
+    root.getObjectByName(name)?.traverse((o) => { if (o.isMesh) m ??= o; });
+    if (!m) return;
+    m.geometry = makeFlatPoly(pts, -0.4, null, '').geometry.applyMatrix4(m.matrixWorld.clone().invert());
+  };
+  const lawn = (pts) => root.add(makeFlatPoly(pts, 0.08, lawnMat, 'Campus_Area'));
+
+  // 1. NW detention pond: the old bank and basin go, lawn fills the hole they left (and nothing beyond it), then the smaller pond is cut
+  eachTriangle(root, 'Pond_Banks', (x, z) => !(x < -88 && z < 4));
+  eachTriangle(root, 'Pond_Basins', () => false);                                // both beds are laid again in one piece
+  lawn(NW_OLD_RIM);
+  punchConvexHole(root, 'Campus_Area', NW_POND_RIM);
+  setWater('Pond_Water_488296991', NW_POND_W);
   const pg = new THREE.Group();
   pg.name = 'V16_Pond_Fixes';
   pg.add(makeBankRing(NW_POND_RIM, NW_POND_W, 0.085, -0.85));
   pg.add(makeFlatPoly(NW_POND_W, -0.95, basinMat, 'V16_NW_Basin'));
 
-  // 2. Tasik PMS east tail extension: clear old east dam bank & old east lake path bend, punch Campus_Area & Ground, extend water & banks
-  eachTriangle(root, 'Pond_Banks', (x, z) => !(x > 46.2 && x < 68 && z > 135 && z < 182));
+  // 2. Tasik PMS east end: the old bank goes from corner A to corner B and the new one starts and ends on the same two corners
+  eachTriangle(root, 'Pond_Banks', (x, z) => !(x > 46 && z > 130 && z < 190));
   eachTriangle(root, 'Life_LakePath', (x, z) => !(x > 56.0 && z > 132 && z < 190));
-  for (const nm of ['Campus_Area', 'Ground']) punchConvexHole(root, nm, LAKE_TAIL_RIM);
-  const lake = root.getObjectByName('Pond_Water_488296989');
-  if (lake) {
-    let waterMat = null;
-    lake.traverse((o) => { if (o.isMesh && !waterMat) waterMat = [].concat(o.material)[0]; });
-    if (waterMat) {
-      const m = makeFlatPoly(LAKE_TAIL_W, -0.4, waterMat, 'V16_Lake_Tail');
-      m.geometry.applyMatrix4(lake.matrixWorld.clone().invert());
-      lake.add(m);
-    }
-  }
-  pg.add(makeBankRing(LAKE_TAIL_RIM, LAKE_TAIL_W, 0.085, -0.85, 4));             // skip west edge (open to main lake)
-  pg.add(makeFlatPoly(LAKE_TAIL_W, -0.95, basinMat, 'V16_Lake_Tail_Basin'));
+  lawn(LAKE_OLD_CORNER);
+  punchConvexHole(root, 'Campus_Area', LAKE_TAIL_RIM);
+  setWater('Pond_Water_488296989', [...LAKE_TAIL_RIM, ...LAKE_WEST]);
+  pg.add(makeBankRing(LAKE_TAIL_RIM, LAKE_TAIL_FOOT, 0.085, -0.85, LAKE_TAIL_RIM.length - 1));   // no bank between B and A: open water
+  pg.add(makeFlatPoly([...LAKE_TAIL_RIM, ...LAKE_WEST], -0.95, basinMat, 'V16_Lake_Basin'));
   root.add(pg);
 }
 

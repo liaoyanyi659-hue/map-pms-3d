@@ -36,7 +36,6 @@ export const FRAG_DECL = /* glsl */`
 varying vec2 pUv; varying vec3 pW; varying vec3 pN; varying vec3 pL;
 uniform float uTime, uWet, uWindows, uLamp, uMist, uHazeStart, uHazeScale;
 uniform vec3 uFogCol;
-uniform sampler2D uAtlas;
 #if PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
 uniform sampler2D uDetail, uBump;
 vec3 pT, pB;
@@ -49,6 +48,19 @@ uniform sampler2D uSurf; uniform vec4 uSP;   // metres per tile, tone, bump, wea
 vec3 sT = vec3(1., 0., 0.), sB = vec3(0., 1., 0.), sPk = vec3(.5); float sNear = 0.;
 #endif
 uniform float uSel, uSeed, uShare;
+#ifdef PMS_SHADE
+uniform sampler2D uShade; uniform vec4 uShadeBox; uniform float uShadeOn;
+// v16 share of the sky that roofs and walls near this point hide (0 = open field). uShade: r = height straight above,
+// g = mean height within 2.5 m, b = within 9 m, each / 25.5 m; walls look at the ground half a step in front of them
+float pmsShade() {
+  vec2 q = (pW.xz + pN.xz * .9 - uShadeBox.xy) / uShadeBox.zw; q.y = 1. - q.y;
+  vec3 h = texture2D(uShade, q).rgb * 25.5 - pW.y;
+  float near = max(h.g - .15, 0.), far = max(h.b - .3, 0.), up = max(h.r, 0.);
+  float roof = smoothstep(.35, 1.2, h.r);                                  // standing under something: open sides let light in
+  float side = near / (near + 3.2) * (1. - .55 * roof), wide = far / (far + 9.), over = roof * 9. / (9. + up * up);
+  return min(.88, uShadeOn * (1. - (1. - .85 * side) * (1. - .55 * wide) * (1. - .55 * over)));
+}
+#endif
 uniform vec4 uP;
 uniform vec3 uCA, uCB;
 float pRough = -1.0;
@@ -604,9 +616,9 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
 }
 #endif
 #if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 8 || PMS_KIND == 6 || PMS_KIND == 20
-  vec2 groundUv = vec2(pW.x/700.,-pW.z/1400.)+.5;
-  float occlusion=texture2D(uAtlas,groundUv).r;
-  diffuseColor.rgb *= 1.-.80*occlusion*(1.-smoothstep(.2,2.,pW.y));
+  #ifdef PMS_SHADE
+  diffuseColor.rgb *= 1. - .42 * pmsShade() * (1. - smoothstep(.2, 2., pW.y));      // sunlit ground beside a wall gets a little less too
+  #endif
 #endif
 #ifdef PMS_MIRROR
   diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.021,.14,.14),.78);
@@ -670,6 +682,13 @@ if (pN.y > .5) {
   pWaterN = nw;
   normal = normalize((viewMatrix * vec4(nw, 0.)).xyz);
 }
+#endif
+`;
+
+// after #include <aomap_fragment>: corners, courtyards and the space under roofs get less light from the sky
+export const FRAG_SHADE = /* glsl */`
+#ifdef PMS_SHADE
+{ float sh = 1. - pmsShade(); reflectedLight.indirectDiffuse *= sh; reflectedLight.indirectSpecular *= sh; }
 #endif
 `;
 

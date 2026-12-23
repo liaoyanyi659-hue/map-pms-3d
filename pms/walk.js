@@ -33,7 +33,7 @@ export function createWalkController({
   const EYE_H = 1.75;
   const WALK_SPEED = 5.8;
   const SPRINT_SPEED = 12.5;
-  const BOUNDS = { minX: -430, maxX: 430, minZ: -485, maxZ: 340 };
+  const BOUNDS = { minX: -430, maxX: 430, minZ: -652, maxZ: 652 };
 
   const spots = defaultSpots(anchors);
   const keys = new Set();

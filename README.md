@@ -90,5 +90,8 @@ Then open `http://localhost:8000/` in Chrome, Edge, or Safari.
 ## Credits & Disclaimer · 致谢与免责声明
 
 - Campus footprint base data derived from OpenStreetMap & campus reference guides; key buildings, covered walkways, car parks, and exterior details refined from on-site reference photographs.
+- Soft shade: when the map opens, the campus is drawn once from above as a height picture (`bakeShade` in `pms/surface.js`); corners, courtyards and the space under roofs then get less light from the sky. Small parts of one group that share a material are joined into one mesh (`mergeParts` in `pms/app.js`).
+- `data/campus.glb` holds only the parts of the base model that are still shown; old buildings replaced by the `pms/v16_*.js` files are small stand-ins that keep their names and outer size (6.6 MB before, 1.0 MB now).
+- Playing fields south of Kompleks Sukan: position of the concrete courts, footpath, drains and worn patches fitted on a satellite picture (about 3-5 m); use and markings of the courts are not known and not drawn.
 - Close-up concrete, cement, asphalt and metal surfaces (`data/surf_*.jpg`) are packed from ambientCG materials; plaster relief from Poly Haven.
 - Building heights, interior paths, weather, and operating hours are for reference only — always follow on-site campus signage.
