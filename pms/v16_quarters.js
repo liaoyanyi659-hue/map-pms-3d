@@ -114,7 +114,7 @@ function walls(kit, F, pts, fl, sh, style = 'win', eave = 0) {
 
 // Hipped roof over a rectangle [u0, u1, v0, v1]. along = axis of the ridge; i0 / i1 = how far the ridge stops short of
 // either end; gab0 / gab1 = little louvred gable at that end of the ridge
-function hip(kit, F, [u0, u1, v0, v1], y, along, { pitch = PITCH, rise, i0, i1, gab0 = 0, gab1 = 0, soffit = true } = {}) {
+export function hip(kit, F, [u0, u1, v0, v1], y, along, { pitch = PITCH, rise, i0, i1, gab0 = 0, gab1 = 0, gabMat = kit.M.louver, soffit = true } = {}) {
   const { M } = kit, [a0, a1, b0, b1] = along === 'u' ? [u0, u1, v0, v1] : [v0, v1, u0, u1];
   const bm = (b0 + b1) / 2, hw = (b1 - b0) / 2, up = [0, 1, 0];
   rise ??= hw * pitch; i0 ??= Math.min(hw, (a1 - a0) / 2 - 0.01); i1 ??= Math.min(hw, (a1 - a0) / 2 - 0.01);
@@ -139,7 +139,7 @@ function hip(kit, F, [u0, u1, v0, v1], y, along, { pitch = PITCH, rise, i0, i1, 
   for (const [g, a, i, s] of [[gab0, a0 + i0, i0, -1], [gab1, a1 - i1, i1, 1]]) if (g) {
     const lo = rise * (1 - g / i), w = hw * g / i, a2 = a + s * g, a3 = a + s * (g - 0.22), k = (g - 0.22) / g;
     for (const e of [-1, 1]) face([T(a, bm, rise), T(a2, bm, rise), T(a2, bm + e * w, lo), T(a, bm, rise)]);
-    kit.quad(M.louver, [T(a3, bm - w * k, rise - (rise - lo) * k), T(a3, bm + w * k, rise - (rise - lo) * k), T(a3, bm, rise - 0.03), T(a3, bm, rise - 0.03)], out(s, 0), [[0, 0], [1, 0], [0.5, 1], [0.5, 1]]);
+    kit.quad(gabMat, [T(a3, bm - w * k, rise - (rise - lo) * k), T(a3, bm + w * k, rise - (rise - lo) * k), T(a3, bm, rise - 0.03), T(a3, bm, rise - 0.03)], out(s, 0), [[0, 0], [1, 0], [0.5, 1], [0.5, 1]]);
     cap(T(a, bm, rise), T(a2, bm, rise));
   }
 }

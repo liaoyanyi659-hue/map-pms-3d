@@ -13,6 +13,7 @@ import { buildGateCarPark, placeCarParkProps } from 'pms/v16_carpark.js';
 import { buildNorthBlocks, placeNorthProps } from 'pms/v16_north.js';
 import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
 import { buildJkm, placeJkmProps } from 'pms/v16_jkm.js';
+import { buildHostels, placeHostelProps } from 'pms/v16_hostels.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -3227,6 +3228,7 @@ export function patchInstancesBuffer(S, buf) {
   placeAdminProps(S, buf);
   placeJkmProps(S, buf);
   placeQuartersProps(S, buf);
+  placeHostelProps(S, buf);
   placePoolProps(S, buf);
 
   // Pusat Islam: nothing may stand in the rebuilt halls, porches, lane or shed; two trees and the gazebo move aside
@@ -3336,6 +3338,7 @@ export function applyV16CampusFixes(root, patch, K) {
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
   buildQuarters(root, M, patch, K, { makeBatch });
+  buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
   buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, eachTriangle });
   buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
