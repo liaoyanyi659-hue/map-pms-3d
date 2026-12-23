@@ -252,7 +252,9 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
       for (let i = 0; i < p.count; i++) { uv[2 * i] = (p.getX(i) + p.getZ(i)) / 1.65; uv[2 * i + 1] = p.getY(i) / 1.38; }
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }
-    parts.push({ geometry: geo, material: done.get(src), castShadow: /Cream|Salmon|White|Roof$|Floor/.test(src.name) });
+    let top = o;
+    while (top && !/^(KAMSIS|COOP|STORE)_/.test(top.name)) top = top.parent;            // hostel, Coop Mart block or small store
+    parts.push({ of: top?.name.split('_')[0] ?? 'KAMSIS', geometry: geo, material: done.get(src), castShadow: /Cream|Salmon|White|Roof$|Floor/.test(src.name) });
   });
   return parts;
 }
@@ -270,7 +272,8 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
   gable.side = THREE.DoubleSide; patch(gable, { kind: K.GENERIC });
   const parts = buildDesign(M, { cells: T.cells, mats: slots }, wall, gable, { makeBatch });
 
-  const modelled = root.userData.v16Kamsis && blenderParts(root.userData.v16Kamsis, M, patch, K, makeCanvasTex);
+  const all = root.userData.v16Kamsis ? blenderParts(root.userData.v16Kamsis, M, patch, K, makeCanvasTex) : [], pick = (n) => { const l = all.filter((p) => p.of === n); return l.length ? l : null; };
+  const modelled = pick('KAMSIS');
 
   // yellow plates with the block names, one picture for all
   const plates = new THREE.MeshStandardMaterial({ roughness: 0.6, map: makeCanvasTex(1280, 128, (g) => {
@@ -320,7 +323,7 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
   for (const [x0, z0, x1, z1] of WALKS) addWalkwaySegment(g, x0, -z0, x1, -z1, M, { bright: true, width: 2.35 });
   for (const { n, F } of HOSTELS) { addGlowPool(g, ...F.P(11.6, 0), 5.5, M); if (n !== '6') addGlowPool(g, ...F.P(19, 0), 6, M); addGlowPool(g, ...F.P(-15, 0), 4.5, M); }
   root.add(g);
-  return { cells: T.cells, mats: [dark, lit, lit], gable };
+  return { cells: T.cells, mats: [dark, lit, lit], gable, coop: pick('COOP'), store: pick('STORE') };
 }
 
 export function placeHostelProps(S, buf) {
