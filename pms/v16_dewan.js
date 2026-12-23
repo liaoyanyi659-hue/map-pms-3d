@@ -95,7 +95,7 @@ export function buildDewan(root, M, patch, K, H) {
   addNightLight(g, HL + 6, 4.4, 0, 28, 46, 0xffd288);
 
   // covered way from the porch over the lane to the admin block, and from the side door to Cafe Akademik
-  const a = toWorld(PORCH.u1 - 0.1, 0), b = toWorld(HL + 19.1, 0);
+  const a = toWorld(PORCH.u1 - 0.1, 0), b = toWorld(HL + 25, 0);
   addWalkwaySegment(root, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, arched: true });
   const s = toWorld(SIDE_DOOR.u, -HW - 0.75);
   addWalkwaySegment(root, s[0], -s[1], 114.9, 249, M, { bright: true, width: 2.4 });
@@ -259,7 +259,7 @@ function buildLoop(B, M) {
   // footpath across the island, zebra on both sides of it, landing at the admin block
   const i0 = cu - ai, i1 = cu + ai, o1 = cu + a, o0 = cu - a;
   B.box(M.screed, i1 - i0 + 0.1, 0.18, 3, cu, 0.09, 0);
-  B.box(M.screed, HL + 19.6 - o1, 0.2, 3, (HL + 19.6 + o1) / 2, 0.1, 0);
+  B.box(M.screed, HL + 25.6 - o1, 0.2, 3, (HL + 25.6 + o1) / 2, 0.1, 0);
   for (const [p, q] of [[o0 + 0.5, i0], [i1, o1]]) for (let u = p + 0.35; u < q - 0.2; u += 0.95) B.box(M.canvas, 0.5, 0.02, 3, u, TAR + 0.006, 0);
 }
 

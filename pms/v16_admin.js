@@ -7,7 +7,7 @@ const RAD = Math.PI / 180;
 // The admin office next to the round walkway. Its walls follow two arcs of one circle; the roof traced for it was a heap of
 // small crooked faces. In the site photo and on the satellite image it is one curved sheet, low along the outside and high
 // towards the round walkway, with a taller end block in the west that carries a small round dormer. Heights are estimates.
-const ADMIN = { key: 'BLD_roof_050_admin', c: [93.33, -160.2], r: [41.2, 58.76], eave: 5.6, parts: [
+const ADMIN = { key: 'BLD_roof_050_admin', c: [93.33, -160.2], shift: [-2, 6], r: [41.2, 58.76], eave: 5.6, parts: [
   { a: [231.5, 280.8], lo: 5.72, hi: 7.6, ends: [0, 0.75] }, { a: [223.15, 231.5], lo: 7.05, hi: 8.7, ends: [0.75, 0.35] }], dormer: 227.3 };
 // roof edges and the posts left out where other covered ways come in: [angle, half width]
 const ARCADE = { a: [230.7, 289.6], r: [58.8, 61.75], eave: 2.72, rise: 0.72, gaps: [[238.6, 1.7], [265.6, 2.2]] }, FLOOR = 0.21;
@@ -78,6 +78,8 @@ export function buildAdmin(root, M, patch, K, { makeBatch, addGlowPool }) {
   westFront(kit, g, { patch, K, P, dir, round, plain, wall, addGlowPool });
   kit.B.flush(g, ADMIN.key, [M.roofUnder, M.screed]);
   node.add(g);
+  // walls and roof were traced a little too far north of the round walkway: the finished block moves as a whole
+  for (const o of [node, root.getObjectByName('Life_Sign_roof_050')]) if (o) { o.position.x += ADMIN.shift[0]; o.position.z += ADMIN.shift[1]; }
 }
 
 // covered walk along the outside: a low vault on one row of posts, held by the wall on the other side; it runs past the
@@ -172,7 +174,11 @@ function westFront(kit, g, { patch, K, P, dir, round, plain, wall, addGlowPool }
 export function placeAdminProps(S, buf) {
   for (const [kind, info] of Object.entries(S.instances)) for (let i = 0; i < info.count; i++) {
     const o = info.offset + i * S.stride, dx = buf[o] - ADMIN.c[0], dz = buf[o + 2] - ADMIN.c[1], y = buf[o + 1], r = Math.hypot(dx, dz), a = (Math.atan2(dz, dx) / RAD + 360) % 360;
-    if (y < -5 || r < 58 || r > 69.5 || a < 221 || a > 290) continue;
-    if (kind === 'PROTO_ac_unit' ? y < 3 || a < 232 : r < 62.3 || /TREE_|palm/i.test(kind) && a < 233) buf[o + 1] = -40;
+    if (y < -5 || r < 36 || r > 69.5 || a < 219 || a > 292) continue;
+    if (kind === 'PROTO_ac_unit' ? r > 58 && (y < 3 || a < 232) : r > 58 && (r < 62.3 || /TREE_|palm/i.test(kind) && a < 233)) { buf[o + 1] = -40; continue; }
+    if (kind === 'PROTO_ac_unit') { buf[o] += ADMIN.shift[0]; buf[o + 2] += ADMIN.shift[1]; continue; }
+    // the ground the block stands on now
+    const nx = dx - ADMIN.shift[0], nz = dz - ADMIN.shift[1], q = Math.hypot(nx, nz), m = /TREE_|palm/i.test(kind) ? 2.6 : 0.5;
+    if (q > 41.2 - m && q < 62 + m) buf[o + 1] = -40;
   }
 }

@@ -8,14 +8,14 @@ function defaultSpots(anchors = {}) {
   const lookYaw = (x0, z0, x1, z1) => Math.atan2(-(x1 - x0), -(z1 - z0));
   return {
     gate: { x: -49.2, y: 0.12, z: -242.5, yaw: lookYaw(-49.2, -242.5, -32.0, -229.0), pitch: 0.04 },
-    ring: { x: 64.5, y: 0.0, z: -164.5, yaw: lookYaw(64.5, -164.5, 84.8, -167.2), pitch: 0.04 },
+    ring: { x: 74.4, y: 0.0, z: -169.6, yaw: lookYaw(74.4, -169.6, 83.6, -150.2), pitch: 0.04 },
     jetty: anchors.jetty
       ? { ...anchors.jetty, pitch: -0.02 }
       : { x: -16.0, y: 0.2, z: 12.0, yaw: lookYaw(-16.0, 12.0, -34.0, 26.0), pitch: -0.02 },
     pi: anchors.pi
       ? { ...anchors.pi, pitch: 0.08 }
       : { x: 52.0, y: 0.24, z: 95.0, yaw: lookYaw(52.0, 95.0, 38.0, 88.0), pitch: 0.08 },
-    jrkv: { x: 183.8, y: 0.2, z: -178.2, yaw: lookYaw(183.8, -178.2, 170.0, -190.0), pitch: 0.06 },
+    jrkv: { x: 171.6, y: 0.2, z: -166.6, yaw: lookYaw(171.6, -166.6, 156.0, -182.0), pitch: 0.06 },
     // v16.2: indoors - cafeteria, Cafe Akademik and the Dewan Besar hall
     cafe: anchors.cafe ? { ...anchors.cafe, pitch: 0.06 } : { x: 102, y: 0.28, z: 88, yaw: lookYaw(102, 88, 130, 90), pitch: 0.06 },
     atas: anchors.atas ? { ...anchors.atas, pitch: 0.06 } : { x: 136, y: 0.28, z: -245, yaw: lookYaw(136, -245, 150, -250), pitch: 0.06 },

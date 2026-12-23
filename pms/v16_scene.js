@@ -3,7 +3,7 @@
 // Blender ground (bx, by) <-> Three.js (x = bx, z = -by, y = height).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { buildSculptedVehicle } from 'pms/v16_props.js';
-import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock } from 'pms/v16_ring.js';
+import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock, placeRingProps, HUB } from 'pms/v16_ring.js';
 import { buildQuarters, placeQuartersProps, eachTriangle } from 'pms/v16_quarters.js';
 import { buildPool, placePoolProps } from 'pms/v16_pool.js';
 import { buildJPHFront, placeJPHProps } from 'pms/v16_jph.js';
@@ -2078,19 +2078,13 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
 
 // === PHOTO 7 & SATELLITE PHOTO 8 REMAKE: HEP (2 storeys + white eaves struts) + Centered Conical Rotunda inside Circular Red Ring ===
 function remakeHEPandCentralHub(root, M) {
-  // 1. Compress HEP (BLD_roof_047_cafe_siber) from wrong 4 storeys -> true 2 storeys (Photo #7!)
-  const hep = root.getObjectByName('BLD_roof_047_cafe_siber');
-  if (hep) {
-    compressBuildingHeight(hep, 15.0, 7.6, 18.7, 10.2, 0.5);
-    upgradeRoofToRedMetal(hep, M.brightRedRoof, null, true);
-  }
-
+  // the HEP block itself is built with the teaching ring (v16_ring.js)
   const hub = new THREE.Group();
   hub.name = 'V16_Central_Walkway_Hub';
 
   // 2. Signature Circular Red Barrel-Arched Walkway Ring inside the central circular loop road!
-  //    Centered at (84.8, 167.2), ringR = 7.8m (matches Satellite Photo 8!)
-  const rCx = 84.8, rCy = 167.2, ringR = 7.8;
+  //    In the middle of the loop road, 12.2 m to the middle of the walk, as on the satellite picture
+  const rCx = HUB.x, rCy = -HUB.z, ringR = 12.2;
   const ringGrp = new THREE.Group();
   ringGrp.position.copy(b2t(rCx, rCy, 0));
   const rw = 2.5, roofW = 3.15, eaveH = 2.75, archH = 0.85;
@@ -2131,9 +2125,10 @@ function remakeHEPandCentralHub(root, M) {
   ringGrp.add(ringRoofMesh);
 
   const postGeo = new THREE.CylinderGeometry(0.068, 0.068, eaveH, 8);
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
+  for (let i = 0; i < 20; i++) {
+    const a = ((i + 0.5) / 20) * Math.PI * 2, deg = (i + 0.5) * 18;
     for (const dr of [-rw * 0.44, rw * 0.44]) {
+      if (dr > 0 && [213, 271, 301].some((w) => Math.abs(w - deg) < 7.5)) continue;       // where the three walks come in
       const p = new THREE.Mesh(postGeo, M.steelPost);
       p.position.set(Math.cos(a) * (ringR + dr), eaveH * 0.5, Math.sin(a) * (ringR + dr));
       p.castShadow = true; ringGrp.add(p);
@@ -2147,12 +2142,12 @@ function remakeHEPandCentralHub(root, M) {
   }
 
   // 3. EXACT SATELLITE PHOTO 8 & PHOTO 7: Conical Red Octagonal Rotunda Pavilion DEAD CENTER INSIDE THE RING!
-  const rotR = 4.35, rotH = 3.25;
+  const rotR = 4.9, rotH = 3.25;
   const rotBase = new THREE.Mesh(new THREE.CylinderGeometry(rotR, rotR + 0.20, 0.24, 12), M.tileFloor);
   rotBase.position.y = 0.12; rotBase.receiveShadow = true; ringGrp.add(rotBase);
   const rotPostGeo = new THREE.CylinderGeometry(0.085, 0.085, rotH, 8);
   for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
     const p = new THREE.Mesh(rotPostGeo, M.whiteWall);
     p.position.set(Math.cos(a) * (rotR - 0.38), rotH * 0.5, Math.sin(a) * (rotR - 0.38));
     p.castShadow = true; ringGrp.add(p);
@@ -2166,72 +2161,26 @@ function remakeHEPandCentralHub(root, M) {
   // 4 short radial spoke bridges connecting central conical pavilion straight into the circular ring
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    const bx = Math.cos(a) * 5.8, bz = Math.sin(a) * 5.8;
-    const br = addBox(ringGrp, 2.8, 0.16, 2.0, bx, 0.10, bz, M.concrete, false);
+    const bx = Math.cos(a) * 8, bz = Math.sin(a) * 8;
+    const br = addBox(ringGrp, 6.2, 0.16, 2.0, bx, 0.10, bz, M.concrete, false);
     br.rotation.y = -a;
   }
   hub.add(ringGrp);
 
-  // HEP courtyard architectural white structural columns & diagonal eaves struts (Photo 7!)
-  for (let i = 0; i < 6; i++) {
-    const ang = THREE.MathUtils.degToRad(210 + i * 24);
-    const px = 83.0 + Math.cos(ang) * 14.2;
-    const py = 152.0 + Math.sin(ang) * 14.2;
-    if (py < 159) {
-      addBox(hub, 0.38, 7.6, 0.38, px, 3.8, -py, M.whiteWall);
-      const strut = addBox(hub, 0.12, 1.6, 0.12, px + Math.cos(ang) * 0.45, 7.1, -(py + Math.sin(ang) * 0.45), M.whiteWall, false);
-      strut.rotation.z = 0.45;
-    }
-  }
-
-  // 4. Entry Lawn Arrival Portal Canopy cleanly on open entry-lawn edge at (15.2, 174.0)
+  // 4. Entry Lawn Arrival Portal Canopy at the outer end of the north-west walk, long red vault
   const arr = new THREE.Group();
-  arr.position.copy(b2t(15.2, 174.0, 0));
-  arr.rotation.y = Math.atan2(13.2, 10.8);
-  addBox(arr, 5.8, 0.20, 5.6, 0, 0.10, 0, M.tileFloor, false);
-  for (const sx of [-2.4, 2.4]) for (const sz of [-2.3, 2.3]) {
+  arr.position.set(29.2, 0, -187.3);
+  arr.rotation.y = Math.atan2(-10.8, 16.2);
+  addBox(arr, 15.4, 0.20, 5.6, 0, 0.10, 0, M.tileFloor, false);
+  for (const sx of [-7.2, -2.4, 2.4, 7.2]) for (const sz of [-2.3, 2.3]) {
     addBox(arr, 0.26, 3.50, 0.26, sx, 1.75, sz, M.whiteWall);
   }
-  const arrRoof = makeArchedRoof(6.8, 6.6, 1.50, M.brightRedRoof, false, 20);
+  const arrRoof = makeArchedRoof(16.4, 6.6, 1.50, M.brightRedRoof, false, 20);
   arrRoof.position.set(0, 3.45, 0);
   arr.add(arrRoof);
   addBox(arr, 2.2, 0.08, 0.16, 0, 3.65, 0, M.lampTube, false);
   addGlowPool(arr, 0, 0, 7.6, M, 0.22);
   hub.add(arr);
-
-  // 5. Clean Bing-Satellite-Verified Radial Red Barrel-Arched Spokes (ZERO dead-end tubes & ZERO X-crossings!)
-  const archOpts = { arched: true, bright: true, width: 2.7, eaveH: 2.80, rise: 0.90 };
-  const overArch = { arched: true, bright: true, overhead: true, width: 3.3, eaveH: 3.95, rise: 1.00 };
-
-  // Spoke 1 (10 o'clock WNW): Arrival Portal -> between B09 & B11 -> overhead over loop road -> Circular Ring
-  addWalkwaySegment(hub, 16.5, 172.0, 26.5, 161.2, M, archOpts);
-  addWalkwaySegment(hub, 26.5, 161.2, 47.2, 161.5, M, archOpts);
-  addWalkwaySegment(hub, 46.5, 161.4, 60.5, 164.0, M, overArch);
-  addWalkwaySegment(hub, 59.8, 163.9, 77.2, 167.0, M, archOpts);
-
-  // Spoke 2 (12 o'clock North): Circular Ring north -> overhead loop road -> Admin (BLD_roof_050_admin)
-  addWalkwaySegment(hub, 82.0, 174.5, 76.5, 183.5, M, overArch);
-  addWalkwaySegment(hub, 76.8, 183.0, 72.5, 190.5, M, archOpts);
-
-  // Spoke 3 (1 o'clock NNE): Circular Ring NE -> overhead loop road -> connects cleanly into Admin east wing!
-  addWalkwaySegment(hub, 89.2, 173.8, 94.5, 183.5, M, overArch);
-  addWalkwaySegment(hub, 94.2, 183.0, 96.5, 194.5, M, archOpts);
-
-  // Spoke 4 (3 o'clock East): Circular Ring east -> overhead loop road -> connects cleanly into Building 12!
-  addWalkwaySegment(hub, 92.4, 167.0, 106.5, 166.2, M, archOpts);
-  addWalkwaySegment(hub, 105.8, 166.2, 118.8, 165.4, M, overArch);
-  addWalkwaySegment(hub, 118.0, 165.4, 136.0, 164.2, M, archOpts);
-
-  // Spoke 5 (6 o'clock South): HEP south -> overhead loop road -> JP / JPA / JMSK
-  addWalkwaySegment(hub, 73.5, 130.0, 68.2, 123.0, M, overArch);
-  addWalkwaySegment(hub, 68.5, 123.5, 65.5, 115.5, M, archOpts);
-
-  // Spoke 6 (7:30 o'clock SW): HEP SW -> overhead loop road -> docks cleanly right into Building 11 east entrance (zero dead-end in grass!)
-  addWalkwaySegment(hub, 60.5, 146.5, 47.0, 146.0, M, overArch);
-  addWalkwaySegment(hub, 47.6, 146.0, 28.5, 147.2, M, archOpts);
-
-  // HEP Courtyard Entrance Link from Circular Ring south directly into HEP concave lobby (Photo 7!)
-  addWalkwaySegment(hub, 83.2, 159.5, 81.0, 151.8, M, { arched: true, bright: true, width: 3.0, eaveH: 2.90, rise: 0.98 });
 
   root.add(hub);
 }
@@ -2415,7 +2364,8 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
 
   // 2. PHOTO 5 — JTMK (BLD_roof_033_jtmk): curved building uses its native curved facade (no straight OBB pillars!);
   //    keep Photo 5 foreground curved interlocking brick footpath & wooden picnic benches on lawn north of JTMK.
-  const pathPts = [[126, 78], [134, 86], [146, 92], [160, 94]];
+  const lawnAt = (a, r) => [88.5 + r * Math.cos(a * Math.PI / 180), 149 - r * Math.sin(a * Math.PI / 180)];   // round the centre of the teaching ring
+  const pathPts = [84, 77, 70, 63, 56, 49].map((a) => lawnAt(a, 60.6));
   for (let i = 0; i < pathPts.length - 1; i++) {
     const p0 = b2t(pathPts[i][0], pathPts[i][1], 0), p1 = b2t(pathPts[i + 1][0], pathPts[i + 1][1], 0);
     const dx = p1.x - p0.x, dz = p1.z - p0.z, L = Math.hypot(dx, dz);
@@ -2425,7 +2375,8 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
     seg.receiveShadow = true;
     det.add(seg);
   }
-  for (const [bx, by] of [[138, 82], [154, 88]]) {
+  for (const [bx, by] of [lawnAt(66, 57), lawnAt(56, 57)]) {
+    for (const s of [-0.7, 0.7]) { addBox(det, 0.09, 0.7, 0.5, bx + s, 0.35, -by, M.brownRail); addBox(det, 0.09, 0.09, 1.5, bx + s, 0.34, -by, M.brownRail); }
     addBox(det, 1.9, 0.09, 0.85, bx, 0.74, -by, M.brownRail);
     addBox(det, 1.9, 0.08, 0.35, bx, 0.42, -(by - 0.7), M.brownRail);
     addBox(det, 1.9, 0.08, 0.35, bx, 0.42, -(by + 0.7), M.brownRail);
@@ -3053,6 +3004,7 @@ export function patchInstancesBuffer(S, buf) {
     }
   }
 
+  placeRingProps(S, buf);
   placeAkademikProps(S, buf);
   placeCarParkProps(S, buf);
   placeGardenProps(S, buf);
@@ -3219,7 +3171,7 @@ export function applyV16CampusFixes(root, patch, K) {
   addWalkwaySegment(walkGroup, 87.3, -10.0, 95.8, -7.2, M);
   addWalkwaySegment(walkGroup, 87.1, -9.8, 85.8, 9.2, M, { width: 2.15, kerb: 'left' });
   addWalkwaySegment(walkGroup, 85.8, 9.2, 87.8, 16.4, M, { overhead: true });
-  addWalkwaySegment(walkGroup, 87.8, 16.4, 87.0, 22.5, M);                          // on to the side door of the Cafe Koi block
+  addWalkwaySegment(walkGroup, 87.8, 16.4, 85.4, 23.4, M);                          // on to the side door of the Cafe Koi block
 
   // === #07 Overhead cross-road canopies (the walks round Coop Mart and Bizz Mall are in v16_kamsis.js) ===
   addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true });

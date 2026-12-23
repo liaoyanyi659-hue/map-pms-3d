@@ -72,7 +72,7 @@ export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roo
     link(tools(kit, WAY), M);
     for (const v of [4, 18.5, 26]) { const [x, z] = WAY.P(0, v); addGlowPool(g, x, z, 5, M, v < 8 ? 0.4 : 0.26); }
     // lower covered way on through the gap, up to the walkway of the academic ring
-    const way = [WAY.P(0, LINK.v1 - 0.4), ringAt(114.5, 120.5), ringAt(112.6, 92)];
+    const way = [WAY.P(0, LINK.v1 - 0.4), ringAt(120.2, 92)];
     for (let i = 1; i < way.length; i++) addWalkwaySegment(g, way[i - 1][0], -way[i - 1][1], way[i][0], -way[i][1], M, { arched: true, bright: true, width: 2.2, eaveH: 2.8 });
     // the covered walk from Pusat Islam ends at the building
     const e = onArc(109.8, ARC.end1 + 0.4);

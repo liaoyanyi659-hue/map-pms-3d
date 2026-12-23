@@ -3,15 +3,15 @@
 // it, and the part east of the passage a step higher than the part west of it (aerial photos). Low gable roofs with the
 // ridge along the curve, a lower roof strip along both curved sides. Inside (photo from the hall floor): sloping panel
 // ceiling, tall orange pillars with wall fans, stalls behind roller shutters, a gabled end wall with an opening beside them.
-// The model has 12 m less between the round walkway and JKM than reality, so the fan is about 41 m deep instead of 50.
+// Its curved sides follow circles round MID, a little north of the round walkway; the fan is about 49 m deep.
 // Heights, the west part and the outer side are estimates.
-// Axes: a = degrees clockwise from east on the map, r = metres, both from the middle of the round walkway (RING).
+// Axes: a = degrees clockwise from east on the map, r = metres, both from MID.
 import * as THREE from 'pms/vendor/three/build/three.module.js';
-import { RING } from 'pms/v16_ring.js';
 
 const KEY = 'BLD_roof_053_cafe_akademik', RAD = Math.PI / 180;
 const A0 = 290, A1 = 320, SEAM = 300, AXIS = 301.4;                       // the two ends, the step in the roof, the passage
-const R1 = 125, WALL = 123.4, RS = 95.4;                                  // outer eaves, outer pillar line, front of the stalls
+const MID = { x: 83.5, z: -159.2 };
+const R1 = 133, WALL = 131.4, RS = 95.4;                                  // outer eaves, outer pillar line, front of the stalls
 const inner = (a) => 81 + (a - A0) * 7 / 30, WIN = 3.6;                   // inner edge of the lower strip; wall line behind it
 const FY = 0.28, RISE = 3.8, EAVE = { west: 3.5, east: 4.15 }, SOFFIT = 0.32;
 const xz = (a, r) => [r * Math.cos(a * RAD), r * Math.sin(a * RAD)];
@@ -34,7 +34,7 @@ function laneOffset(lx, lz) {
   }
   return d;
 }
-const polar = (x, z) => [(Math.atan2(z - RING.z, x - RING.x) / RAD + 360) % 360, Math.hypot(x - RING.x, z - RING.z)];
+const polar = (x, z) => [(Math.atan2(z - MID.z, x - MID.x) / RAD + 360) % 360, Math.hypot(x - MID.x, z - MID.z)];
 
 // Trees, shrubs and lamps that stood where the hall, its covered way or the lane are now
 export function placeAkademikProps(S, buf) {
@@ -64,7 +64,7 @@ export function buildAkademik(root, M, patch, K, H) {
 
   const g = new THREE.Group();
   g.name = 'V16_CafeAkademik';
-  g.position.set(RING.x, 0, RING.z);
+  g.position.set(MID.x, 0, MID.z);
   const kit = makeCafeKit(patch, K, true);
   const B = polarBatch(makeBatch());
   buildShell(B, M, kit);
@@ -72,10 +72,10 @@ export function buildAkademik(root, M, patch, K, H) {
   furnish(B, M, kit);
   B.flush(g, '', [M.concreteLight, kit.redTop, kit.blueTop, kit.plastic, kit.steel, kit.frame, kit.footMat, kit.fanMat, kit.pillarMat]);
   g.traverse((o) => { if (o.isMesh) o.userData.key = KEY; });
-  for (const [a, r, size] of [[295, 105, 17], [306, 108, 17], [314, 108, 17]]) { const p = xz(a, r); addGlowPool(g, ...p, size, M, FY + 0.04); }
+  for (const [a, r, size] of [[295, 110, 18], [306, 112, 18], [314, 112, 18]]) { const p = xz(a, r); addGlowPool(g, ...p, size, M, FY + 0.04); }
   const l = xz(309, 107);
   addNightLight(g, l[0], 5.4, l[1], 26, 46, 0xffe2b4);
-  addWalkAnchor('atas', g, ...xz(303.6, 113), ...xz(312, 96), FY);
+  addWalkAnchor('atas', g, ...xz(303.6, 116), ...xz(312, 96), FY);
   b.add(g);
 
   const lot = new THREE.Group();
@@ -88,12 +88,10 @@ export function buildAkademik(root, M, patch, K, H) {
   strip.position.set(mid[0], 0, mid[1]); strip.rotation.y = -0.5585;
   root.add(strip);
 
-  // covered ways: from the round walkway up to the passage, and on over the campus road to the JKM spine
-  const W = (a, r) => { const p = xz(a, r); return [RING.x + p[0], -(RING.z + p[1])]; }, way = { bright: true, width: 3 };
-  addWalkwaySegment(root, 95.4, 194.4, ...W(AXIS, 33.5), M, way);
-  addWalkwaySegment(root, ...W(AXIS, 33.5), ...W(AXIS, inner(AXIS) + 0.4), M, way);
+  // covered way from the passage (the one from the round walkway is in v16_ring.js) on over the campus road to the JKM spine
+  const W = (a, r) => { const p = xz(a, r); return [MID.x + p[0], -(MID.z + p[1])]; }, way = { bright: true, width: 3 };
   const e = fromJkm(-4, 39.8);
-  addWalkwaySegment(root, ...W(AXIS, 126.6), e[0], -e[1], M, { bright: true, overhead: true, width: 3.6 });
+  addWalkwaySegment(root, ...W(AXIS, R1 + 1.6), e[0], -e[1], M, { bright: true, overhead: true, width: 3.6 });
 }
 
 // makeBatch() with helpers for a round plan. Local x of a box = along the curve, local z = towards the middle.
@@ -141,7 +139,7 @@ function polarBatch(B) {
   return { ...B, turn, along, pbox: box, arc, ray, gable, sheet, face };
 }
 
-const PILLARS = { east: [303.2, 306.9, 310.6, 314.3, 317.6], west: [293.6, 296.8] }, ROWS = [101.6, 108.6, 115.6];
+const PILLARS = { east: [303.2, 306.9, 310.6, 314.3, 317.6], west: [293.6, 296.8] }, ROWS = [102, 110.6, 119.2];
 
 function buildShell(B, M, kit) {
   const { floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, louver, fans } = kit;
@@ -152,7 +150,6 @@ function buildShell(B, M, kit) {
   B.sheet(floorMat, A0 + 0.4, A1 - 0.2, (a) => [ri(a), 105, WALL + 0.5], () => FY, true, 1 / 6.2);
   B.arc(M.concreteLight, A0 + 0.4, A1 - 0.2, ri, 0.2, 0, FY - 0.01);
   B.arc(M.concreteLight, A0 + 0.4, A1 - 0.2, WALL + 0.45, 0.2, 0, FY - 0.01);
-  B.arc(M.screed, 314.6, 317.4, (a) => (inner(a) + 84) / 2 - 0.1, 3.1, 0, 0.19);          // from the wing behind, under its eaves
 
   const pillar = (a, r, top, t = 0.5, feet = true) => {
     B.pbox(pillarMat, a, r, t, top - FY, t, (top + FY) / 2);
@@ -177,7 +174,7 @@ function buildShell(B, M, kit) {
       const n = i * 3 + j;
       fans(B, ...xz(a, r), [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]].slice(0, n % 4 === 2 ? 3 : 4), B.turn(a));
     }));
-    for (let a = a0 + 1.6; a < a1 - 1; a += 2.45) for (const r of [98.4, 105.1, 112.1, 118.9]) {
+    for (let a = a0 + 1.6; a < a1 - 1; a += 2.45) for (const r of [98.4, 106.3, 114.9, 124]) {
       const s = Math.atan(RISE / (R1 - ridge(a))) * (r < ridge(a) ? 1 : -1);
       B.pbox(M.lampTube, a, r, 1.2, 0.05, 0.55, under(a, r) - 0.04, s);
     }
@@ -212,8 +209,8 @@ function buildShell(B, M, kit) {
 
   // ---- end walls: gable over the full depth. East: way out beside the stalls (photo) and high louvres
   const top = (part, a) => { const r = [ri(a), ridge(a), WALL]; return [[r[0], 0], ...r.map((q) => [q, roofY(part, a, q) - SOFFIT + 0.05]), [r[2], 0]]; };
-  const east = [[96.2, 100.8, FY + 0.01, 3.1], [104, 107.4, 1.6, 3.2], [110.2, 113.6, 1.6, 3.2], [116.4, 119.8, 1.6, 3.2]];
-  const west = [[86.1, 89, 0.24, 2.7], [92.5, 95.9, 1.2, 2.8], [98.7, 102.1, 1.2, 2.8], [104.9, 108.3, 1.2, 2.8], [111.1, 114.5, 1.2, 2.8], [117.3, 120.7, 1.2, 2.8]];
+  const east = [[96.2, 100.8, FY + 0.01, 3.1], [104, 107.4, 1.6, 3.2], [110.2, 113.6, 1.6, 3.2], [116.4, 119.8, 1.6, 3.2], [122.8, 126.2, 1.6, 3.2]];
+  const west = [[88, 91.4, 1.2, 2.8], [94.2, 97.4, 0.24, 2.7], [98.7, 102.1, 1.2, 2.8], [104.9, 108.3, 1.2, 2.8], [111.1, 114.5, 1.2, 2.8], [117.3, 120.7, 1.2, 2.8], [123.6, 127, 1.2, 2.8]];
   for (const [part, a, holes, t] of [['east', A1 - 0.45, east, 0.2], ['west', A0 + 0.45, west, 0.2]]) {
     B.gable(wallMat, a - (part === 'east' ? 0.05 : 0), top(part, a), t, holes);
     // outside: rendered cream over a terracotta foot, a hand's width in front of the inner face
@@ -281,16 +278,16 @@ function furnish(B, M, kit) {
   const { unit, redTop, blueTop, plastic } = kit;
   const free = (a, r, d) => [...PILLARS.east, ...PILLARS.west].every((p) => ROWS.every((q) => { const [x, z] = xz(a, r), [u, v] = xz(p, q); return Math.hypot(x - u, z - v) > d; }));
   // red units near the stalls and along the outer side, blue ones in the west part; the passage and the ways out stay clear
-  for (const r of [98.9, 105.1, 119.6]) for (let a = 304.6; a < 318.6; a += deg(3.35, r)) {
-    if ((r < 100 && a > 316.6) || (r > 118 && Math.abs(a - 311.3) < 2.3) || !free(a, r, 1.6)) continue;
+  for (const r of [98.6, 106.3, 123.4, 127.2]) for (let a = 304.6; a < 318.6; a += deg(3.35, r)) {
+    if ((r < 100 && a > 316.6) || (r > 121 && Math.abs(a - 311.3) < 2.3) || !free(a, r, 1.6)) continue;
     unit(B, ...at(a, r), B.turn(a), redTop);
   }
-  for (const r of [98.6, 105.1, 112.1, 118.9]) for (let a = 292.2; a < 298.8; a += deg(3.6, r)) if (free(a, r, 1.6)) unit(B, ...at(a, r), B.turn(a), blueTop);
+  for (const r of [98.6, 106.3, 114.9, 123.4, 127.2]) for (let a = 292.2; a < 298.8; a += deg(3.6, r)) if (free(a, r, 1.6)) unit(B, ...at(a, r), B.turn(a), blueTop);
   function at(a, r) { const [x, z] = xz(a, r); return [x, FY, z]; }
   // blue plastic tables with four chairs in the middle of the east part
   const box = (a, r, u, v, w, h, d, y) => { const t = B.turn(a), c = Math.cos(t), s = Math.sin(t), [x, z] = xz(a, r); B.box(plastic, w, h, d, x + u * c + v * s, FY + y, z - u * s + v * c, 0, t); };
-  for (let a = 305; a < 318; a += deg(5, 112.1)) {
-    const r = 112.1;
+  for (let a = 305; a < 318; a += deg(5, 114.9)) {
+    const r = 114.9;
     if (Math.abs(a - 311.3) < 1 || !free(a, r, 1.9)) continue;
     box(a, r, 0, 0, 0.85, 0.04, 0.85, 0.72);
     for (const u of [-0.36, 0.36]) for (const v of [-0.36, 0.36]) box(a, r, u, v, 0.05, 0.7, 0.05, 0.35);
@@ -308,7 +305,7 @@ function buildLot(lot, M, makeBatch, addParkedCar, cars) {
   const g = new THREE.Group();                                             // same axes as JKM
   g.position.set(JKM.x, 0, JKM.z); g.rotation.y = -0.5585;
   const B = makeBatch(), TOP = 0.13, EDGE = R1 + 2.2;
-  const curve = (a, r) => { const p = xz(a, r); return toJkm(RING.x + p[0], RING.z + p[1]); };
+  const curve = (a, r) => { const p = xz(a, r); return toJkm(MID.x + p[0], MID.z + p[1]); };
   const slab = (pts, y) => {
     const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: 0.12, bevelEnabled: false });
     geo.rotateX(-Math.PI / 2);
@@ -340,14 +337,14 @@ function buildLot(lot, M, makeBatch, addParkedCar, cars) {
   const tangent = (a) => -(a + 90) * RAD + 0.5585;
   let n = 3;
   for (const [p, q] of [[292.2, 299.4], [303.6, 311.4]]) {
-    const k = Math.floor((q - p) / deg(5.6, 128)), da = deg(5.6, 128);
+    const k = Math.floor((q - p) / deg(5.6, EDGE + 0.8)), da = deg(5.6, EDGE + 0.8);
     for (let i = 0; i <= k; i++) line(...curve(p + i * da, EDGE + 1.25), 0.1, 2.2, tangent(p + i * da));
     for (let i = 0; i < k; i++) { const a = p + (i + 0.5) * da; if (n++ % 3) carAt(...curve(a, EDGE + 1.25), -(a + 90) * RAD, n); }
   }
   for (let i = 0; i <= 5; i++) {
-    const a = 312.6 + i * deg(2.65, 129.6);
+    const a = 312.6 + i * deg(2.65, EDGE + 2.4);
     line(...curve(a, EDGE + 2.4), 0.1, 4.6, tangent(a));
-    if (i < 5 && i !== 2) carAt(...curve(a + deg(1.32, 129.6), EDGE + 2.4), -(a + 0.6) * RAD, i + 4);
+    if (i < 5 && i !== 2) carAt(...curve(a + deg(1.32, EDGE + 2.4), EDGE + 2.4), -(a + 0.6) * RAD, i + 4);
   }
   for (let i = 0; i <= 8; i++) {
     const z = -305.2 + i * 2.7;
@@ -355,7 +352,7 @@ function buildLot(lot, M, makeBatch, addParkedCar, cars) {
     if (i < 8 && ![1, 5].includes(i)) carAt(...toJkm(120, z + 1.35), i % 2 ? Math.PI : 0, i + 1);
   }
   // footpath from the passage to the kerb and a zebra under the covered bridge
-  const c = curve(AXIS, 126);
+  const c = curve(AXIS, R1 + 1);
   for (let z = 41.9; z < c[1] - 1.6; z += 0.95) B.box(M.canvas, 3, 0.02, 0.5, c[0] - (c[0] + 4) * (c[1] - z) / (c[1] - 39.8), z < 47.9 ? 0.262 : TOP + 0.006, z);
   B.box(M.screed, 3.2, 0.2, 2.6, c[0] + 0.1, 0.1, c[1] - 0.2, 0, 0.1);
   // two lamp posts
@@ -365,7 +362,7 @@ function buildLot(lot, M, makeBatch, addParkedCar, cars) {
     for (const s of [-0.85, 0.85]) B.box(M.lampTube, 0.42, 0.08, 0.18, x + s, 6.12, z);
   }
   // small store at the east corner
-  const [sx, sz] = curve(321.6, 128.6), ry = tangent(321.6);
+  const [sx, sz] = curve(321.6, EDGE + 1.4), ry = tangent(321.6);
   B.box(M.creamWall, 5, 2.7, 4, sx, 1.35, sz, 0, ry);
   B.box(M.brightRedRoof, 5.9, 0.1, 5, sx, 2.86, sz, 0.09, ry);
   B.box(M.shutter, 2.2, 2.1, 4.08, sx, 1.1, sz, 0, ry);

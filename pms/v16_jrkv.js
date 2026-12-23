@@ -1,29 +1,28 @@
 // v16 | JRKV (BLD_roof_048_jrkv): round open court with a two-storey gallery, teaching block behind it, north and south
-// wings and the curved east wing with its bridge, plant yard on the south side. Plan and roofs: satellite picture; court,
-// white tent and colours: site photos. The teaching ring lies about 17 m and the road about 5 m further north on this map
-// than on the picture, so JRKV is placed between them (up to 9 m further north, 4 m shorter from north to south).
+// wings and the curved east wing with its bridge, plant yard on the south side. Plan and roofs: satellite picture (walls
+// set back for the lean of the roofs on it, see v16_ring.js); court, white tent and colours: site photos.
 // Three floors come from the length of the shadows; doors, name board and inside of the yard are estimates.
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
 import { eachTriangle } from 'pms/v16_quarters.js';
 
 const KEY = 'BLD_roof_048_jrkv', RAD = Math.PI / 180, FL = 3, SH = 3.6, TOP = FL * SH, GAL = 2.2;
-const COURT = { x: 174.3, z: -184.5, r0: 9.4, r1: 13.7 };                        // open court, gallery round it
+const COURT = { x: 161.9, z: -174.9, r0: 15.6, r1: 19.1 };                       // open court, gallery round it
 const round = (a, r) => [COURT.x + r * Math.cos(a * RAD), COURT.z + r * Math.sin(a * RAD)];
-const ARC = { x: 85.4, z: -158.8, r0: 156.5, r1: 167.7, a0: -26.3, a1: -5.5 };    // east wing: gallery edge, outer wall
+const ARC = { x: 88.5, z: -149, r0: 148, r1: 161, a0: -29.3, a1: -7.4 };           // east wing: gallery edge, outer wall
 const onArc = (a, r) => [ARC.x + r * Math.cos(a * RAD), ARC.z + r * Math.sin(a * RAD)];
-const NORTH = { x: 171, z: -216.4, c: Math.cos(-34 * RAD), s: Math.sin(-34 * RAD), L: 52.7, d: 16.3, step: 17, end: 48.5, d2: 22.8 };
+const NORTH = { x: 162.8, z: -206.1, c: Math.cos(-36.8 * RAD), s: Math.sin(-36.8 * RAD), L: 59.6, d: 16.3, step: 19.4, end: 48.6, d2: 22.6 };
 const inNorth = (u, v) => [NORTH.x + u * NORTH.c - v * NORTH.s, NORTH.z + u * NORTH.s + v * NORTH.c];   // u along, v towards the court
-const SOUTH = { x0: 186.5, x1: 255.8, z0: -172.8, z1: -155.5 };
-const TOWER = { x0: 181, x1: 186.5, z0: -170.2, z1: -156.2 };
-const YARD = { x: 217, z: -144.4, w: 28, d: 14 };
+const SOUTH = { x0: 180.5, x1: 253, z0: -164.5, z1: -146.8 };
+const TOWER = { x0: 174.6, x1: 180.5, z0: -157.6, z1: -147.5 };
+const YARD = { x: 209, z: -128.5, w: 28, d: 14 };
 // block behind the court: corners, wall of the side that starts there, eaves
 const HALL = [
-  [179.8, -202.6, 'blank', 0], [189.6, -209.2, 'blank', 0.3], [190.6, -205.6, 'win', 1.1], [218.5, -205.6, 'win', 1.1], [219.7, -199.4, 'win', 1.1], [220.9, -193, 'win', 1.1],
-  [199.8, -180.6, 'win', 1.1], [199.8, -173.7, 'blank', 0], [186.5, -173.7, 'blank', 0.3],
-  ...Array.from({ length: 15 }, (_, i) => [...round(40 - i * 8, 14.4), i < 14 ? 'court' : 'blank', 0.4]),
+  [172.6, -193.1, 'blank', 0], [183, -200.8, 'blank', 0.3], [184.6, -197.4, 'win', 1.1], [212.5, -198.1, 'win', 1.1], [213.7, -191.4, 'win', 1.1], [214.8, -184.7, 'win', 1.1],
+  [193.5, -172.2, 'win', 1.1], [192.7, -167.6, 'blank', 0], [181, -167.3, 'blank', 0.3],
+  ...Array.from({ length: 15 }, (_, i) => [...round(21.5 - i * 5.96, 19.8), i < 14 ? 'court' : 'blank', 0.4]),
 ];
-const RIDGE = [[187.7, -189.8], [219.7, -199.4]];
+const RIDGE = [[180.5, -181.7], [213.7, -191.4]];
 const hallTop = (x, z) => {
   const [[a, b], [c, d]] = RIDGE, L = Math.hypot(c - a, d - b);
   return TOP + 2.5 - 0.13 * Math.abs(((x - a) * (d - b) - (z - b) * (c - a)) / L);
@@ -38,9 +37,9 @@ const insideJRKV = (x, z, m = 0) => {
   const dx = x - NORTH.x, dz = z - NORTH.z, u = dx * NORTH.c + dz * NORTH.s, v = dz * NORTH.c - dx * NORTH.s, r = Math.hypot(x - ARC.x, z - ARC.z), a = Math.atan2(z - ARC.z, x - ARC.x) / RAD;
   return u > -m && u < NORTH.L + m && v > -m && v < (u > NORTH.step - m && u < NORTH.end + m ? NORTH.d2 : NORTH.d) + m
     || r > ARC.r0 - m && r < ARC.r1 + m && a > ARC.a0 - m / r / RAD && a < ARC.a1 + 1
-    || x > SOUTH.x0 - m && x < SOUTH.x1 + m && z > SOUTH.z0 - m - 4.4 && z < SOUTH.z1 + m || x > TOWER.x0 - 6 && x < TOWER.x1 && z > -172 && z < TOWER.z1 + m
+    || x > SOUTH.x0 - m && x < SOUTH.x1 + m && z > SOUTH.z0 - m - 4.4 && z < SOUTH.z1 + m || x > TOWER.x0 - m && x < TOWER.x1 && z > TOWER.z0 - m && z < TOWER.z1 + m
     || Math.hypot(x - COURT.x, z - COURT.z) < COURT.r1 + m || Math.abs(x - YARD.x) < YARD.w / 2 + m && Math.abs(z - YARD.z) < YARD.d / 2 + m
-    || x > 219 && x < 237 && Math.abs(z + 201.4) < 2.2 + m
+    || x > 212 && x < 231 && Math.abs(z + 193.4) < 2.8 + m
     || inPoly(HALL, x, z) || m > 0 && [[m, 0], [-m, 0], [0, m], [0, -m]].some(([i, j]) => inPoly(HALL, x + i, z + j));
 };
 
@@ -134,14 +133,14 @@ function buildCourt(kit) {
   const { M, B } = kit, { r0, r1 } = COURT, n = 32, h = 2 * SH, ring = (mat, a, b, y, up = 1) => { for (let i = 0; i < n; i++) { const s = 360 / n; kit.flat(mat, round(i * s, a), round((i + 1) * s, a), round((i + 1) * s, b), round(i * s, b), y, up); } };
   const disc = new THREE.CylinderGeometry(r0, r0, 0.12, 40);
   B.put(M.concreteLight, disc, B.at(COURT.x, 0.1, COURT.z));
-  ring(M.tileFloor, 4.2, 6.2, 0.17); ring(M.concrete, 7.2, 8.9, 0.17); ring(M.screed, r0, r1, 0.2);
+  ring(M.tileFloor, 4.7, 6.1, 0.17); ring(M.concrete, 12.6, 14.8, 0.17); ring(M.screed, r0, r1, 0.2);
   ring(M.screed, r0, r1, SH); ring(M.whiteWall, r0, r1, SH - 0.22, -1);
   for (let i = 0; i < n; i++) {
     const a = i * 360 / n, b = a + 360 / n, m = (a + b) / 2 * RAD, o = [Math.cos(m), 0, Math.sin(m)], inn = [-o[0], 0, -o[2]];
     const joined = Math.cos(m - Math.PI) > 0.86;                                 // towards the small link wing on the west side
     kit.band(M.concrete, round(a, r1), round(b, r1), o, 0, 0.2, 0);
     kit.parapet(round(a, r0), round(b, r0), inn, SH);
-    if (!joined && (a < 288 && a > 33)) kit.parapet(round(a, r1), round(b, r1), o, SH);
+    if (!joined && (a < 297 && a > 21)) kit.parapet(round(a, r1), round(b, r1), o, SH);
     for (const [r, d] of [[r0, inn], [r1, o]]) kit.band(M.whiteWall, round(a, r), round(b, r), d, h - 0.25, h + 0.05, 0.02, 0.2);
     if (i % 8 !== 1 && i % 8 !== 5) kit.band(M.terracottaWall, round(a, r0), round(b, r0), inn, 0.1, 0.52, 0, 0.36);   // seat wall with openings
     // ring roof: falls towards the court
@@ -150,7 +149,7 @@ function buildCourt(kit) {
     fascia(kit, p(a, r0 - 0.8), p(b, r0 - 0.8), [inn[0], inn[2]]); fascia(kit, p(a, r1 + 0.55), p(b, r1 + 0.55), [o[0], o[2]]);
   }
   for (let i = 0; i < 16; i++) for (const r of [r0 + 0.3, r1 - 0.35]) { const [x, z] = round(i * 22.5, r); kit.column(x, z, -i * 22.5 * RAD, 0, h + 0.15 + (r - r0 + 0.8) * 0.24, 0.42); }
-  for (let i = 0; i < 8; i++) { const [x, z] = round(i * 45 + 11.25, 11.5); B.box(M.lampTube, 1.25, 0.07, 0.18, x, SH - 0.27, z, 0, Math.PI / 2 - (i * 45 + 11.25) * RAD); }
+  for (let i = 0; i < 8; i++) { const [x, z] = round(i * 45 + 11.25, (r0 + r1) / 2); B.box(M.lampTube, 1.25, 0.07, 0.18, x, SH - 0.27, z, 0, Math.PI / 2 - (i * 45 + 11.25) * RAD); }
   const tx = COURT.x - 1.5, tz = COURT.z + 1;                                      // white tent in the middle
   B.put(M.canvas, new THREE.ConeGeometry(3.2, 1.55, 4), B.at(tx, 3.35, tz));
   for (const i of [-1, 1]) { B.box(M.steelPost, 0.1, 2.6, 0.1, tx + i * 2.05, 1.35, tz); B.box(M.steelPost, 0.1, 2.6, 0.1, tx, 1.35, tz + i * 2.05); }
@@ -160,7 +159,7 @@ function buildCourt(kit) {
 function buildLinks(kit) {
   const { M, B } = kit;
   // bridge between the teaching block and the curved wing, on the two upper floors
-  const p = [219.6, -200.9], q = onArc(-16.0, ARC.r0), d = norm(q[0] - p[0], q[1] - p[1]), s = [-d[1], d[0]], w = 2.1, c = (e, k, o = 0) => move(move(e, s, k), d, o);
+  const p = [213.2, -194.2], q = onArc(-17.0, ARC.r0), d = norm(q[0] - p[0], q[1] - p[1]), s = [-d[1], d[0]], w = 2.1, c = (e, k, o = 0) => move(move(e, s, k), d, o);
   for (const f of [1, 2]) {
     const y = f * SH;
     kit.flat(M.screed, c(p, -w), c(q, -w), c(q, w), c(p, w), y); kit.flat(M.whiteWall, c(p, -w), c(q, -w), c(q, w), c(p, w), y - 0.22, -1);
@@ -179,10 +178,10 @@ function buildLinks(kit) {
     for (const [x, z] of posts) kit.column(x, z, 0, 0, z < (z0 + z1) / 2 ? ya : yb, 0.26);
   };
   const N = 9;
-  canopy(200.3, 236.8, -177.4, -172.75, 2.95, 3.3, Array.from({ length: N }, (_, i) => [201 + i * 35.2 / (N - 1), -177]));
-  kit.flat(M.screed, [200.3, -177.3], [236.8, -177.3], [236.8, -172.8], [200.3, -172.8], 0.15);
-  canopy(175.2, 186.4, -171.9, -166.6, 3.1, 3.1, [[176, -167.1], [180.6, -167.1]]);
-  kit.flat(M.screed, [174.6, -172.4], [186.5, -172.4], [186.5, -166.8], [174.6, -166.8], 0.15);
+  canopy(193.6, 230.8, -169.1, -164.45, 2.95, 3.3, Array.from({ length: N }, (_, i) => [194.4 + i * 35.6 / (N - 1), -168.7]));
+  kit.flat(M.screed, [193.6, -169], [230.8, -169], [230.8, -164.5], [193.6, -164.5], 0.15);
+  canopy(180.9, 193.6, -167.1, -164.45, 3.1, 3.3, []);
+  kit.flat(M.screed, [179.4, -167.1], [193.6, -167.1], [193.6, -164.5], [179.4, -164.5], 0.15);
 }
 
 function buildYard(kit) {
@@ -198,7 +197,7 @@ function buildYard(kit) {
   for (let i = 0; i < 3; i++) { B.box(M.concreteLight, 2.2, 1.9, 2.4, x + 3.4 + i * 3.4, 1.1, z + 3.6); B.box(M.steelDark, 1.7, 1.2, 0.06, x + 3.4 + i * 3.4, 1.15, z + 4.83); }
 }
 
-export function buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight }) {
+export function buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool, addNightLight }) {
   const node = root.getObjectByName(KEY);
   if (!node) return;
   let wall = M.creamWall;
@@ -231,7 +230,7 @@ export function buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalk
 
   const mid = -15 * RAD;
   kit.door([221.2, SOUTH.z1], [0, 1]); kit.door(onArc(-15, ARC.r1), [Math.cos(mid), Math.sin(mid)]);
-  kit.door(inNorth(26.3, 0), [NORTH.s, -NORTH.c]); kit.door(round(-8, 14.4), [-Math.cos(-8 * RAD), -Math.sin(-8 * RAD)]);
+  kit.door(inNorth(26.3, 0), [NORTH.s, -NORTH.c]); kit.door(round(-8, 19.8), [-Math.cos(-8 * RAD), -Math.sin(-8 * RAD)]);
   const board = new THREE.MeshStandardMaterial({ roughness: 0.6, map: makeCanvasTex(1024, 128, (g, w, h) => {
     g.fillStyle = '#d9a54a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#a87a2c'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8);
     g.fillStyle = '#3b2a18'; g.font = 'bold 44px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('JABATAN REKA BENTUK DAN KOMUNIKASI VISUAL', w / 2, h / 2 + 3, w - 50);
@@ -246,10 +245,9 @@ export function buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalk
 
   const out = new THREE.Group();
   out.name = 'V16_JRKV_Walks';
-  addWalkwaySegment(out, 177.4, 166.2, 177.6, 153.4, M, { arched: true, bright: true, width: 2.4 });   // on to the wings south of the court
-  addGlowPool(out, COURT.x, COURT.z, 12.5, M, 0.24);
+  addGlowPool(out, COURT.x, COURT.z, 17, M, 0.24);
   addNightLight(out, COURT.x, 4.8, COURT.z, 32, 52, 0xffd084);
-  for (const [x, z] of [[212, -175], [228, -175], [180.5, -169.5], [221.2, -153.8]]) addGlowPool(out, x, z, 4.6, M);
+  for (const [x, z] of [[204, -166.8], [221, -166.8], [186, -165.8], [221.2, -145]]) addGlowPool(out, x, z, 4.6, M);
   root.add(out);
 }
 
