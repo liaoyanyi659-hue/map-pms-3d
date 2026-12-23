@@ -20,8 +20,8 @@ const inShed = (x, z) => x > 204 && x < 220 && z > -81 && z < -64;
 const door = (n, u) => HOSTELS.find((h) => h.n === n).F.P(u, 0);
 const WALKS = [
   [...door('A', 13.6), ...door('B', 13.6)], [...door('C', 13.6), ...door('D', 13.6)], [...door('1', 13.6), ...door('2', 13.6)], [...door('3', 13.6), ...door('2', -14.8)],
-  [214.1, -82.6, 256.7, -49.3], [256.7, -49.3, 259.5, -45], [...door('4', 13.6), 237.2, -61.6], [...door('5', 13.6), 239.6, -64.4],
-  [251.4, 77.6, ...door('6', 13.6)], [110.3, 125.6, 110.1, 128], [151.7, 120.6, 152.4, 123.2], [191.9, 108.6, 192.8, 111], [214.6, 15, 215.2, 13],
+  [214.1, -82.6, 256.7, -49.3], [...door('4', 13.6), 237.2, -61.6], [...door('5', 13.6), 239.6, -64.4],
+  [251.4, 77.6, ...door('6', 13.6)], [110.3, 125.6, 110.1, 128], [151.7, 120.6, 152.4, 123.2], [191.9, 108.6, 192.8, 111],
 ];
 const offWalk = (x, z) => WALKS.reduce((best, [a, b, c, d]) => {
   const k = Math.min(1, Math.max(0, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))), r = Math.hypot(x - a - k * (c - a), z - b - k * (d - b));
@@ -76,8 +76,9 @@ function windowTextures(makeCanvasTex) {
   return { map: makeCanvasTex(1024, 640, draw(false)), glow: makeCanvasTex(1024, 640, draw(true)), cells };
 }
 
-function buildDesign(M, W, wall, gable, { makeBatch }) {
-  const kit = makeKit(makeBatch(), M, wall, M.brightRedRoof), I = frame(0, 0, 0), white = M.whiteWall;
+// painted walls, windows, hoods and low walls in the way the hostels have them; side(-1) mirrors all that follows
+export function facade(kit, M, W, wall, SH, FL) {
+  const white = M.whiteWall;
   const V = (y) => 1 - y / SH;                                                     // the wall shader reads the floor from uv.v
   let s = 1, n = 11;                                                                // s = -1: mirrored half
   const face = (mat, u0, v0, u1, v1, y0, y1, du, dv, uv) => kit.quad(mat, [[u0, y0, s * v0], [u1, y0, s * v1], [u1, y1, s * v1], [u0, y1, s * v0]], [du, 0, s * dv], uv || [[0, V(y0)], [0, V(y0)], [0, V(y1)], [0, V(y1)]]);
@@ -113,8 +114,16 @@ function buildDesign(M, W, wall, gable, { makeBatch }) {
     strip(white, ...g, ...h, y + k.h, y + k.h + 0.08, du, dv, 0.07);
     if (kind !== 'l' && f < FL - 1) hood(...P(u, v, du, dv, 0, 0), du, dv, k.w + 0.5, y + k.h + 0.42);
   };
+  return { side: (v) => { s = v; }, face, strip, level, guard, hood, pane };
+}
+
+function buildDesign(M, W, wall, gable, { makeBatch }) {
+  const kit = makeKit(makeBatch(), M, wall, M.brightRedRoof), I = frame(0, 0, 0), white = M.whiteWall;
+  const { side, face, strip, level, guard, hood, pane } = facade(kit, M, W, wall, SH, FL);
+  let s = 1;
 
   for (s of [1, -1]) {
+    side(s);
     LINE.forEach(([u0, v0], i) => {                                                 // outer walls with a white line above the red floors
       if (!i) return;
       const [a, b] = LINE[i - 1], L = Math.hypot(u0 - a, v0 - b), [du, dv] = [-(v0 - b) / L, (u0 - a) / L];
@@ -161,8 +170,7 @@ function buildDesign(M, W, wall, gable, { makeBatch }) {
     face(wall, -13.4, 2.25, -9.8, 2.25, 0, H, 0, -1);
   }
 
-  s = 1;
-  const red = M.brightRedRoof;
+  s = 1; side(1);
   hip(kit, I, [-13.05, -4.6, -27, 27], EAVE, 'v');
   hip(kit, I, [-14.25, -8.8, -3.75, 3.75], EAVE, 'u', { rise: 1.72, i0: 3.4, i1: 0, gab0: 1.6, gabMat: gable });
   hip(kit, I, [-5.5, 9.8, -8.1, 8.1], MID, 'u', { rise: 3.9 });
@@ -261,6 +269,7 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
   for (const [x0, z0, x1, z1] of WALKS) addWalkwaySegment(g, x0, -z0, x1, -z1, M, { bright: true, width: 2.35 });
   for (const { n, F } of HOSTELS) { addGlowPool(g, ...F.P(11.6, 0), 5.5, M); if (n !== '6') addGlowPool(g, ...F.P(19, 0), 6, M); addGlowPool(g, ...F.P(-15, 0), 4.5, M); }
   root.add(g);
+  return { cells: T.cells, mats: [dark, lit, lit], gable };
 }
 
 export function placeHostelProps(S, buf) {

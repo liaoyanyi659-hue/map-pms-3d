@@ -14,6 +14,7 @@ import { buildNorthBlocks, placeNorthProps } from 'pms/v16_north.js';
 import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
 import { buildJkm, placeJkmProps } from 'pms/v16_jkm.js';
 import { buildHostels, placeHostelProps } from 'pms/v16_hostels.js';
+import { buildKamsis, placeKamsisProps } from 'pms/v16_kamsis.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -2573,34 +2574,6 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
 
   // 3. PHOTO 6 & SATELLITE PHOTO 10 — Kamsis Hostel Car Parks, 1-Storey Utility Pavilion & Complete Covered Walkway Spine!
   const carMats = makeCarPalette(patch, K);
-  // Male Hostel East Perimeter Car Park beside Blok D (Photo 6 right foreground!) + 1-storey red-roofed Kamsis utility house (Photo 6 center!)
-  const kamCP = new THREE.Group();
-  kamCP.position.copy(b2t(266.0, -112.0, 0));
-  kamCP.rotation.y = THREE.MathUtils.degToRad(58);
-  addBox(kamCP, 34.0, 0.12, 14.5, 0, 0.06, 0, M.asphalt, false);
-  addBox(kamCP, 34.4, 0.22, 0.28, 0, 0.11, -7.2, M.kerbMat, false);
-  addBox(kamCP, 34.4, 0.22, 0.28, 0, 0.11, 7.2, M.kerbMat, false);
-  for (let sx = -14.0; sx <= 14.0; sx += 2.75) {
-    addBox(kamCP, 0.12, 0.03, 4.8, sx, 0.14, 4.4, M.whiteWall, false);
-    if (sx < 12.0 && Math.round(sx) % 2 === 0) {
-      const c = new THREE.Group();
-      c.position.set(sx + 1.38, 0.14, 4.4);
-      c.rotation.y = Math.PI * 0.5;
-      const bm = carMats[Math.abs(Math.round(sx)) % carMats.length];
-      addBox(c, 4.1, 0.66, 1.7, 0, 0.55, 0, bm);
-      addBox(c, 2.2, 0.54, 1.48, -0.15, 1.1, 0, bm);
-      addBox(c, 2.26, 0.40, 1.52, -0.15, 1.1, 0, M.glass, false);
-      kamCP.add(c);
-    }
-  }
-  // 1-storey red-roofed Kamsis utility/store pavilion (exact building seen dead-center in Photo 6!)
-  addBox(kamCP, 9.5, 1.4, 6.2, -11.0, 0.70, -10.5, M.terracottaWall);
-  addBox(kamCP, 9.5, 1.8, 6.2, -11.0, 2.30, -10.5, M.creamWall);
-  const uRoof = makeHipRoof(11.0, 7.8, 4.2, 0.4, 3.15, 4.85, M.brightRedRoof);
-  uRoof.position.set(-11.0, 0, -10.5);
-  kamCP.add(uRoof);
-  det.add(kamCP);
-
   // Female Hostel North Car Park (between Blok 1/2 & north hostel road, Satellite Photo 10 top-center!)
   const fCP = new THREE.Group();
   fCP.position.copy(b2t(126.0, 18.0, 0));
@@ -2624,7 +2597,6 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
 
   // Satellite Photo 10: Complete Kamsis continuous red covered walkway spines (Blok A->B->C->D & Blok 1->2->3->4->Bizz Mall!)
   addWalkwayChain(det, [[96.5, -125.5], [148.0, -119.5], [198.0, -105.0], [241.0, -87.0]], M, { bright: true, width: 2.35 });
-  addWalkwayChain(det, [[96.0, -64.0], [142.0, -56.0], [186.0, -40.0], [228.0, -5.0], [250.0, 18.0]], M, { bright: true, width: 2.35 });
 
   root.add(det);
 }
@@ -3273,6 +3245,7 @@ export function patchInstancesBuffer(S, buf) {
       }
     }
   }
+  placeKamsisProps(S, buf);
   return placeJPHProps(S, buf);
 }
 
@@ -3310,10 +3283,6 @@ export function applyV16CampusFixes(root, patch, K) {
   const b25 = root.getObjectByName('BLD_Building_25');
   if (b25) b25.position.x += 1.3;
 
-  // #05 Coop Mart: 2 storeys -> authentic 1 storey
-  const coop = root.getObjectByName('BLD_roof_021_coop_mart');
-  if (coop) compressBuildingHeight(coop, 7.0, 3.8, 11.6, 5.9, 0.5);
-
   // #04 JPH / IVORY INN + red metal roof + lakefront covered jetty & pier
   fixJPH(root, M, patch, K);
 
@@ -3338,7 +3307,8 @@ export function applyV16CampusFixes(root, patch, K) {
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
   buildQuarters(root, M, patch, K, { makeBatch });
-  buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
+  const hostelLook = buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
+  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool });
   buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, eachTriangle });
   buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
@@ -3372,21 +3342,9 @@ export function applyV16CampusFixes(root, patch, K) {
   addWalkwaySegment(walkGroup, 85.8, 9.2, 87.8, 16.4, M, { overhead: true });
   addWalkwaySegment(walkGroup, 87.8, 16.4, 87.0, 22.5, M);                          // on to the side door of the Cafe Koi block
 
-  // === #05 & #07 Block 3 / 4 <-> Coop Mart <-> Cafeteria + Overhead Cross-Road Canopies ===
-  addWalkwayChain(walkGroup, [
-    [194.5, -20.5], [186.5, -41.5], [181.0, -58.5],
-  ], M, { kerb: 'left' });
-  addWalkwaySegment(walkGroup, 181.0, -58.5, 187.0, -59.5, M);
-  addWalkwayChain(walkGroup, [[181.0, -58.5], [157.5, -63.5], [144.5, -69.2]], M);
-  addWalkwaySegment(walkGroup, 214.0, 2.5, 226.5, 17.5, M);
-
-  addCarShed(walkGroup, 180.2, -32.0, 12.5, 5.2, THREE.MathUtils.degToRad(72), M);
-  addCarShed(walkGroup, 175.8, -44.5, 10.5, 5.2, THREE.MathUtils.degToRad(72), M);
-
+  // === #07 Overhead cross-road canopies (the walks round Coop Mart and Bizz Mall are in v16_kamsis.js) ===
   addWalkwaySegment(walkGroup, 145.8, -106.7, 148.5, -112.8, M, { overhead: true });
   addWalkwaySegment(walkGroup, 148.5, -112.8, 151.2, -122.2, M);
-  addWalkwaySegment(walkGroup, 195.2, -80.4, 201.4, -91.8, M, { overhead: true });
-  addWalkwaySegment(walkGroup, 201.4, -91.8, 206.8, -104.8, M);
   addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true });
 
   root.add(walkGroup);
