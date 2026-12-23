@@ -952,27 +952,16 @@ function fixBizzMall(root) {
 function fixJPH(root, M, patch, K) {
   const jph = root.getObjectByName('BLD_roof_027_jph');
   if (!jph) return;
-  compressBuildingHeight(jph, 15.0, 7.2, 19.3, 9.5, 0.5);
-  upgradeRoofToRedMetal(jph, M.brightRedRoof, null, true);
-
-  const obb = computeOBB(jph);
-  if (!obb) return;
-
-  const roadPt = b2t(-4.6, 52.1, 0);
-  const toRoad = new THREE.Vector3(roadPt.x - obb.cx, 0, roadPt.z - obb.cz);
-  const frontSign = (toRoad.x * obb.vx + toRoad.z * obb.vz) >= 0 ? 1 : -1;
-
-  const g = new THREE.Group();
+  // axis of the jetty: straight out from the curved lake front (the building itself is made by buildJPHFront)
+  const g = new THREE.Group(), out = 121.4 * Math.PI / 180;
   g.name = 'V16_JPH_IvoryInn';
-  g.position.set(obb.cx, 0, obb.cz);
-  g.rotation.y = obb.ry;
+  g.position.set(85.4 + 181.5 * Math.cos(out), 0, -150 + 181.5 * Math.sin(out));
+  g.rotation.y = Math.atan2(Math.cos(out), Math.sin(out));
 
-  const halfW = obb.wid * 0.5;
   // === LAKEFRONT JETTY (photo from the JPH steps + satellite): gabled canopy down to the lake path, open crossing, two
   //     overlapping barrel canopies, then an uncovered railed deck. (An earlier photo shows this deck roofed, with kayaks.)
-  const lakeSign = -frontSign; // faces SW toward Tasik PMS
-  const lz = lakeSign * halfW;
-  const jetW = 3.0, jx = -2.0, pathD = 28.6, deckD = 33.5, deckL = 9.0, deckW = 7.0, deckY = 0.39;
+  const lakeSign = 1, lz = 0;
+  const jetW = 3.0, jx = 0, pathD = 28.6, deckD = 33.5, deckL = 9.0, deckW = 7.0, deckY = 0.39;
   {
     const B = makeBatch(), std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, ...o }); patch(m, { kind: K.GENERIC }); return m; };
     const Zd = (d) => lz + lakeSign * d;                         // d = metres from the JPH wall towards the lake
@@ -1030,8 +1019,8 @@ function fixJPH(root, M, patch, K) {
     addWalkAnchor('jetty', g, jx, Zd(6), jx, Zd(d1 + 6), 0.32);
   }
   // Flanking red octagonal lakeside gazebos (wakaf) on grass slope (Photo #6!)
-  addWakafGazebo(root, -33.5, 7.5, M, 2.5, 2.5);
-  addWakafGazebo(root, -8.5, -26.5, M, 2.5, 2.5);
+  addWakafGazebo(root, -37.6, -2.2, M, 2.5, 2.5);
+  addWakafGazebo(root, 0.5, -39.0, M, 2.5, 2.5);
 
   jph.add(g);
 }
@@ -1875,9 +1864,9 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
     [75.4, -12.0],
     [74.2, 6.2],
     [61.5, 9.6],
-    [39.0, 16.5],
-    [37.2, -5.5],
-    [26.2, -23.5],
+    [53.4, 12.1],
+    [53.4, -29.5],
+    [23.5, -32.5],
     [19.5, -45.5],
     [43.0, -58.5],
   ];
@@ -1977,33 +1966,33 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
     const yEnd = isl.by + isl.len * 0.5 - 0.5;
     for (let by = yStart; by <= yEnd; by += 2.75) {
       addStripe(58.6, by, 4.8, 0.12);
-      addStripe(51.0, by, 4.8, 0.12);
+      const west = by < -33;                                                     // north of this the lot ends at the island (JPH stands there)
+      if (west) addStripe(51.0, by, 4.8, 0.12);
       if (by + 2.2 <= yEnd) {
         if (carSeed % 3 === 0) addCar(58.6, by + 1.38, 0, carSeed);
-        if (carSeed % 4 === 1) addCar(51.0, by + 1.38, Math.PI, carSeed + 2);
+        if (west && carSeed % 4 === 1) addCar(51.0, by + 1.38, Math.PI, carSeed + 2);
       }
       carSeed++;
     }
   }
 
-  // Row D: West parking bays (bx = 36.2..41.0, from by = -43 to by = 9, clear of JPH & walkway!)
-  for (let by = -42.0; by <= 9.5; by += 2.75) {
-    if (by > -18.5 && by < -12.5) continue; // pedestrian cross aisle
-    const bxRow = by < -24.0 ? 33.0 : 40.5;
+  // Row D: West parking bays, clear of JPH & walkway
+  for (let by = -42.0; by <= -33.5; by += 2.75) {
+    const bxRow = 33.0;
     addStripe(bxRow, by, 4.8, 0.12);
-    if (by + 2.2 <= 9.5 && carSeed % 3 === 1) {
+    if (by + 2.2 <= -33.5 && carSeed % 3 === 1) {
       addCar(bxRow, by + 1.38, (carSeed % 2 === 0 ? 0 : Math.PI), carSeed + 4);
     }
     carSeed++;
   }
   // West shade planter strip along bx = 29.0 (between walkway & west parking row)
-  addBox(g, 2.0, 0.24, 15.0, 29.2, 0.18, 35.0, M.kerbMat);
-  addBox(g, 1.65, 0.08, 14.6, 29.2, 0.31, 35.0, M.turf, false);
+  addBox(g, 2.0, 0.24, 9.0, 29.2, 0.18, 39.0, M.kerbMat);
+  addBox(g, 1.65, 0.08, 8.6, 29.2, 0.31, 39.0, M.turf, false);
 
   // Subtle dashed centerlines down the 2 wide north-south driving aisles (bx = 65.2 & bx = 44.8)
   for (let by = -58; by <= 4; by += 4.5) {
     addStripe(65.2, by, 0.14, 2.1);
-    if (by >= -42) addStripe(45.2, by, 0.14, 2.1);
+    if (by >= -42 && by < -33) addStripe(45.2, by, 0.14, 2.1);
   }
 
   root.add(g);
@@ -2838,9 +2827,9 @@ export function patchInstancesBuffer(S, buf) {
   // #04 JPH entrance & Lake Jetty prop de-clipping (keeps covered jetty ramp & viewing pier 100% clear!)
   moveInst('TREE_Broadleaf', 36, 16.5, 29.0);
   moveInst('TREE_Broadleaf', 42, -16.5, 38.5);
-  moveInst('TREE_Broadleaf', 15, -13.5, -24.5);
+  moveInst('TREE_Broadleaf', 15, 4.0, -25.5);
   moveInst('TREE_Broadleaf', 17, -42.5, 6.0);
-  moveInst('TREE_Broadleaf', 22, -24.0, 9.5);
+  moveInst('TREE_Broadleaf', 22, -32.5, 5.0);
   moveInst('PROTO_bench', 12, -24.5, -32.0);
   moveInst('PROTO_shrub', 20, -28.0, -29.5);
   moveInst('PROTO_lake_lamp_post', 14, -26.2, -30.8);
@@ -2859,16 +2848,16 @@ export function patchInstancesBuffer(S, buf) {
   moveInst('PROTO_coconut_palm', 76, -59.5, 211.0);
 
   // Photo 2 Car Park (Pusat Islam <-> JPH <-> Main Road): relocate all 11 trees neatly onto raised planter islands & edges!
-  moveInst('TREE_Broadleaf', 2, 29.2, -39.5);   // west planter strip south
+  moveInst('TREE_Broadleaf', 2, 29.2, -41.5);   // west planter strip south
   moveInst('TREE_Broadleaf', 3, 54.8, -50.5);   // central planter island south
   moveInst('TREE_Broadleaf', 5, 54.8, -60.5);   // central planter island south end
   moveInst('TREE_Broadleaf', 7, 54.8, -37.0);   // central planter island mid-south
-  moveInst('TREE_Broadleaf', 11, 29.2, -30.5);  // west planter strip north
+  moveInst('TREE_Broadleaf', 11, 29.2, -36.5);  // west planter strip north
   moveInst('TREE_Broadleaf', 16, 54.8, -28.0);  // central planter island mid
   moveInst('TREE_Broadleaf', 19, 54.8, -18.5);  // central planter island mid-north
   moveInst('TREE_Broadleaf', 24, 54.8, -5.0);   // central planter island north-south
-  moveInst('TREE_Broadleaf', 27, 24.5, 16.5);   // NW grass corner beside JPH
-  moveInst('TREE_Broadleaf', 28, 34.5, 21.0);   // north verge outside car park kerb
+  moveInst('TREE_Broadleaf', 27, 38.7, 7.2);    // lawn in front of JPH
+  moveInst('TREE_Broadleaf', 28, 48.0, 12.5);   // north verge outside car park kerb
   moveInst('TREE_Broadleaf', 34, 54.8, 4.0);    // central planter island north end
 
   // Photo 3 Dewan Besar (BLD_Building_05) + Cafe Akademik Car Park tree clearance!

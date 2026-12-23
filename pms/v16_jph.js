@@ -1,23 +1,39 @@
-// v16 | JPH / Ivory Inn, the side facing the academic blocks: vaulted porch over the drive, stairs and ramp (photos
-// v16-jph-ivory-inn.jpg and v16-jph-overview.jpg), asphalt forecourt with its planted island, and the barrel-roofed
-// walkway that runs straight from the porch over the road into the gap between the JP and Cafe Koi blocks (satellite).
+// v16 | JPH / Ivory Inn: curved two-storey building round the same centre as the teaching blocks, raised middle part and two
+// lower ends (satellite, v16-jph-jetty.jpg). Side facing the academic blocks: vaulted porch over the drive, stairs and ramp
+// (photos v16-jph-ivory-inn.jpg and v16-jph-overview.jpg), asphalt forecourt with its planted island, and the barrel-roofed
+// walkway that runs from the porch over the road into the gap between the JP and Cafe Koi blocks (satellite).
 // Axes: u along the front (0 = middle of the porch, + = south-east), v away from the wall towards the road; metres.
 // Heights, column spacing and what stands inside the gap between the two blocks are estimates.
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit, RING } from 'pms/v16_ring.js';
 import { eachTriangle } from 'pms/v16_quarters.js';
 
-const RAD = Math.PI / 180, C = Math.cos(40 * RAD), S = Math.sin(40 * RAD), RY = -40 * RAD;
-const O = [-5.88 + 3.4 * C + 10.25 * S, -11.21 + 3.4 * S - 10.25 * C];
-const P = (u, v) => [O[0] + u * C + v * S, O[1] + u * S - v * C];
-const inv = (x, z) => { const dx = x - O[0], dz = z - O[1]; return [dx * C + dz * S, dx * S - dz * C]; };
+const RAD = Math.PI / 180;
+const frame = (o, deg) => {
+  const C = Math.cos(deg * RAD), S = Math.sin(deg * RAD);
+  return {
+    C, S, RY: -deg * RAD, P: (u, v) => [o[0] + u * C + v * S, o[1] + u * S - v * C],
+    inv: (x, z) => { const dx = x - o[0], dz = z - o[1]; return [dx * C + dz * S, dx * S - dz * C]; },
+  };
+};
+// building: centre of the curves, wall lines, angles of the two ends and of the raised part (satellite)
+const ARC = { x: 85.4, z: -150, r0: 160, r1: 181.5, end1: 180, a0: 103.6, m0: 111.9, m1: 128.4, a1: 137.9, porch: 120, jetty: 121.4 };
+const onArc = (a, r) => [ARC.x + r * Math.cos(a * RAD), ARC.z + r * Math.sin(a * RAD)];
+const FRONT = frame(onArc(ARC.porch, ARC.r0), 30), { P, inv, RY } = FRONT;
+const WAY = frame(P(0, 17.7), 35.9);                                             // walkway over the road: aims at the gap between the blocks
+const OLD = frame([3.31, -16.88], 40);                                           // front of the straight block of the base model
 const ringAt = (a, r) => [RING.x + r * Math.cos(a * RAD), RING.z + r * Math.sin(a * RAD)];
 
 const FLOOR = 2.3, COL = 5.9, SPRING = 6.4, RISE = 2.2;                          // entrance floor, underside of the beams, foot and height of the vault
-const PORCH = { half: 5.9, beam: 4.75, in: 7.2, out: 13.9, end: 14.5 };
-const ISLE = 13.3;                                                               // inner kerb of the planted island
-const LINK = { v0: 14.0, v1: 43.4, half: 2.2, post: 1.75, eave: 4.4, rise: 1.15 };
-const roadV = (u) => (u < 13.5 ? 22.2 + 0.104 * u : 23.6 + 0.316 * (u - 13.5));  // near edge of the road
+const PORCH = { half: 5.9, beam: 4.75, in: 7.2, out: 17.6, end: 18.2 };
+const ISLE = 17.0;                                                               // inner kerb of the planted island
+const LINK = { v0: 0, v1: 29, half: 2.2, post: 1.75, eave: 4.4, rise: 1.15 };
+const EDGE = [[-46, 33.5], [-38, 30.75], [-30, 28.25], [-22, 27.5], [-6, 26.5], [12, 25.15], [34, 27.75], [50, 30], [58, 32.25]];
+const roadV = (u) => {                                                           // near edge of the road
+  let i = 1; while (i < EDGE.length - 1 && EDGE[i][0] < u) i++;
+  const [a, b] = [EDGE[i - 1], EDGE[i]];
+  return a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0]);
+};
 const TAR = 0.16, SLOPE = 2.2;                                                   // level of the forecourt; it climbs to the road over the last metres
 const tarY = (u, v) => TAR + 0.092 * Math.min(1, Math.max(0, 1 - (roadV(u) - v) / SLOPE));
 
@@ -25,19 +41,25 @@ export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roo
   const jph = root.getObjectByName('BLD_roof_027_jph');
   if (!jph) return;
   clearGround(root);
+  let wall = M.creamWall;
+  jph.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wall = m; });
+  for (const c of [...jph.children]) if (/^BLD_/.test(c.name)) jph.remove(c);      // the straight block; the jetty stays
 
   const own = {
     ceil: roomMat(patch, K, null, { color: 0xe6dfcf, day: 0.3, lit: 0.42 }),
     sign: signMat(patch, K, makeCanvasTex),
   };
+  const deck = new THREE.MeshStandardMaterial({ color: 0xa83426, roughness: 0.42, metalness: 0.14, side: THREE.DoubleSide });
+  patch(deck, { kind: K.METAL_DECK, p: [1, ARC.x, ARC.z, 0] });
   const make = (name, key, noCast, fn, node) => {
-    const kit = makeKit(makeBatch(), M, M.creamWall, M.brightRedRoof), g = new THREE.Group();
-    fn(tools(kit), g);
+    const kit = makeKit(makeBatch(), M, wall, M.brightRedRoof), g = new THREE.Group();
+    fn(tools(kit), g, kit);
     g.name = name;
     kit.B.flush(g, key, noCast);
     node.add(g);
     return g;
   };
+  make('V16_JPH_Body', 'BLD_roof_027_jph', [M.roofUnder], (t, g, kit) => body(kit, M, deck), jph);
   make('V16_JPH_Porch', 'BLD_roof_027_jph', [own.ceil, own.sign, M.screed, M.tileFloor], (t, g) => {
     entrance(t, M, own);
     ramp(t, M);
@@ -45,18 +67,92 @@ export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roo
     const [x, z] = P(0, 7.4);
     addGlowPool(g, x, z, 8.5, M, 0.26);
   }, jph);
-  make('V16_JPH_Link', '', [M.asphalt, M.turf, M.screed, M.roofUnder, M.concreteLight], (t, g) => {
+  make('V16_JPH_Link', '', [M.asphalt, M.turf, M.screed, M.roofUnder, M.concreteLight], (t, g, kit) => {
     forecourt(t, M);
-    link(t, M);
-    for (const v of [18, 32.5, 40]) { const [x, z] = P(0, v); addGlowPool(g, x, z, 5, M, v < 22 ? 0.4 : 0.26); }
+    link(tools(kit, WAY), M);
+    for (const v of [4, 18.5, 26]) { const [x, z] = WAY.P(0, v); addGlowPool(g, x, z, 5, M, v < 8 ? 0.4 : 0.26); }
     // lower covered way on through the gap, up to the walkway of the academic ring
-    const way = [P(0, LINK.v1 - 0.4), ringAt(114.5, 120.5), ringAt(112.6, 92)];
+    const way = [WAY.P(0, LINK.v1 - 0.4), ringAt(114.5, 120.5), ringAt(112.6, 92)];
     for (let i = 1; i < way.length; i++) addWalkwaySegment(g, way[i - 1][0], -way[i - 1][1], way[i][0], -way[i][1], M, { arched: true, bright: true, width: 2.2, eaveH: 2.8 });
+    // the covered walk from Pusat Islam ends at the building
+    const e = onArc(109.8, ARC.end1 + 0.4);
+    addWalkwaySegment(g, 22.43, -24.62, e[0], -e[1], M, { bright: true, width: 2.2 });
   }, root);
 }
 
-function tools(kit) {
-  const { M, B, quad } = kit;
+const midRoof = (r) => 7.55 + (r < 171 ? (r - ARC.r0) * 0.2 : 2.2 - (r - 171) * 0.2);
+const endRoof = (r) => 7.0 + (r < 168.4 ? (r - ARC.r0) * 0.155 : 1.3 - (r - 168.4) * 0.12);
+const lowRoof = (r) => 7.0 - (r - 176) * 0.06;                                   // strip along the lake side of both ends
+function body(kit, M, deck) {
+  const { B, quad } = kit, { r0, r1, end1, a0, m0, m1, a1, porch } = ARC, rOf = (x, z) => Math.hypot(x - ARC.x, z - ARC.z);
+  const line = (from, to, r, step = 3.4) => { const n = Math.max(1, Math.round(Math.abs(to - from) * RAD * r / step)); return Array.from({ length: n + 1 }, (_, i) => onArc(from + (to - from) * i / n, r)); };
+  const radial = (a) => [Math.cos(a * RAD), Math.sin(a * RAD)], across = (a, s) => [-Math.sin(a * RAD) * s, Math.cos(a * RAD) * s];
+  const wall = (pts, want, H, sh, style) => {
+    const [p, q] = pts, side = (q[1] - p[1]) * want[0] - (q[0] - p[0]) * want[1] > 0 ? 1 : -1;
+    kit.wall(pts, side, (x, z) => H(rOf(x, z)), 2, sh, style);
+  };
+  // roof over part of the curve: rings [radius, ...] with the height function H, white edge all round
+  const roof = (from, to, R, H, over = [0, 0]) => {
+    const f0 = from - over[0] / 170 / RAD, f1 = to + over[1] / 170 / RAD, n = Math.ceil((f1 - f0) * RAD * 170 / 3.4), A = Array.from({ length: n + 1 }, (_, i) => f0 + (f1 - f0) * i / n);
+    const pt = (a, r, dy = 0) => { const [x, z] = onArc(a, r); return [x, H(r) + dy, z]; };
+    const edge = (p, q, [ox, oz]) => {
+      const o = (c, y) => [c[0] + ox * 0.03, c[1] + y, c[2] + oz * 0.03];
+      quad(M.whiteWall, [o(p, -0.2), o(q, -0.2), o(q, 0.12), o(p, 0.12)], [ox, 0, oz]); quad(M.whiteWall, [o(p, -0.2), o(q, -0.2), o(q, 0.02), o(p, 0.02)], [-ox, 0, -oz]);
+    };
+    for (let i = 1; i <= n; i++) {
+      for (let j = 1; j < R.length; j++) {
+        const c = [[A[i - 1], R[j - 1]], [A[i], R[j - 1]], [A[i], R[j]], [A[i - 1], R[j]]], uv = c.map(([a, r]) => [a * RAD * 42, r * 0.25]);
+        quad(deck, c.map(([a, r]) => pt(a, r, 0.08)), [0, 1, 0], uv); quad(M.roofUnder, c.map(([a, r]) => pt(a, r)), [0, -1, 0], uv);
+      }
+      const am = radial((A[i - 1] + A[i]) / 2);
+      edge(pt(A[i - 1], R[0]), pt(A[i], R[0]), [-am[0], -am[1]]); edge(pt(A[i - 1], R[R.length - 1]), pt(A[i], R[R.length - 1]), am);
+    }
+    for (let j = 1; j < R.length; j++) for (const [a, s] of [[f0, -1], [f1, 1]]) edge(pt(a, R[j - 1]), pt(a, R[j]), across(a, s));
+  };
+  const pink = (from, to, y0, y1) => { const L = line(from, to, r0); for (let i = 1; i < L.length; i++) { const o = norm2(ARC.x - (L[i - 1][0] + L[i][0]) / 2, ARC.z - (L[i - 1][1] + L[i][1]) / 2); kit.band(M.peachWall, L[i - 1], L[i], [o[0], 0, o[1]], y0, y1, 0.3); } };
+
+  // raised middle part; the porch has its own front between the two road-side walls
+  const gap = Math.asin(8.6 / r0) / RAD, inward = radial(porch).map((v) => -v);
+  for (const [f, g] of [[m0, porch - gap], [porch + gap, m1]]) { wall(line(f, g, r0), radial((f + g) / 2).map((v) => -v), midRoof, 3.6, 'win'); pink(f, g, 6.4, 7.4); }
+  wall([P(-8.6, -0.25), P(8.6, -0.25)], inward, midRoof, 3.6, 'blank');
+  wall(line(m0, m1, r1), radial(porch), midRoof, 3.6, 'win');
+  for (const [a, s] of [[m0, -1], [m1, 1]]) wall([onArc(a, r0), onArc(a, 171), onArc(a, r1)], across(a, s), midRoof, 3.6, 'blank');
+  roof(m0, m1, [r0 - 1, 171, r1 + 1.1], midRoof, [0.5, 0.5]);
+  // lower ends with the strip of roof along the lake side
+  for (const [f, g, end, s] of [[a0, m0, a0, -1], [m1, a1, a1, 1]]) {
+    const out = radial((f + g) / 2);
+    wall(line(f, g, r0), out.map((v) => -v), endRoof, 3.3, 'win'); pink(f, g, 5.9, 6.85);
+    wall(line(f, g, end1), out, lowRoof, 3.3, 'win');
+    wall([onArc(end, r0), onArc(end, 168.4), onArc(end, 176)], across(end, s), endRoof, 3.3, 'win');
+    wall([onArc(end, 176), onArc(end, end1)], across(end, s), lowRoof, 3.3, 'blank');
+    const over = s < 0 ? [0.8, 0] : [0, 0.8];
+    roof(f, g, [r0 - 1, 168.4, 176.5], endRoof, over); roof(f, g, [176, end1 + 1], lowRoof, over);
+  }
+  const pane = new THREE.MeshStandardMaterial({ color: 0x8fa6b2, roughness: 0.3, metalness: 0.15 });
+  // two glazed lanterns and the flat top where the vault of the porch meets the ridge
+  for (const [a, r, w] of [[126.3, 166.6, 4.6], [112.9 + 0.8, 166.6, 4.6]]) {
+    const [x, z] = onArc(a, r), y = midRoof(r), ry = Math.PI / 2 - a * RAD;
+    B.box(M.whiteWall, w, 1.5, w, x, y + 0.1, z, 0, ry);
+    B.put(pane, new THREE.ConeGeometry(w * 0.72, 1.5, 4, 1).rotateY(Math.PI / 4), B.at(x, y + 1.6, z, 0, ry));
+  }
+  { const [x, z] = P(0, -7.2); B.box(M.concreteLight, 5, 1.1, 4, x, 8.85, z, 0, RY); }
+  // doors towards the lake, outdoor units beside the porch (photo)
+  kit.door(onArc(ARC.jetty, r1), radial(ARC.jetty));
+  kit.door(onArc(109.8, end1), radial(109.8));
+  for (const u of [-10.2, -11.4, 19, 20.2]) {
+    const v = r0 - Math.sqrt(r0 * r0 - u * u), [x, z] = P(u, v + 0.3), [fx, fz] = P(u, v + 0.51);
+    B.box(M.whiteWall, 0.95, 0.68, 0.36, x, 3.35, z, 0, RY); B.box(M.steelDark, 0.5, 0.5, 0.03, fx, 3.35, fz, 0, RY);
+  }
+}
+const norm2 = (x, z) => { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+
+export const insideJPH = (x, z, m = 0) => {
+  const dx = x - ARC.x, dz = z - ARC.z, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) / RAD, e = m / r / RAD;
+  return r > ARC.r0 - m && r < ARC.r1 + m && a > ARC.a0 - e && a < ARC.a1 + e;
+};
+
+function tools(kit, F = FRONT) {
+  const { M, B, quad } = kit, { P, C, S, RY } = F;
   const pt = (u, v, y) => { const [x, z] = P(u, v); return [x, y, z]; }, dir = (u, v, y = 0) => [u * C + v * S, y, u * S - v * C];
   const box = (mat, w, h, d, u, y, v, tilt = 0) => { const [x, z] = P(u, v); B.box(mat, w, h, d, x, y, z, 0, RY, tilt); };
   const rod = (mat, a, b, r, n = 6) => B.rod(mat, pt(...a), pt(...b), r, n);
@@ -222,11 +318,11 @@ function forecourt({ area, kerb, flat, box }, M) {
   };
   const top = (p) => p.map(([u, v]) => [u, v, tarY(u, v) + 0.16]);
   const L = side(-1), R = side(1), cut = 3;                                       // point `cut` lies on the line where the slope begins
-  area(M.asphalt, [...L.slice(cut), ...R.slice(cut).reverse(), [13.5, split(13.5)]], TAR);
+  area(M.asphalt, [...L.slice(cut), ...R.slice(cut).reverse(), [12, split(12)], [0, split(0)], [-12, split(-12)]], TAR);
   for (const [K0, s] of [[L, -1], [R, 1]]) area(M.asphalt, [...K0.slice(0, cut + 1), [s * 11.5, split(s * 11.5)], [s * 11.5, line(s * 11.5)], [s * (E + 2.6), line(s * (E + 2.6))]], tarY);
   kerb(top(L)); kerb(top(R));
   // kerb of the road itself left and right of the two openings (the old one ran straight across)
-  const along = (a, b) => (a < 13.5 && b > 13.5 ? [a, 13.5, b] : [a, b]).map((u) => [u, roadV(u) + 0.08, 0.41]);
+  const along = (a, b) => [a, ...EDGE.map(([u]) => u).filter((u) => u > a && u < b), b].map((u) => [u, roadV(u) + 0.08, 0.41]);
   kerb(along(-28.8, -E - 2.6)); kerb(along(E + 2.6, 48));
 
   // island: rounded corners, the walkway crosses it
@@ -234,7 +330,6 @@ function forecourt({ area, kerb, flat, box }, M) {
   const rim = [...arc(-I + r, ISLE + r, r, 270, 180), ...arc(-I + e, roadV(-I + e) - e + 0.05, e, 180, 95), ...arc(I - e, roadV(I - e) - e + 0.05, e, 85, 0), ...arc(I - r, ISLE + r, r, 0, -90)];
   area(M.turf, rim, 0.33);
   kerb([...top(rim), [...rim[0], TAR + 0.16]].map(([u, v, y]) => [u, v, Math.max(y, 0.34)]), 0.24);
-  box(M.screed, 2 * LINK.post + 0.5, 0.3, roadV(0) - ISLE - 0.1, 0, 0.21, (roadV(0) + ISLE) / 2);
 
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const u = s * (9.42 + i * 2.55); flat(M.whiteWall, u - 0.05, u + 0.05, 4.85, 9, TAR + 0.012); }
 }
@@ -242,11 +337,11 @@ function forecourt({ area, kerb, flat, box }, M) {
 // Barrel roof on square columns, in one straight line over the island, the road and the lawn
 function link({ box, rod, arch, web, pt, B }, M) {
   const { v0, v1, half, post, eave, rise } = LINK, mid = (v0 + v1) / 2, len = v1 - v0;
-  const rows = [15.2, 18.5, 21.5, 29.7, 33.1, 36.5, 39.9, 43.1];
+  const rows = [1.2, 4.5, 7.4, 15.7, 19.1, 22.5, 25.7, 28.7];
   arch(M.brightRedRoof, half, v0, v1, eave, rise, 1); arch(M.roofUnder, half - 0.02, v0, v1, eave - 0.05, rise, -1);
   for (const [v, s] of [[v0, -1], [v1, 1]]) web(M.redFascia, half, eave - 0.05, rise, half, eave, rise, v, s);
   for (const s of [-1, 1]) {
-    for (const v of rows) { const y = v < 22 ? 0.35 : 0.2; box(M.creamWall, 0.28, eave - 0.3 - y, 0.28, s * post, (eave - 0.3 + y) / 2, v); box(M.concreteLight, 0.4, 0.14, 0.4, s * post, y + 0.07, v); }
+    for (const v of rows) { const y = v < 9 ? 0.35 : 0.2; box(M.creamWall, 0.28, eave - 0.3 - y, 0.28, s * post, (eave - 0.3 + y) / 2, v); box(M.concreteLight, 0.4, 0.14, 0.4, s * post, y + 0.07, v); }
     box(M.creamWall, 0.24, 0.32, len - 0.4, s * post, eave - 0.15, mid);
     box(M.whiteWall, 0.05, 0.14, len, s * half, eave - 0.03, mid);
     for (const k of [0.33, 0.72]) box(M.roofUnder, 0.05, 0.05, len - 0.1, s * k * half, eave + Math.cos(k * Math.PI / 2) * rise - 0.09, mid);
@@ -259,13 +354,28 @@ function link({ box, rod, arch, web, pt, B }, M) {
     rod(M.steelPost, [-post, v, eave - 0.02], [post, v, eave - 0.02], 0.028, 4);
     if (i % 2) box(M.lampTube, 0.12, 0.06, 1.2, 0, eave - 0.08, v);
   });
-  box(M.screed, 2 * post + 0.4, 0.2, v1 - 27.72, 0, 0.12, (v1 + 27.72) / 2);
+  box(M.screed, 2 * post + 0.4, 0.2, v1 - 13.9, 0, 0.12, (v1 + 13.9) / 2);
+  box(M.screed, 2 * post + 0.5, 0.3, 8.4, 0, 0.21, 3.75);                          // path over the island
 }
 
 // generic porch posts of the base model, and the road kerb where the forecourt now opens
+const onFront = (x, z) => { const [u, v] = inv(x, z); return Math.abs(u) < 22 && v > -2 && v < 19; };
 function clearGround(root) {
   root.updateMatrixWorld(true);
-  for (const name of ['Life_Entrances001', 'Life_Entrances001_1']) eachTriangle(root, name, (x, z) => { const [u, v] = inv(x, z); return Math.abs(u) > 12 || v < -1 || v > 9; });
+  for (const name of ['Life_Entrances001', 'Life_Entrances001_1']) eachTriangle(root, name, (x, z) => { const [u, v] = OLD.inv(x, z); return (Math.abs(u) > 12 || v < -1 || v > 9); });
+  // blue JPH board: from the parking bays to the lawn beside the way in
+  const [sx, sz] = P(-26, 20.5), v = new THREE.Vector3(), shift = new THREE.Vector3(sx - 0.7, 0, sz + 25.6), seen = new Set();
+  for (const name of ['Life_Entrances001_3', 'Life_Sign_roof_027']) root.getObjectByName(name)?.traverse((o) => {
+    if (!o.isMesh || seen.has(o)) return;
+    seen.add(o);
+    const pos = o.geometry.attributes.position, back = o.matrixWorld.clone().invert();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      if (Math.hypot(v.x - 0.7, v.z + 25.6) < 2.6) { v.add(shift).applyMatrix4(back); pos.setXYZ(i, v.x, v.y, v.z); }
+    }
+    pos.needsUpdate = true; o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere();
+  });
+  eachTriangle(root, 'Life_Entrances', (x, z) => !insideJPH(x, z, 4) && !onFront(x, z));
   eachTriangle(root, 'Kerbs', (x, z) => { const [u, v] = inv(x, z); return u < -27 || u > 44 || Math.abs(v - roadV(u)) > 1.2; });
 }
 
@@ -273,7 +383,7 @@ function clearGround(root) {
 // Returns the buffer to use from here on (adding needs a longer one).
 export function placeJPHProps(S, buf) {
   const st = S.stride, move = (kind, near, to) => {
-    const info = S.instances[kind], [x, z] = P(...near);
+    const info = S.instances[kind], [x, z] = OLD.P(...near);
     let best = -1, d = 2.2;
     for (let i = 0; i < info.count; i++) { const o = info.offset + i * st, e = Math.hypot(buf[o] - x, buf[o + 2] - z); if (e < d) { d = e; best = o; } }
     if (best >= 0) [buf[best], buf[best + 2]] = P(...to);
@@ -281,6 +391,25 @@ export function placeJPHProps(S, buf) {
   for (const [near, to] of [[[2.3, 17.8], [25.5, 16.5]], [[8.7, 17.8], [31.5, 20.5]], [[16.5, 13.3], [24.5, 9]], [[-18.6, 12.7], [-24.5, 13.5]]]) move('TREE_Broadleaf', near, to);
   move('PROTO_shrub', [0, 3.4], [-7.6, 4.2]); move('PROTO_shrub', [-6.8, 3.4], [7.2, 6.4]);
   move('PROTO_student_female', [-0.9, 4], [2.6, 7.2]); move('PROTO_student_female', [-3.2, 3.4], [1.9, 7.5]); move('PROTO_student_male', [-4.1, 5.6], [-3.4, 7.2]);
+
+  // whatever else of the base model stood where the curved building is now, and the units of the old walls
+  for (const [kind, info] of Object.entries(S.instances)) {
+    const room = /TREE_|palm/.test(kind) ? 3 : 0.6;
+    for (let i = 0; i < info.count; i++) {
+      const o = info.offset + i * st, [u, v] = OLD.inv(buf[o], buf[o + 2]);
+      if (insideJPH(buf[o], buf[o + 2], room) || (kind === 'PROTO_ac_unit' && u > -62 && u < 52 && v > -20 && v < 2)) buf[o + 1] = -40;
+    }
+  }
+
+  // the jetty stays clear: what stood on its line moves beside it, short of the lake path
+  const [jx, jz] = onArc(ARC.jetty, ARC.r1), c = Math.cos(ARC.jetty * RAD), s = Math.sin(ARC.jetty * RAD), used = { 1: 0, '-1': 0 };
+  for (const [kind, info] of Object.entries(S.instances)) for (let i = 0; i < info.count; i++) {
+    const o = info.offset + i * st, dx = buf[o] - jx, dz = buf[o + 2] - jz, along = dx * c + dz * s, off = dx * s - dz * c, tree = /TREE_|palm/.test(kind);
+    if (buf[o + 1] < -5 || along < -1 || along > 44 || Math.abs(off) > (tree ? 4.2 : along > 32 ? 4 : 2.3)) continue;
+    if (tree) { if (/TREE_/.test(kind)) [buf[o], buf[o + 2]] = [-8, 26]; continue; }
+    const k = off < 0 ? -1 : 1, d = k * (3 + 1.1 * used[k]++);
+    buf[o] = jx + 25.6 * c + d * s; buf[o + 2] = jz + 25.6 * s - d * c;
+  }
 
   const add = (kind, list) => {
     const info = S.instances[kind], out = new Float32Array(buf.length + (info.count + list.length) * st), base = buf.length;
@@ -290,8 +419,8 @@ export function placeJPHProps(S, buf) {
     S.instances[kind] = { ...info, offset: base, count: info.count + list.length };
     buf = out;
   };
-  add('PROTO_coconut_palm', [[4.6, 18.6, 0.3, 0.4, 0.74], [7, 16.4, 0.3, 2.1, 0.66], [9.6, 19.2, 0.3, 3.9, 0.8], [-5.2, 17.4, 0.3, 5.2, 0.72], [-8.6, 18.6, 0.3, 1.2, 0.8], [19.6, 3, 0.08, 2.8, 0.88]]);
-  add('PROTO_shrub', [[3.4, 15.4, 0.3, 1, 0.8], [5.4, 15, 0.3, 2, 0.7], [-3.5, 15.6, 0.3, 3, 0.8], [-10.4, 16.6, 0.3, 4, 0.75], [10.6, 16, 0.3, 5, 0.75]]);
+  add('PROTO_coconut_palm', [[5.6, 22.3, 0.3, 0.4, 0.74], [7.4, 20.1, 0.3, 2.1, 0.66], [9.6, 22.6, 0.3, 3.9, 0.8], [-5.2, 21.1, 0.3, 5.2, 0.72], [-8.6, 22.3, 0.3, 1.2, 0.8], [22.4, 5, 0.08, 2.8, 0.88]]);
+  add('PROTO_shrub', [[3.7, 19, 0.3, 1, 0.8], [5.6, 18.7, 0.3, 2, 0.7], [-3.5, 19.3, 0.3, 3, 0.8], [-10.4, 20.3, 0.3, 4, 0.75], [10.6, 19.7, 0.3, 5, 0.75]]);
   add('PROTO_car_hatchback', [[10.7, 7, 0.17, CAR, 1], [-13.2, 7, 0.17, CAR + Math.PI, 1]]);
   add('PROTO_car_mpv', [[13.2, 7, 0.17, CAR, 1], [-10.7, 7, 0.17, CAR, 1]]);
   return buf;
