@@ -205,88 +205,6 @@ function buildStreetLamp(mats) {
 }
 
 // -----------------------------------------------------------------------------
-// 3. Lush Curved Malaysian Coconut Palm (13 arched 3D fronds + ringed trunk + coconuts!)
-// -----------------------------------------------------------------------------
-function buildCoconutPalm(mats) {
-  const B = createBuilder();
-  const H = 9.8;
-  // Gently curved slender ringed tropical coconut trunk
-  const tCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(-0.18, H * 0.34, -0.15),
-    new THREE.Vector3(-0.52, H * 0.70, -0.42),
-    new THREE.Vector3(-0.78, H, -0.62),
-  ]);
-  // Build smoothly tapered ringed trunk from 9 cylinder segments
-  const segs = 9;
-  const pA = new THREE.Vector3(), pB = new THREE.Vector3(), mid = new THREE.Vector3(), dir = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), eu = new THREE.Euler();
-  for (let i = 0; i < segs; i++) {
-    tCurve.getPoint(i / segs, pA);
-    tCurve.getPoint((i + 1) / segs, pB);
-    mid.addVectors(pA, pB).multiplyScalar(0.5);
-    dir.subVectors(pB, pA);
-    const len = dir.length() + 0.06;
-    q.setFromUnitVectors(up, dir.clone().normalize());
-    eu.setFromQuaternion(q);
-    const r0 = 0.25 - (i / segs) * 0.12;
-    const r1 = 0.25 - ((i + 1) / segs) * 0.12;
-    B.addCyl(r1, r0, len, 8, mats.palmTrunk, mid.x, mid.y, mid.z, eu.x, eu.y, eu.z);
-  }
-  const top = tCurve.getPoint(1);
-  // Green-brown crown heart & cluster of 6 hanging tropical coconuts
-  B.addSph(0.24, 8, 6, mats.palmTrunk, top.x, top.y + 0.1, top.z, 1, 1.35, 1);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.3;
-    B.addSph(0.14, 7, 5, mats.coconut, top.x + Math.cos(a) * 0.24, top.y - 0.18 - (i % 2) * 0.12, top.z + Math.sin(a) * 0.24, 0.9, 1.15, 0.9);
-  }
-
-  // Build 13 gracefully arching 3D palm fronds (2 tiers: 8 outer sweeping + 5 upper arching!)
-  const addFrond = (az, len, lift, droop, width) => {
-    const ca = Math.cos(az), sa = Math.sin(az);
-    const nSeg = 5;
-    const pts = [];
-    for (let k = 0; k <= nSeg; k++) {
-      const t = k / nSeg;
-      const r = t * len;
-      const y = lift * Math.sin(t * Math.PI * 0.72) - droop * t * t;
-      pts.push(new THREE.Vector3(top.x + ca * r, top.y + 0.18 + y, top.z + sa * r));
-    }
-    const px = -sa, pz = ca; // perpendicular horizontal vector
-    for (let k = 0; k < nSeg; k++) {
-      const a = pts[k], b = pts[k + 1];
-      const f = (k + 0.5) / nSeg;
-      const w = width * Math.sin(Math.min(0.95, f * 0.85 + 0.15) * Math.PI) * (1 - f * 0.25);
-      const drop = 0.24 * w; // V-droop of tropical leaflets on left & right of spine!
-      // Left & right angled frond blade quads (two triangles each, double-sided feel via back-face pair)
-      const verts = new Float32Array([
-        // Right blade
-        a.x, a.y, a.z,  b.x, b.y, b.z,  b.x + px * w, b.y - drop, b.z + pz * w,
-        a.x, a.y, a.z,  b.x + px * w, b.y - drop, b.z + pz * w,  a.x + px * (w * 0.82), a.y - drop * 0.8, a.z + pz * (w * 0.82),
-        // Left blade
-        a.x, a.y, a.z,  a.x - px * (w * 0.82), a.y - drop * 0.8, a.z - pz * (w * 0.82),  b.x - px * w, b.y - drop, b.z - pz * w,
-        a.x, a.y, a.z,  b.x - px * w, b.y - drop, b.z - pz * w,  b.x, b.y, b.z,
-      ]);
-      const fg = new THREE.BufferGeometry();
-      fg.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-      fg.computeVertexNormals();
-      B.add(fg, mats.palmFrond);
-      fg.dispose();
-    }
-  };
-
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + (i % 2) * 0.12;
-    addFrond(a, 3.25 + (i % 3) * 0.22, 0.95, 2.05, 0.62);
-  }
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + 0.45;
-    addFrond(a, 2.55, 1.55, 1.05, 0.54);
-  }
-  return B.build('P_PROTO_coconut_palm');
-}
-
-// -----------------------------------------------------------------------------
 // 4. Clean Architectural Malaysian Park Bench (W=1.62, H=0.88, D=0.68)
 // -----------------------------------------------------------------------------
 function buildParkBench(mats) {
@@ -396,25 +314,6 @@ function buildMotorcycle(mats) {
 }
 
 // -----------------------------------------------------------------------------
-// 7. Organic Multi-Cluster Lush Tropical Shrub (replaces sharp blocky polyhedron!)
-// -----------------------------------------------------------------------------
-function buildTropicalShrub(mats) {
-  const B = createBuilder();
-  const clusters = [
-    [0.0, 0.48, 0.0, 0.52, 1.15, 0.86, 1.12],
-    [-0.34, 0.36, 0.22, 0.38, 1.08, 0.84, 1.04],
-    [0.36, 0.38, -0.18, 0.40, 1.05, 0.88, 1.08],
-    [-0.18, 0.34, -0.34, 0.36, 1.02, 0.82, 1.05],
-    [0.24, 0.32, 0.32, 0.34, 1.06, 0.80, 1.02],
-    [0.04, 0.74, 0.02, 0.34, 1.05, 0.78, 1.02],
-  ];
-  for (const [x, y, z, r, sx, sy, sz] of clusters) {
-    B.addSph(r, 11, 8, mats.shrubLeaf, x, y, z, sx, sy, sz);
-  }
-  return B.build('P_PROTO_shrub');
-}
-
-// -----------------------------------------------------------------------------
 // 8. Clean Octagonal Malaysian Wakaf Gazebo (R=2.15, H=4.3, Colorbond Red Roof)
 // -----------------------------------------------------------------------------
 function buildWakafGazebo(mats) {
@@ -510,11 +409,6 @@ export function upgradeAllCampusPrototypes(protoRoot) {
     ironDark: mk({ color: 0x2a2f33, roughness: 0.55, metalness: 0.38 }, true),
     wood: mk({ color: 0x7b4c2e, roughness: 0.74, metalness: 0.04 }, true),
     binGreen: mk({ color: 0x266b3a, roughness: 0.52, metalness: 0.05 }, true),
-    // Palms & tropical shrubs (fronds & shrub leaves accept subtle per-instance green variation!)
-    palmTrunk: mk({ color: 0x6f5a47, roughness: 0.92 }, true),
-    coconut: mk({ color: 0x6d6930, roughness: 0.72 }, true),
-    palmFrond: mk({ color: 0x4c7c32, roughness: 0.78, side: THREE.DoubleSide }, false),
-    shrubLeaf: mk({ name: 'MAT_Shrub', color: 0x45732c, roughness: 0.84 }, false),
     // Students (only shirts / baju kurung tint per student!)
     shirtM: mk({ color: 0xffffff, roughness: 0.80 }, false),
     shirtF: mk({ color: 0xffffff, roughness: 0.80 }, false),
@@ -541,12 +435,10 @@ export function upgradeAllCampusPrototypes(protoRoot) {
   replaceProto('P_PROTO_car_mpv', buildSculptedVehicle('mpv', { ...mats, body: mats.mpvBody }));
   replaceProto('P_PROTO_bus', buildSculptedVehicle('bus', { ...mats, body: mats.busBody }));
   replaceProto('P_SM_StreetLamp', buildStreetLamp(mats));
-  replaceProto('P_PROTO_coconut_palm', buildCoconutPalm(mats));
   replaceProto('P_PROTO_bench', buildParkBench(mats));
   replaceProto('P_PROTO_student_male', buildStudent(false, { ...mats, shirt: mats.shirtM }));
   replaceProto('P_PROTO_student_female', buildStudent(true, { ...mats, shirt: mats.shirtF }));
   replaceProto('P_PROTO_motorcycle', buildMotorcycle({ ...mats, body: mats.bikeBody }));
-  replaceProto('P_PROTO_shrub', buildTropicalShrub(mats));
   replaceProto('P_PROTO_wakaf_gazebo', buildWakafGazebo(mats));
   replaceProto('P_PROTO_bus_shelter', buildBusShelter(mats));
   replaceProto('P_PROTO_bin', buildWheelieBin(mats));

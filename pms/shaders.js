@@ -95,6 +95,18 @@ vec3 pmsGrass(vec2 b, vec3 dark, vec3 light, float patchk) {
 `;
 
 // after #include <color_fragment>: diffuseColor (rgba), pRough (-1 = keep), pEmit
+// trees: leaves keep their amount in the small mip levels (else crowns go bald far away), and both sides of a
+// card take the crown's own rounded normal instead of the flat card's
+export const FRAG_LEAF_ALPHA = /* glsl */`
+#ifdef USE_MAP
+{ vec2 lt = vMapUv * vec2(textureSize(map, 0)); vec2 lx = dFdx(lt), ly = dFdy(lt);
+  diffuseColor.a *= 1. + .15 * max(0., .5 * log2(max(dot(lx, lx), dot(ly, ly)))); }
+#endif`;
+export const FRAG_LEAF_NORMAL = /* glsl */`
+normal = normalize(vNormal);
+nonPerturbedNormal = normal;`;
+export const FRAG_LEAF_MATT = /* glsl */`      // no sheen where the rounded normal turns away from the eye
+material.specularColor = vec3(0.); material.specularColorBlended = vec3(0.); material.specularF90 = 0.;`;
 export const FRAG_COLOR = /* glsl */`
 float pWetF = uWet * smoothstep(.35, .85, pN.y);
 float pAge = .35 + .65 * pmsH(vec2(uSeed * 7.13 + 1.7, 4.1));

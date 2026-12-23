@@ -47,9 +47,9 @@ const QUALITY = {
   // v13 detail = small things (people, motorbikes, AC units, benches...) are drawn only while the camera is
   // closer than this to the point it looks at; cars, lamps and shelters up to 1.8 times as far
   // v13 mirror = lake reflections, drawn at this share of the screen resolution (0 = off, sky only)
-  min: { label: '最省', dpr: 0.75, shadow: 0, palms: 1200, palmShadow: false, near: 160, far: 900, leaves: 0.3, detail: 320, mirror: 0 },
-  low: { label: '省电', dpr: 1, shadow: 0, palms: 2500, palmShadow: false, near: 260, far: 1400, leaves: 0.45, detail: 450, mirror: 0 },
-  mid: { label: '标准', dpr: 1.5, shadow: 1024, palms: 8000, palmShadow: false, near: 420, far: 2200, leaves: 0.7, detail: 650, mirror: 0.4, mirrorFar: 600, mirrorEvery: 2 },
+  min: { label: '最省', dpr: 0.75, shadow: 0, palms: 1200, palmShadow: false, near: 160, far: 900, leaves: 0.6, detail: 320, mirror: 0 },
+  low: { label: '省电', dpr: 1, shadow: 0, palms: 2500, palmShadow: false, near: 260, far: 1400, leaves: 0.7, detail: 450, mirror: 0 },
+  mid: { label: '标准', dpr: 1.5, shadow: 1024, palms: 8000, palmShadow: false, near: 420, far: 2200, leaves: 0.85, detail: 650, mirror: 0.4, mirrorFar: 600, mirrorEvery: 2 },
   high: { label: '高', dpr: 2, shadow: 2048, palms: Infinity, palmShadow: true, near: 700, far: Infinity, leaves: 1, detail: 1000, mirror: 0.6, mirrorFar: Infinity, mirrorEvery: 1 },
 };
 // v13 auto quality: steps from lightest to richest; the viewer measures real frame times and moves
@@ -99,7 +99,7 @@ const SPEC = {
   MAT_LakePath: { kind: K.PAVING, s: 'screed' },
   MAT_WalkwayFloor: { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' },   // v16: cement screed (photos 13 and block34)
   MAT_Drain: { kind: K.GENERIC, s: 'concrete' }, MAT_LifePad: { kind: K.GENERIC, s: 'screed' }, MAT_PorchWhite: { kind: K.GENERIC, s: 'plaster' },
-  MAT_WalkwaySteel: { kind: K.GENERIC, s: 'metal' }, MAT_Leaves: { kind: K.GENERIC, p: [0, 0, 0.16, 0] }, MAT_Shrub: { kind: K.GENERIC, p: [0, 0, 0.055, 0] }, MAT_Riprap: { kind: K.GENERIC, s: 'concrete' },
+  MAT_WalkwaySteel: { kind: K.GENERIC, s: 'metal' }, MAT_Riprap: { kind: K.GENERIC, s: 'concrete' },
   MAT_Ground: { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.03, 0.065, 0.014], b: [0.085, 0.11, 0.04] },
   MAT_FarEstate: { kind: K.GRASS, p: [0.004, 0, 0, 0], a: [0.035, 0.063, 0.018], b: [0.06, 0.11, 0.03] },
   MAT_PoolTiles: { kind: K.POOL_TILES }, MAT_PoolDeck: { kind: K.POOL_DECK }, MAT_LaneRope: { kind: K.LANE_ROPE },
@@ -191,7 +191,7 @@ function patch(mat, spec, o = {}) {
   MAT_U.set(mat, U);
   const surf = surfOf(mat, spec, o);
   mat.defines = Object.assign({}, mat.defines, { PMS_KIND: spec.kind, PMS_SURF: surf ? 1 : 0 });
-  const mirrored = mat.name === 'MAT_Water';
+  const mirrored = mat.name === 'MAT_Water', leafy = mat.name === 'MAT_TreeCards';
   if (mirrored) { mat.defines.PMS_MIRROR = 1; Object.assign(U, mirror.U); }
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, SHARED, U, surfaceUniforms(spec.kind, surf));
@@ -205,8 +205,12 @@ function patch(mat, spec, o = {}) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SH.FRAG_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + SH.FRAG_EMIT)
       .replace('#include <opaque_fragment>', SH.FRAG_MIRROR + SH.FRAG_HAZE + '\n#include <opaque_fragment>');
+    if (leafy) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <alphatest_fragment>', SH.FRAG_LEAF_ALPHA + '\n#include <alphatest_fragment>')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + SH.FRAG_LEAF_NORMAL)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + SH.FRAG_LEAF_MATT);
   };
-  mat.customProgramCacheKey = () => 'pms' + spec.kind + (surf ? 's' : '') + (mirrored ? 'm' : '');
+  mat.customProgramCacheKey = () => 'pms' + spec.kind + (surf ? 's' : '') + (mirrored ? 'm' : '') + (leafy ? 'l' : '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -225,8 +229,9 @@ function prepMaterial(m, instanced) {
   // Blender multiplies a clay-tile photo by this tint; the photo is far more orange than the tint alone
   if (m.name === 'MAT_Roof' || m.name === 'MAT_RoofTrim') m.color.setRGB(0.50, 0.165, 0.06);
   if (m.name.startsWith('MAT_Flag_')) m.side = THREE.DoubleSide;
-  if (m.name === 'MAT_LeafCards') {           // v12 leaf-cluster cards of the broadleaf crowns: cut out, both sides
-    m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; m.side = THREE.DoubleSide;
+  if (m.name === 'MAT_TreeCards') {           // leaf cards, fronds and bark of the trees made in Blender: cut out, both sides
+    m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide;
+    if (m.map) m.map.anisotropy = 4;
   }
   patch(m, spec, { instanced });
 }
@@ -599,7 +604,8 @@ const CELL = 300;
 const LOD_KINDS = new Set(['TREE_Palm', 'TREE_Broadleaf', 'PROTO_coconut_palm', 'PROTO_shrub']);
 const lod = { cells: [], at: new THREE.Vector3(1e9, 0, 0) };
 
-// v12: the leaf cards (separate quads) in random order, so that a draw range thins every crown evenly
+// v12: the leaf cards (separate quads) in random order, so that a draw range thins every crown evenly;
+// the wood comes first and is always drawn
 const leafGeos = [];
 function shuffleCards(geo) {
   if (!geo.index) return geo;
@@ -616,12 +622,13 @@ function shuffleCards(geo) {
     if (!cards.has(r)) cards.set(r, []);
     cards.get(r).push(t);
   }
-  const order = [...cards.values()].sort((a, b) => hashStr('leaf' + a[0]) - hashStr('leaf' + b[0]));
+  const wood = [...cards.values()].filter((t) => t.length > 2).flat();
+  const order = [wood, ...[...cards.values()].filter((t) => t.length <= 2).sort((a, b) => hashStr('leaf' + a[0]) - hashStr('leaf' + b[0]))];
   const out = new idx.constructor(idx.length);
   let o = 0;
   for (const tris of order) for (const t of tris) { out[o++] = idx[3 * t]; out[o++] = idx[3 * t + 1]; out[o++] = idx[3 * t + 2]; }
   geo.setIndex(new THREE.BufferAttribute(out, 1));
-  geo.userData.cards = order.length;
+  geo.userData.wood = wood.length;
   leafGeos.push(geo);
   return geo;
 }
@@ -666,25 +673,24 @@ function setupInstances(protoRoot, buf) {
     const proto = protoRoot.getObjectByName('P_' + name);
     if (!proto || !info.count) continue;
     const inv = proto.matrixWorld.clone().invert();
-    const parts = [];
+    const parts = [], shapes = [];
     proto.traverse((o) => {
       if (!o.isMesh) return;
-      const rel = inv.clone().multiply(o.matrixWorld);
-      parts.push({ geo: o.geometry.clone().applyMatrix4(rel), mat: o.material });
+      const rel = inv.clone().multiply(o.matrixWorld), geo = o.geometry.clone().applyMatrix4(rel);
+      if (o.material.name !== 'MAT_TreeCards') { parts.push({ geo, mat: o.material }); return; }
+      const [, k, far] = /^[A-Z]+(\d)(_FAR)?/.exec(o.name), s = shapes[k] ||= { mat: o.material };   // trees: shape k and its far version
+      s[far ? 'far' : 'geo'] = geo;
     });
     const useLod = LOD_KINDS.has(name);
-    // v12: the leaf cards get no stand-in; the crown core's blob grows to the size of the crown
-    for (const p of parts) {
-      if (p.mat.name === 'MAT_LeafCards') { shuffleCards(p.geo); continue; }
-      if (!useLod) continue;
-      p.far = standIn(p.geo, name === 'TREE_Broadleaf' && p.mat.name === 'MAT_Leaves' ? 1.28 : 1);
-    }
+    if (shapes.length) for (const s of shapes) { if (name !== 'PROTO_coconut_palm') shuffleCards(s.geo); }
+    else if (useLod) for (const p of parts) p.far = standIn(p.geo);
     const rnd = (i, k) => hashStr(name + ':' + i + ':' + k);
+    const shapeOf = (i) => { const r = rnd(i, 'shape'); return shapes.length < 3 ? 0 : r < 0.45 ? 0 : r < 0.75 ? 1 : 2; };   // which tree stands where is an estimate
     // instances by cell, in hashed order so a cell thinned by the quality setting stays even
     const cells = new Map();
     for (let i = 0; i < info.count; i++) {
       const o = info.offset + i * S.stride;
-      const ck = useLod ? Math.floor(buf[o] / CELL) + ',' + Math.floor(buf[o + 2] / CELL) : 'all';
+      const ck = useLod ? Math.floor(buf[o] / CELL) + ',' + Math.floor(buf[o + 2] / CELL) + ',' + shapeOf(i) : 'all';
       if (!cells.has(ck)) cells.set(ck, []);
       cells.get(ck).push(i);
     }
@@ -695,7 +701,7 @@ function setupInstances(protoRoot, buf) {
     for (const ids of cells.values()) {
       ids.sort((x, y) => rnd(x, 'o') - rnd(y, 'o'));
       const cell = { name, n: ids.length, near: [], far: useLod ? [] : null, x: 0, z: 0, r: 0 };
-      for (const { geo, mat, far } of parts) {
+      for (const { geo, mat, far } of shapes.length ? [shapes[shapeOf(ids[0])]] : parts) {
         for (const [g, list] of [[geo, cell.near], ...(far ? [[far, cell.far]] : [])]) {
           const im = new THREE.InstancedMesh(g, mat, ids.length);
           ids.forEach((i, j) => {
@@ -717,7 +723,8 @@ function setupInstances(protoRoot, buf) {
               col.setRGB(c[0], c[1], c[2]);
             } else if (name.startsWith('TREE') || name === 'PROTO_coconut_palm' || name === 'PROTO_shrub') {
               const v = .76 + rnd(i,'v')*.38;
-              col.setRGB(v*(.78+rnd(i,'r')*.22),v*1.02,v*(.94+rnd(i,'b')*.28));
+              if (shapes.length) col.setRGB(v*(.98+rnd(i,'r')*.2),v*1.06,v*(.94+rnd(i,'b')*.2));   // the picture has its own green
+              else col.setRGB(v*(.78+rnd(i,'r')*.22),v*1.02,v*(.94+rnd(i,'b')*.28));
             } else col.setRGB(1, 1, 1);
             im.setColorAt(j, col);
           });
@@ -789,7 +796,7 @@ function applyQuality() {
       im.castShadow = q.palmShadow;
     }
   }
-  for (const g of leafGeos) g.setDrawRange(0, Math.round(g.index.count / 3 * q.leaves) * 3);
+  for (const g of leafGeos) { const w = g.userData.wood; g.setDrawRange(0, (w + Math.round((g.index.count / 3 - w) * q.leaves / 2) * 2) * 3); }
   updateLod(true);
   $$('#qualitySeg button').forEach((b) => b.classList.toggle('on', b.dataset.k === state.quality));
   store.set('quality2', state.quality);

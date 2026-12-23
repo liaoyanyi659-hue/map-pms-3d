@@ -44,7 +44,7 @@ function clipBand(T, lo, hi, out) {
 
 // Calls fn(T) with the 9 world coordinates of each triangle (T is reused)
 const _T = new Float64Array(9);
-function eachTriangle(geo, matrix, fn) {
+function eachTriangle(geo, matrix, fn) {              // trees: the wood only (first in the index, app.js shuffleCards)
   const P = geo.attributes.position, I = geo.index, e = matrix.elements;
   const W = new Float32Array(P.count * 3);
   for (let i = 0; i < P.count; i++) {
@@ -53,7 +53,7 @@ function eachTriangle(geo, matrix, fn) {
     W[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
     W[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
   }
-  const n = I ? I.count : P.count;
+  const n = geo.userData.wood ? geo.userData.wood * 3 : I ? I.count : P.count;
   for (let i = 0; i + 2 < n; i += 3) {
     for (let k = 0; k < 3; k++) {
       const v = (I ? I.getX(i + k) : i + k) * 3;
