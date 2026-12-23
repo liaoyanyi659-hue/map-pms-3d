@@ -136,6 +136,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   const node = {};
   for (const k of KEYS) {
     const kit = makeKit(makeBatch(), M, wallMat[k], k === HEP ? hepRoof : ringRoof);
+    if (k === HEP && root.userData.v16Hep) { placeHepModel(root, root.userData.v16Hep, patch, K); continue; }
     if (k === HEP) {
       O = HEP_MID;
       buildWing(kit, HEP_WING);
@@ -162,7 +163,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   root.add(walks);
 
   moveSign(root.getObjectByName('SIGN_Cafe_Koi'), 104, 124.5 + 0.32);
-  O = HEP_MID; moveSign(root.getObjectByName('Life_Sign_roof_047'), 62, 24.6 + 0.32); O = RING;
+  O = HEP_MID; if (root.userData.v16Hep) moveSign(root.getObjectByName('Life_Sign_roof_047'), 57.75, 24.6 + 0.06); else moveSign(root.getObjectByName('Life_Sign_roof_047'), 62, 24.6 + 0.32); O = RING;   // between the two windows
   for (const [a, r] of [[142, 100.5], [106, 82.6], [52, 85]]) { const [x, z] = at(a, r); addNightLight(walks, x, 4.2, z, 22, 34, 0xffd084); addGlowPool(walks, x, z, 6, M, 0.2); }
 }
 
@@ -193,6 +194,32 @@ function louvreTexture(makeCanvasTex) {
     g.fillStyle = '#d9d8d2'; g.fillRect(0, 0, w, 7); g.fillRect(0, h - 7, w, 7);
     for (let i = 0; i <= 5; i++) g.fillRect(Math.min(w - 7, Math.max(0, i * w / 5 - 4)), 0, 7, h);
   });
+}
+
+// HEP modelled in Blender (blender/HEP.blend, exported to data/hep.glb): colours come from the model, the surface shaders from here
+function placeHepModel(root, model, patch, K) {
+  const seen = new Set();
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    o.userData.key = HEP;
+    const m = o.material, n = m.name;
+    if (n.startsWith('HEP_Glass')) o.castShadow = false;
+    if (seen.has(m)) return;
+    seen.add(m);
+    if (/^HEP_Roof/.test(n)) {
+      if (n === 'HEP_RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; }
+      patch(m, { kind: K.METAL_DECK, p: [1, HEP_MID.x, HEP_MID.z, 0] });
+    } else {
+      if (n === 'HEP_Glass') { m.emissive.set(0xffcf87); m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }
+      patch(m, { kind: K.GENERIC, s: /Floor/.test(n) ? 'screed' : /Rail|Steel|Frame|AC/.test(n) ? 'metal' : undefined });
+    }
+  });
+  const g = new THREE.Group();
+  g.name = 'V16_HEP_Blender';
+  g.position.set(HEP_MID.x, 0, HEP_MID.z);
+  g.add(model);
+  root.getObjectByName(HEP).add(g);
 }
 
 function moveSign(sign, a, r) {

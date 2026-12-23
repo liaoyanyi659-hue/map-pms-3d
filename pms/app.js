@@ -2025,16 +2025,19 @@ async function main() {
       SHARED.uLawn.value = t;
     });
   }
-  const [cb, pb, ib] = await Promise.all([
+  const oldHep = /[?&]hep=old\b/.test(location.search);              // ?hep=old: HEP as built in code, to compare with the Blender model
+  const [cb, pb, ib, hb] = await Promise.all([
     fetchBuf(DATA + 'campus.glb', (f) => { prog.campus = f; upd(); }),
     fetchBuf(DATA + 'protos.glb', (f) => { prog.protos = f; upd(); }),
     fetchBuf(DATA + 'instances.bin', (f) => { prog.inst = f; upd(); }),
+    oldHep ? null : fetchBuf(DATA + 'hep.glb', () => {}).catch((e) => (console.warn('hep.glb', e), null)),
   ]);
   $('#loadText').textContent = tx('正在解压模型…');
   const loader = new GLTFLoader();
   const draco = new DRACOLoader().setDecoderPath({js:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'),wasm:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm')});
   loader.setDRACOLoader(draco);
-  const [campus,protos] = await Promise.all([loader.parseAsync(cb, DATA),loader.parseAsync(pb, DATA)]);
+  const [campus,protos,hep] = await Promise.all([loader.parseAsync(cb, DATA),loader.parseAsync(pb, DATA),hb && loader.parseAsync(hb, DATA)]);
+  if (hep) campus.scene.userData.v16Hep = hep.scene;
   draco.dispose();
   $('#loadBar').style.width = '96%';
   $('#loadText').textContent = tx('正在搭建场景…');
