@@ -27,13 +27,14 @@ const insideBuilding = (x, z, m) => BLOCKS.some(({ F }) => { const [u, v] = F.in
 const MAIN = [[91.1, 64.6], [143, 61.5], [168.3, 55], [182, 48.5], [194, 39], [210.5, 27.6], [232.4, 9], [234.8, -3], [262.9, -38.1], [264.1, -42]];
 // a side walk starts beside the walk it leaves, between two of its posts
 const from = ([x, z], [u, v], d = 1.5) => { const L = Math.hypot(u - x, v - z); return [[x + (u - x) / L * d, z + (v - z) / L * d], [u, v]]; };
+const OVER = [[150, -110.2], [187.5, -94.5], [197, -89.1], [202.5, -86], [214.1, -82.6]];                          // the walk; its second piece spans the road
 const LINES = [
   MAIN, [[256.7, -49.3], [266, -42.9], [286.6, -35.9]], from([281.45, -37.65], MALL.P(-1, -28.6)),
   from([173.4, 52.6], WEST.P(MOUTH[0], -MOUTH[1])), from([173.4, 52.6], [171.6, 46.2]), from([198.9, 35.6], EAST.P(MOUTH[0], -MOUTH[1])), from([192.5, 40.2], [177.6, 16.6]),
-  from([221.45, 18.3], [217.2, 13.4]), [[212.4, -17.4], [217.6, -37.8]],
+  from([221.45, 18.3], [217.2, 13.4]), [[212.4, -17.4], [217.6, -37.8]], OVER.slice(0, 2), OVER.slice(2),
   [WEST.P(...MOUTH), [186, 87.6]], [[187.6, 100.5], [190.6, 107]], [EAST.P(...MOUTH), [222.5, 66.4]], [[225.3, 79.4], [231.8, 90.4]],
 ];
-const HIGH = [[[186, 87.6], [187.6, 100.5]], [[222.5, 66.4], [225.3, 79.4]]];     // over the road
+const HIGH = [[[186, 87.6], [187.6, 100.5]], [[222.5, 66.4], [225.3, 79.4]], OVER.slice(1, 3)];     // over the road
 const SEGMENTS = [...LINES, ...HIGH, [[124.3, -10.7], [126.8, 7]]].flatMap((l) => l.slice(1).map((p, i) => [...l[i], ...p]));
 
 // parking beside the roads: road edge, depth, share of bays taken
@@ -52,13 +53,21 @@ const LOTS = [
 ];
 const PAVED = [...APRONS.map((a) => [...a.edge, ...offset(a.edge, a.d).reverse()]), ...LOTS.map((l) => l.pts)];
 const STORES = [[179.6, 187, -7, 9.4, 5.6], [285.2, 41.4, 0, 9.6, 6.4], [155.4, 76.4, 83, 7, 3.2], [159, 95.4, 83, 8.2, 4.3], [285.2, -111, 90, 8.8, 4.1]];           // small cream stores with red roofs: x, z, turn, size
-const OLD_LOT = [193, 216, 190, 203];
+const OLD_LOT = [193, 216, 190, 203], OLD_BAYS = [165, 193, -80, -44];
 // car park beside the women's hostels, from the satellite picture and a photo taken under the covered walk: low building at its east
 // end, open shelter beside the long walk, sloping walk down to Blok 1 and 2, brick strip with a drain towards the road (UTIL, SHELTER
 // and LOT in blender/KAMSIS.blend). The ground really falls about 2 m behind the car park; here it is flat, so the walk slopes less.
 const UTIL = { k: 'BLD_Building_24', at: [154.5, -24.3, -37] }, SHELTER = { k: 'BLD_Building_25', at: [92.3, -2.4, -5] }, LOT_AT = [112, -8];
 const WOMEN = [[92.4, -12.4], [98.3, -13.3], [105.6, -14.5], [119.2, -19.1], [137.2, -25.4], [139.6, -24.8], [141.6, -20.2], [143.6, -15.6], [142.2, -12.4], [134.6, -8.6], [128, -6.3], [126.2, -9.5], [122.7, -9.5], [122.6, -0.5], [109.5, 1.8], [96.6, 3.7], [96.3, -7.6], [92.4, -8.4]];
 const ROADSIDE = [[92, -12.5], [98.3, -13.4], [105.8, -14.6], [119.6, -19.2], [139.9, -26.4], [142, -21], [120.6, -13.6], [106, -8.8], [92, -7]];        // way in and brick strip: the old kerb and drain go
+// car park between JTMK and women's block 3 and 4, from two satellite pictures: one paved area from the road to a long car shelter (SHED,
+// CARSHED in blender/KAMSIS.blend), more bays north of the covered walk that crosses the road from the teaching ring to the hostels, and a
+// small forecourt at the end of JTMK. The lane that ran between JTMK and the two east wings is not there: the walk is.
+const SIDE = frame(184.6, -80.4, -56.5), SHED = { k: 'BLD_Building_22', at: [...SIDE.P(-4.7, 13.45), -56.5] };      // u along the road to the north-east, v away from it
+const SHEDLOT = [[[-44, 2.2], [-41, 7.5], [-37.5, 12], [-33.5, 14.8], [-22, 16.4], [12.8, 16.4], [12.8, 2.2]], [[16, 2.2], [16.2, 12], [18, 19.3], [30, 20], [36, 14], [41.4, 6.6], [21, 2.2]]].map((l) => l.map((p) => SIDE.P(...p)));
+const FORE = [SIDE.P(-0.5, -2.2), [181.2, -79.9], [172.6, -87.7], [177.6, -93.2], [185.6, -92.3], SIDE.P(11, -2.2)];
+const OLD_LANE = [[108, -131], [191.5, -91.1], [189.1, -86.7]], LANE_END = 147;
+const inLane = (x, z) => { const u = x - 147, v = z + 112.4; return x > LANE_END - 0.4 && u * 0.877 + v * 0.48 < 47 && Math.abs(-u * 0.48 + v * 0.877) < 4.6; };
 const SLOPE = [[124.3, -10.7], [126.8, 7]], BLOK1 = [[126.95, 7.6], [129.6, 14.5], [131.6, 28.2]];
 
 const signs = (makeCanvasTex) => {
@@ -235,6 +244,29 @@ const addParts = (g, parts, key) => {                                           
   }
 };
 
+const nearShedLot = (x, z) => [...SHEDLOT, FORE].some((p) => inPoly(p, x, z)) || (([u, v]) => u > -44 && u < 43 && Math.abs(v) < 4.4 && (v > 0 || (u > -1.5 && u < 13)) && Math.abs(v) > 2)(SIDE.inv(x, z));
+// the lane is one long strip of two triangles: its far end is pulled back to where the covered walk starts
+function shortenLane(root) {
+  const v = new THREE.Vector3(), [s, ...ends] = OLD_LANE;
+  root.getObjectByName('Roads_asphalt')?.traverse((o) => {
+    const p = o.isMesh && o.geometry.attributes.position, idx = o.isMesh && o.geometry.index;
+    if (!p || !idx) return;
+    const near = (i, [x, z], d = 1) => { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); return Math.hypot(v.x - x, v.z - z) < d; };
+    for (let t = 0; t < idx.count; t += 3) {
+      const c = [0, 1, 2].map((k) => idx.getX(t + k)), near0 = c.find((i) => near(i, s, 6)), far = c.filter((i) => ends.some((e) => near(i, e)));
+      if (near0 === undefined || !far.length) continue;
+      const k = (LANE_END - 106.7) / 83.6, uv = o.geometry.attributes.uv, inv = o.matrixWorld.clone().invert();
+      for (const i of far) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        v.x -= 83.6 * (1 - k); v.z -= 39.85 * (1 - k); v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
+        if (uv) for (const n of [0, 1]) { const f = uv.getComponent(i, n), e = uv.getComponent(near0, n); if (Math.abs(f - e) > 1.5) uv.setComponent(i, n, e + (f - e) * k); }
+      }
+      if (uv) uv.needsUpdate = true;
+      p.needsUpdate = true;
+    }
+  });
+}
+
 export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool }) {
   const S = signs(makeCanvasTex), post = new THREE.MeshStandardMaterial({ map: S.map, roughness: 0.6 });
   patch(post, { kind: K.GENERIC });
@@ -252,9 +284,9 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
     node.add(g);
   }
 
-  for (const [b, parts] of [[UTIL, W.util], [SHELTER, W.shelter]]) {
+  for (const [b, parts] of [[UTIL, W.util], [SHELTER, W.shelter], [SHED, W.shed]]) {
     const node = root.getObjectByName(b.k), F = frame(...b.at);
-    if (!node || (!parts && b === UTIL)) continue;
+    if (!node || (!parts && b !== SHELTER)) continue;
     node.clear();
     const g = new THREE.Group();
     g.name = `V16_Kamsis_${b.k.slice(4)}`; g.position.set(b.at[0], 0, b.at[1]); g.rotation.y = F.ry;
@@ -264,17 +296,20 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
   // parts of the old map that belonged to walls and paths no longer there
   root.updateMatrixWorld(true);
   const outside = (...r) => (x, z) => !r.some(([a, b, c, d]) => x > a && x < b && z > c && z < d);
-  eachTriangle(root, 'Life_Entrances', outside([176, 186, 83, 91.5], [213, 222, 60, 69.5], [269, 278, -12, -3], [147, 157, -21, 1]));
-  eachTriangle(root, 'Walkways', outside([229.5, 238, 46.5, 54], [226.5, 229.6, 51.5, 56.5], [185.5, 193, 55, 62], [258.5, 266, -47, -39], [143, 160.5, 67, 74], [155, 173, -29, -8.5], [92, 99, 2, 9.5]));
-  eachTriangle(root, 'Life_CarParks', outside(OLD_LOT));
+  eachTriangle(root, 'Life_Entrances', outside([176, 186, 83, 91.5], [213, 222, 60, 69.5], [269, 278, -12, -3], [147, 157, -21, 1], [191, 198.5, -114, -105]));      // the last: a porch alone on the lawn
+  eachTriangle(root, 'Walkways', outside([229.5, 238, 46.5, 54], [226.5, 229.6, 51.5, 56.5], [185.5, 193, 55, 62], [258.5, 266, -47, -39], [143, 160.5, 67, 74], [155, 173, -29, -8.5], [92, 99, 2, 9.5], [197.5, 214, -72, -58]));
+  eachTriangle(root, 'Life_CarParks', outside(OLD_LOT, OLD_BAYS));
+  shortenLane(root);
   root.getObjectByName('SIGN_COOP_MART')?.clear();
   const sign = root.getObjectByName('SIGN_COOP_MART');
   if (sign) sign.visible = false;
   const nearEdge = (x, z) => APRONS.some(({ edge }) => edge.slice(1).some(([c, d], i) => {
     const [a, b] = edge[i], L = Math.hypot(c - a, d - b), t = ((x - a) * (c - a) + (z - b) * (d - b)) / L, o = ((x - a) * (d - b) - (z - b) * (c - a)) / L;
     return t > 0 && t < L && o > -0.5 && o < 5.6;
-  })) || (x > 100 && x < 172.4 && z > 184 && z < 195.7) || (x > 288 && x < 291.8 && z > -8.6 && z < 36.4) || (x > 150.4 && x < 155.8 && z > 99.5 && z < 105.4) || (x > 92 && x < 141.5 && inPoly(ROADSIDE, x, z));
+  })) || (x > 100 && x < 172.4 && z > 184 && z < 195.7) || (x > 288 && x < 291.8 && z > -8.6 && z < 36.4) || (x > 150.4 && x < 155.8 && z > 99.5 && z < 105.4) || (x > 92 && x < 141.5 && inPoly(ROADSIDE, x, z)) || inLane(x, z) || nearShedLot(x, z);
   for (const n of ['Kerbs', 'Drains']) eachTriangle(root, n, (x, z) => !nearEdge(x, z));
+  eachTriangle(root, 'Speed_Bumps', (x, z) => !inLane(x, z));
+  eachTriangle(root, 'V16_GroundDetail', (x, z) => !inLane(x, z) && !nearShedLot(x, z));
 
   const g = new THREE.Group();
   g.name = 'V16_Kamsis_Grounds';
@@ -310,6 +345,11 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
   for (const { pts, open } of LOTS) { pave(pts); kerbLine(B, M, [...pts.slice(open), ...pts.slice(0, open)], 0.36); }
   pave(WOMEN); row([121.6, -5.5], [97.6, -1.4], 4.8, 6);
   if (W.lot) { const l = new THREE.Group(); l.position.set(LOT_AT[0], 0, LOT_AT[1]); addParts(l, W.lot, ''); g.add(l); } else addWalkwaySegment(g, SLOPE[0][0], -SLOPE[0][1], SLOPE[1][0], -SLOPE[1][1], M, { bright: true, width: 2.35 });
+  for (const p of SHEDLOT) pave(p);
+  pave(FORE);
+  { const q = (l) => l.map((p) => SIDE.P(...p)), [a, b] = SHEDLOT;
+    kerbLine(B, M, a.slice(0, 5), 0.36); kerbLine(B, M, b.slice(0, 6), 0.36); kerbLine(B, M, q([[12.8, 16.4], [12.8, 5.6]]), 0.36); kerbLine(B, M, FORE.slice(1, 5), 0.36);
+    row(...q([[-21.65, 15.55], [12.25, 15.55]]), 5, 8); row(...q([[17.9, 18.9], [30.6, 19.6]]), 4.8, 7); row(...q([[-33.2, 14.3], [-27.4, 15.2]]), 4.8, 10); row([182.3, -82], [174.4, -89.2], 4.8, 8); }
   BLOK1.slice(1).forEach(([x, z], i) => { const [a, b] = BLOK1[i], L = Math.hypot(x - a, z - b); B.box(M.concreteLight, L + 0.5, 0.12, 1.5, (a + x) / 2, 0.06, (b + z) / 2, 0, Math.atan2(b - z, x - a)); });
   row([103, 189.9], [168, 189.9], 4.7, 3);
   row(MALL.P(22.6, 19), MALL.P(22.6, -9), 4.8, 6);
@@ -337,12 +377,23 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
   }
   B.flush(g, '', [M.asphalt, M.canvas, post, M.concreteLight]);
   for (const [x, z] of [WEST.P(MOUTH[0], -7), WEST.P(MOUTH[0], 6), EAST.P(MOUTH[0], -7), EAST.P(MOUTH[0], 6), MALL.P(15.4, 14), MALL.P(15.4, 0), MALL.P(-1, -25)]) addGlowPool(g, x, z, 5.5, M);
-  for (const [x, z] of [[137.2, -22.3], [110, -5], [92.3, -2.4], [125.5, -2], [182, 48.5], [210.5, 27.6], [250, -22], [168.3, 55]]) addGlowPool(g, x, z, 5, M);
+  for (const [x, z] of [[137.2, -22.3], [110, -5], [92.3, -2.4], [125.5, -2], [182, 48.5], [210.5, 27.6], [250, -22], [168.3, 55], [168, -102.8], [180, -97.7], [206, -85], SIDE.P(-14, 12), SIDE.P(3, 12)]) addGlowPool(g, x, z, 5, M);
   root.add(g);
 }
 
 // air units, trees, lamps and people that would stand in the new walls, on the parking or in the covered walks
+// the same round the car shelter; trees go to the lawn beside block 5 or to the grass behind the shelter
+const LAWN = [[224, -115], [217.5, -104]];
+function placeAtShed(kind, buf, o, walk) {
+  const x = buf[o], z = buf[o + 2], tree = /TREE_|palm/.test(kind), [u, v] = SIDE.inv(x, z), m = tree ? 2.5 : 0;
+  const lot = [...SHEDLOT, FORE].some((p) => inPoly(p, x, z)) || (tree && u > -40 && u < 38 && v > 0 && v < 20 + m);
+  if (/^PROTO_car/.test(kind) && x > OLD_BAYS[0] && x < OLD_BAYS[1] && z > OLD_BAYS[2] && z < OLD_BAYS[3]) buf[o + 1] = -40;
+  else if (kind === 'PROTO_ac_unit' && x > 187.5 && x < 198 && z > -119 && z < -103) buf[o + 1] = -40;                     // they hung on the wall of the old block
+  else if (lot) { if (tree && LAWN.left > 0) [buf[o], buf[o + 2]] = LAWN[--LAWN.left]; else buf[o + 1] = -40; }
+  else if (z < -62 || tree) { const room = tree ? 3.6 : 1.8, [r, a, b] = walk(x, z); if (r < room) { const k = room / Math.max(r, 0.01); buf[o] = a + (x - a) * k; buf[o + 2] = b + (z - b) * k; } }
+}
 export function placeKamsisProps(S, buf) {
+  LAWN.left = LAWN.length;
   const walk = (x, z) => SEGMENTS.reduce((best, [a, b, c, d]) => {
     const k = Math.min(1, Math.max(0, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))), px = a + k * (c - a), pz = b + k * (d - b), r = Math.hypot(x - px, z - pz);
     return r < best[0] ? [r, px, pz] : best;
@@ -351,7 +402,9 @@ export function placeKamsisProps(S, buf) {
     const tree = /TREE_|palm/.test(kind), lamp = kind === 'SM_StreetLamp', room = tree ? 3.6 : 1.8;
     for (let i = 0; i < info.count; i++) {
       const o = info.offset + i * S.stride, x = buf[o], z = buf[o + 2];
-      if (buf[o + 1] < -5 || x < 90 || x > 296 || z < -62 || z > 205) continue;
+      if (buf[o + 1] < -5 || x < 90 || x > 296 || z < -122 || z > 205) continue;
+      if (z < -26 && x > 143 && x < 226) { placeAtShed(kind, buf, o, walk); continue; }
+      if (z < -62) continue;
       if (insideBuilding(x, z, kind === 'PROTO_ac_unit' ? 4 : tree ? 2.4 : 0.4) || (x > 90 && x < 97.5 && z > -9 && z < 4.4) || (x > 96 && x < 123 && z > (tree ? -2 : 1) && z < 4.8) || STORES.some((s) => Math.hypot(x - s[0], z - s[1]) < (tree ? 9 : 5.6))) { buf[o + 1] = -40; continue; }
       if (/^PROTO_car/.test(kind) && x > OLD_LOT[0] && x < OLD_LOT[1] && z > OLD_LOT[2] && z < OLD_LOT[3]) { buf[o + 1] = -40; continue; }
       const lot = [...PAVED, WOMEN, ROADSIDE].findIndex((p) => inPoly(p, x, z) || (tree && p.some((q, j) => { const r = p[(j + 1) % p.length], L = Math.hypot(r[0] - q[0], r[1] - q[1]), t = ((x - q[0]) * (r[0] - q[0]) + (z - q[1]) * (r[1] - q[1])) / L; return t > 0 && t < L && Math.abs((x - q[0]) * (r[1] - q[1]) - (z - q[1]) * (r[0] - q[0])) / L < 1.6; })));
