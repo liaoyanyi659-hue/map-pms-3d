@@ -1,13 +1,13 @@
 // v15 | Blender photo-inspired facades, gallery cameras and distance culling
 // v14 | campus exploration, route preview, mesh contact shadows and close-up materials
-import {asset, atlas, surfaceUniforms, loadDetail, bakeShade} from 'pms/surface.js';
+import {asset, atlas, surfaceUniforms, loadDetail, bakeShade, compactGeometry} from 'pms/surface.js';
 import {icon, badge} from 'pms/icons.js';
 import {findPath} from 'pms/path.js';
 import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS} from 'pms/v16_scene.js';
 import {upgradeAllCampusPrototypes} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, SEARCH_ALIASES, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {tr, allNames} from 'pms/i18n_text.js';
-import {createWalkController} from 'pms/walk.js';
+import {createWalkController, createTurf} from 'pms/walk.js';
 // PMS 3D 校园地图 — web viewer for the Blender campus model (v11: photo colours, floors and uses,
 // tree LOD by map cell, route drawn dashed where buildings hide it).
 // Data comes from scripts/export_web.py (data/*.glb, instances.bin, scene.json) and
@@ -49,11 +49,11 @@ const QUALITY = {
   // v13 mirror = lake reflections, drawn at this share of the screen resolution (0 = off, sky only)
   min: { label: '最省', dpr: 0.75, shadow: 0, palms: 1200, palmShadow: false, near: 160, far: 900, leaves: 0.6, detail: 320, mirror: 0 },
   low: { label: '省电', dpr: 1, shadow: 0, palms: 2500, palmShadow: false, near: 260, far: 1400, leaves: 0.7, detail: 450, mirror: 0 },
-  mid: { label: '标准', dpr: 1.5, shadow: 1024, palms: 8000, palmShadow: false, near: 420, far: 2200, leaves: 0.85, detail: 650, mirror: 0.4, mirrorFar: 600, mirrorEvery: 2 },
-  high: { label: '高', dpr: 2, shadow: 2048, palms: Infinity, palmShadow: true, near: 700, far: Infinity, leaves: 1, detail: 1000, mirror: 0.6, mirrorFar: Infinity, mirrorEvery: 1 },
+  mid: { label: '标准', dpr: 1.5, shadow: 1024, palms: 8000, palmShadow: false, near: 420, far: 2200, leaves: 0.85, turf: 10, detail: 650, mirror: 0.4, mirrorFar: 600, mirrorEvery: 2 },
+  high: { label: '高', dpr: 2, shadow: 2048, palms: Infinity, palmShadow: true, near: 700, far: Infinity, leaves: 1, turf: 14, detail: 1000, mirror: 0.6, mirrorFar: Infinity, mirrorEvery: 1 },
 };
 // phones: no second drawing for the lake reflection (it needs nearly every shader twice; the water still mirrors the sky)
-if (IS_MOBILE) { QUALITY.mid.mirror = 0; Object.assign(QUALITY.high, { mirror: 0, palmShadow: false, near: 420 }); }
+if (IS_MOBILE) { QUALITY.mid.mirror = 0; QUALITY.mid.turf = 7; Object.assign(QUALITY.high, { mirror: 0, turf: 9, palmShadow: false, near: 420 }); }
 // v13 auto quality: steps from lightest to richest; the viewer measures real frame times and moves
 // down a step below ~25 fps, up a step after a few seconds at ~50+ fps (never back above a step that was too slow)
 const QUALITY_MODES = { auto: '自动', low: '省电', mid: '标准', high: '高' };
@@ -129,7 +129,7 @@ if (!QUALITY_MODES[state.quality]) state.quality = 'auto';
 if (!STR[state.lang]) state.lang = 'zh';
 const t = (k) => STR[state.lang][k] ?? STR.zh[k] ?? k;
 const tx = (zh, ...a) => tr(zh, state.lang, ...a);          // any Chinese text of the page or scene.json in the chosen language
-let walk = null;
+let walk = null, turf = null;
 // v16: what happened when the browser threw the picture away (see watchContext); lives as long as the tab
 function lostInfo() { try { return JSON.parse(sessionStorage.getItem('pms3d.lost')) || {}; } catch { return {}; } }
 const auto = {
@@ -223,6 +223,25 @@ function patch(mat, spec, o = {}) {
   mat.customProgramCacheKey = () => 'pms' + spec.kind + (surf ? 's' : '') + (mirrored ? 'm' : '') + (leafy ? 'l' : '');
   mat.needsUpdate = true;
   return mat;
+}
+
+// blades for the walk mode (walk.js createTurf): the lawn's own shader, so that they have its colour at that very place
+function turfMaterial() {
+  const m = patch(new THREE.MeshStandardMaterial({ name: 'MAT_Turf', side: THREE.DoubleSide, metalness: 0, roughness: 0.95 }), SPEC.MAT_Campus, { instanced: true });
+  const lawn = m.onBeforeCompile, r = m.userData.turfR = { value: 10 };
+  m.onBeforeCompile = (sh) => {
+    lawn(sh);
+    sh.uniforms.uTurfR = r;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTip; varying float vTip; uniform float uTurfR;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vTip = aTip;
+        transformed.y *= 1. - smoothstep(uTurfR * .55, uTurfR, distance(cameraPosition.xz, instanceMatrix[3].xz));`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip;')
+      .replace('#include <roughnessmap_fragment>', 'diffuseColor.rgb *= mix(.8, 1.9, vTip);\n#include <roughnessmap_fragment>')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + SH.FRAG_LEAF_NORMAL);
+  };
+  m.customProgramCacheKey = () => 'pmsTurf';
+  return m;
 }
 
 function prepMaterial(m, instanced) {
@@ -1982,6 +2001,8 @@ function wireUI() {
     getStr: () => STR[state.lang], reduceMotion: reduce,
     getSolids: () => ({ root: campusRoot, cells: lod.cells }),
   });
+  turf = createTurf({ THREE, material: turfMaterial() });
+  scene.add(turf.mesh);
   $('#btnWalk')?.addEventListener('click', () => { if (walk.active) walk.exit(true); else walk.enter('gate'); });
   applyLang();
   const ray = new THREE.Raycaster();
@@ -2052,7 +2073,7 @@ function renderMirror() {
   _m.q.set((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
   c.multiplyScalar(2 / c.dot(_m.q));
   e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w;
-  const hide = [...mirror.water, routeFx.group, rain.mesh, meMarker, ...[...TINY, ...SMALL].map((n) => inst[n])]
+  const hide = [...mirror.water, turf?.mesh, routeFx.group, rain.mesh, meMarker, ...[...TINY, ...SMALL].map((n) => inst[n])]
     .filter((o) => o && o.visible);
   for (const o of hide) o.visible = false;
   const skyAt = sky.position.clone(), shadowFlag = renderer.shadowMap.needsUpdate;
@@ -2121,6 +2142,7 @@ function frame(now) {
   const lean = clamp(sun.shadow.radius * Math.hypot(sunDir.x, sunDir.z) / Math.max(sunDir.y, 0.05) - 2, 1.4, 5);
   sun.shadow.bias = -Math.min(0.03 + lean * texel, 2.4) / (sc.far - sc.near);
   updateDetail(dist);loadDetail(dist,Q,wake);
+  if (turf) turf.update(walking && walk.world, camera.position.x, camera.position.z, walking ? Q.turf || 0 : 0);
   sky.position.copy(camera.position);
   updateLod(false);
   rain.update(dist);
@@ -2214,6 +2236,7 @@ async function main() {
     if (names.includes('MAT_Water')) mirror.box.expandByObject(o);
   });
   setupInstances(protos.scene, new Float32Array(ib));
+  { const geos = new Set(); scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) geos.add(o.geometry); }); for (const g of geos) compactGeometry(g, THREE); }
   SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6, IS_MOBILE ? 4 : 6);
   buildLabels();
   buildRouteGraph();
@@ -2284,7 +2307,7 @@ async function main() {
     lost.told = true; try { sessionStorage.setItem('pms3d.lost', JSON.stringify(lost)); } catch { /* told again */ }
   }
   setTimeout(() => walk.prepare(), 1800);
-  window.__pms = { THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk };
+  window.__pms = { THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk, turf };
 }
 
 main().catch((e) => {

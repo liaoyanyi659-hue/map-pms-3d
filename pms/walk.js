@@ -313,3 +313,46 @@ export function createWalkController({
     refreshUI,
   };
 }
+
+// Short broad-bladed lawn grass round the walker's feet, only while walking: one drawing call, no pictures. The tufts stand on
+// a fixed pattern, so each one is always at the same place; the material takes the colour of the lawn below it (app.js).
+export function createTurf({ THREE, material }) {
+  const STEP = 0.24, MAX = 9000, BLADES = 14;
+  const rnd = (i, j, k) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const P = [], N = [], T = [];
+  for (let b = 0; b < BLADES; b++) {
+    const a = rnd(b, 1, 9) * 6.283, r = 0.19 * Math.sqrt((b + 0.5) / BLADES), q = b * 2.4, x = Math.cos(q) * r, z = Math.sin(q) * r;
+    const w = 0.007 + 0.005 * rnd(b, 2, 9), h = 0.05 + 0.055 * rnd(b, 3, 9), lean = 0.03 + 0.06 * rnd(b, 4, 9), c = Math.cos(a), s = Math.sin(a);
+    // two triangles up to a bend, one to the tip
+    const at = (u, v, y) => [x + c * u - s * v, y, z + s * u + c * v];
+    const q0 = at(-w, 0, 0), q1 = at(w, 0, 0), q2 = at(w * 0.85, lean * 0.35, h * 0.62), q3 = at(-w * 0.85, lean * 0.35, h * 0.62), q4 = at(0, lean, h);
+    for (const [v, t] of [[q0, 0], [q1, 0], [q2, 0.6], [q0, 0], [q2, 0.6], [q3, 0.6], [q3, 0.6], [q2, 0.6], [q4, 1]]) { P.push(...v); N.push(-s * 0.25, 1, c * 0.25); T.push(t); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  geo.setAttribute('aTip', new THREE.Float32BufferAttribute(T, 1));
+  const mesh = new THREE.InstancedMesh(geo, material, MAX);
+  mesh.name = 'Turf'; mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
+  let ax = 1e9, az = 1e9, ar = 0;
+  function update(world, x, z, radius) {              // radius 0: off
+    mesh.visible = !!(world?.lawnAt && radius > 0);
+    if (!mesh.visible || (radius === ar && Math.hypot(x - ax, z - az) < 1.2)) return;
+    ax = x; az = z; ar = radius;
+    material.userData.turfR.value = radius;
+    const R = radius + 1.2, m = mesh.instanceMatrix.array, i0 = Math.floor((x - R) / STEP), i1 = Math.ceil((x + R) / STEP), j0 = Math.floor((z - R) / STEP), j1 = Math.ceil((z + R) / STEP);
+    let n = 0;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = (i + rnd(i, j, 1)) * STEP, pz = (j + rnd(i, j, 2)) * STEP, d = Math.hypot(px - x, pz - z);
+      if (d > R || rnd(i, j, 3) < (d - 5) / radius * 0.75 || n >= MAX) continue;     // thinner towards the edge
+      if (!world.lawnAt(px - 0.11, pz) || !world.lawnAt(px + 0.11, pz) || !world.lawnAt(px, pz - 0.11) || !world.lawnAt(px, pz + 0.11)) continue;
+      const a = rnd(i, j, 4) * 6.283, s = 0.75 + 0.6 * rnd(i, j, 5), c = Math.cos(a) * s, e = Math.sin(a) * s, o = n++ * 16;
+      m[o] = c; m[o + 1] = 0; m[o + 2] = -e; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = s; m[o + 6] = 0; m[o + 7] = 0;
+      m[o + 8] = e; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0; m[o + 12] = px; m[o + 13] = 0.078; m[o + 14] = pz; m[o + 15] = 1;
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, n * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  return { mesh, update };
+}

@@ -72,7 +72,7 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
   root.updateMatrixWorld(true);
 
   // ---- obstacle list: ax, az, bx, bz, radius (a circle is a segment of length 0), src (0 = always there)
-  const O = [];
+  let O = [];                            // drafts are given back as soon as they are used (a phone has little memory)
   const sources = [null];                // instanced props can be hidden (toggles) or thinned (quality)
   const seen = new Set();
   const add = (ax, az, bx, bz, r = 0, src = 0) => {
@@ -110,7 +110,7 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
   // ---- floor and water grids
   const gw = Math.ceil((maxX - minX) / GRID), gh = Math.ceil((maxZ - minZ) / GRID);
   const floor = new Uint8Array(gw * gh);              // height / FLOOR_MAX * 255
-  const water = new Uint8Array(gw * gh);
+  let water = new Uint8Array(gw * gh);                // packed to one bit per cell (wet) at the end
   const cellOf = (x, z) => {
     const i = Math.floor((x - minX) / GRID), j = Math.floor((z - minZ) / GRID);
     return i < 0 || j < 0 || i >= gw || j >= gh ? -1 : j * gw + i;
@@ -159,6 +159,12 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
     const isFloor = !NOT_FLOOR.test(o.name) && !NOT_FLOOR.test(o.parent?.name || '');
     eachTriangle(o.geometry, o.matrixWorld, (T) => { addTriangle(T); if (isFloor) addFloor(T); });
     if (due()) yield* rest();
+  }
+
+  // kerbs and drains are no floor, but no grass grows through them either: one step lower (2.5 mm) than the lawn
+  const LAWN = Math.round(0.08 / FLOOR_MAX * 255);     // the campus lawn lies at 0.08 m; roads, slabs and car parks lie at other heights
+  for (const o of solid) if (/^(Kerbs|Drains)$/.test(o.name) || /^(Kerbs|Drains)$/.test(o.parent?.name || '')) {
+    eachTriangle(o.geometry, o.matrixWorld, (T) => raster(T, (c) => { if (floor[c] === LAWN) floor[c] = LAWN - 1; }));
   }
 
   for (const o of waterMeshes) {
@@ -245,7 +251,8 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
   }
   yield* rest();
   seen.clear();
-  const obs = new Float64Array(O), count = obs.length / 6;
+  const obs = new Float32Array(O), count = obs.length / 6;
+  O = null;
 
   // ---- lookup: each 1 m cell lists every obstacle a body standing in it could touch
   const hw = Math.ceil((maxX - minX) / HASH) + 1, hh = Math.ceil((maxZ - minZ) / HASH) + 1;
@@ -270,11 +277,13 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
     if (!(k & 1023) && due()) yield* rest();
   }
   for (let c = 0; c < hw * hh; c++) start[c + 1] += start[c];
-  const list = new Int32Array(start[hw * hh]), fill = start.slice(0, -1);
+  const list = new Int32Array(start[hw * hh]);
+  let fill = start.slice(0, -1);
   for (let k = 0; k < count; k++) {
     eachCell(k * 6, BODY_R + 0.02, HASH, hw, hh, HALF_DIAG, (c) => { list[fill[c]++] = k * 6; });
     if (!(k & 1023) && due()) yield* rest();
   }
+  fill = null;
 
   const present = (src) => {
     if (!src) return true;
@@ -348,17 +357,22 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
     if (!(k & 1023) && due()) yield* rest();
   }
   for (let c = 0; c < water.length; c++) if (water[c]) state[c] = 1;
-  const queue = new Int32Array(gw * gh);
+  let queue = new Int32Array(1 << 17);                // a ring: only the moving edge of the flood is in it
   function* flood(c0) {
-    let a = 0, b = 0;
+    let a = 0, b = 0, m = queue.length - 1;
     queue[b++] = c0; state[c0] = 2;
     while (a < b) {
       if (!(a & 65535) && due()) yield* rest();
-      const c = queue[a++], i = c % gw;
-      if (i > 0 && !state[c - 1]) { state[c - 1] = 2; queue[b++] = c - 1; }
-      if (i < gw - 1 && !state[c + 1]) { state[c + 1] = 2; queue[b++] = c + 1; }
-      if (c >= gw && !state[c - gw]) { state[c - gw] = 2; queue[b++] = c - gw; }
-      if (c < gw * (gh - 1) && !state[c + gw]) { state[c + gw] = 2; queue[b++] = c + gw; }
+      if (b - a > m - 4) {                            // full: twice the room
+        const big = new Int32Array((m + 1) * 2);
+        for (let k = a; k < b; k++) big[k & (m * 2 + 1)] = queue[k & m];
+        queue = big; m = m * 2 + 1;
+      }
+      const c = queue[a++ & m], i = c % gw;
+      if (i > 0 && !state[c - 1]) { state[c - 1] = 2; queue[b++ & m] = c - 1; }
+      if (i < gw - 1 && !state[c + 1]) { state[c + 1] = 2; queue[b++ & m] = c + 1; }
+      if (c >= gw && !state[c - gw]) { state[c - gw] = 2; queue[b++ & m] = c - gw; }
+      if (c < gw * (gh - 1) && !state[c + gw]) { state[c + gw] = 2; queue[b++ & m] = c + gw; }
     }
     return b;
   }
@@ -390,6 +404,11 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
     areas.push(Math.round((yield* flood(n)) * GRID * GRID));
   }
 
+  queue = null;
+  const wet = new Uint8Array((gw * gh + 7) >> 3);
+  for (let c = 0; c < water.length; c++) if (water[c]) wet[c >> 3] |= 1 << (c & 7);
+  water = null;
+
   function settle(x, z) {                             // nearest standing place a walker could have walked to
     const c = cellOf(x, z);
     if (c >= 0 && state[c] === 2 && contact(x, z).depth === 0) return { x, z, moved: 0 };
@@ -399,13 +418,14 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
     return { x: nx, z: nz, moved: Math.hypot(nx - x, nz - z) };
   }
   const floorAt = (x, z) => { const c = cellOf(x, z); return c < 0 ? 0 : floor[c] / 255 * FLOOR_MAX; };
-  const isWater = (x, z) => { const c = cellOf(x, z); return c >= 0 && water[c] === 1; };
+  const isWater = (x, z) => { const c = cellOf(x, z); return c >= 0 && (wet[c >> 3] >> (c & 7) & 1) === 1; };
+  const lawnAt = (x, z) => { const c = cellOf(x, z); return c >= 0 && floor[c] === LAWN && state[c] === 2; };
   const reachable = (x, z) => { const c = cellOf(x, z); return c >= 0 && state[c] === 2; };
 
   cpu += performance.now() - slice;
   return {
-    move, settle, floorAt, isWater, reachable, contact,
+    move, settle, floorAt, isWater, reachable, lawnAt, contact,
     stats: { ms: Math.round(cpu), obstacles: count, props: sources.length - 1, links: list.length, waterM2: Math.round(waterCells * GRID * GRID), areas },
-    debug: { obs, state, floor, water, gw, gh, GRID, minX, minZ },
+    debug: { obs, state, floor, wet, gw, gh, GRID, minX, minZ },
   };
 }

@@ -98,3 +98,54 @@ export function loadDetail(distance,quality,wake) {
   }
 }
 
+
+// Corners stored more than once (same place, direction and picture position) are kept once and shared through an index,
+// and directions take 8 bytes instead of 12. Triangles, their order and the picture stay the same; the memory is about half.
+export function compactGeometry(geo, THREE) {
+  const names = Object.keys(geo.attributes), list = names.map((k) => geo.attributes[k]);
+  if (geo.isInstancedBufferGeometry || !geo.attributes.position || Object.keys(geo.morphAttributes).length
+    || list.some((a) => a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.count !== list[0].count)) return false;
+  const N = geo.attributes.normal;
+  if (N && N.array instanceof Float32Array && N.itemSize === 3) {
+    const s = N.array, d = new Int16Array(N.count * 4);
+    for (let i = 0, j = 0; i < s.length; i += 3, j += 4) {
+      const l = 32767 / (Math.hypot(s[i], s[i + 1], s[i + 2]) || 1);
+      d[j] = Math.round(s[i] * l); d[j + 1] = Math.round(s[i + 1] * l); d[j + 2] = Math.round(s[i + 2] * l);
+    }
+    list[names.indexOf('normal')] = new THREE.BufferAttribute(d, 4, true);
+  }
+  const n = list[0].count, old = geo.index?.array;
+  // each corner as whole 32-bit words (attributes of another width stay as they are: no sharing then)
+  const words = list.map((a) => (a.array.byteOffset % 4 || a.array.byteLength % 4 || a.array.byteLength / n % 4 ? null
+    : new Int32Array(a.array.buffer, a.array.byteOffset, a.array.byteLength / 4)));
+  if (n > 3 && words.every(Boolean)) {
+    const W = words.map((w) => w.length / n), K = W.length;
+    const size = 1 << Math.ceil(Math.log2(n * 1.7)), table = new Int32Array(size).fill(-1), first = new Uint32Array(n), remap = new Uint32Array(n);
+    let m = 0;
+    for (let i = 0; i < n; i++) {
+      let h = 0;
+      for (let k = 0; k < K; k++) { const w = words[k], s = W[k]; for (let c = i * s, e = c + s; c < e; c++) { h = Math.imul(h ^ w[c], 0x9E3779B1); h ^= h >>> 15; } }
+      let at = h & (size - 1), v;
+      search: while ((v = table[at]) >= 0) {
+        const f = first[v];
+        for (let k = 0; k < K; k++) { const w = words[k], s = W[k]; for (let c = 0; c < s; c++) if (w[i * s + c] !== w[f * s + c]) { at = (at + 1) & (size - 1); continue search; } }
+        break;
+      }
+      if (v < 0) { v = m; table[at] = m; first[m++] = i; }
+      remap[i] = v;
+    }
+    if (m < n * 0.9) {
+      list.forEach((a, k) => {
+        const s = W[k], src = words[k], dst = new Int32Array(m * s);
+        for (let v = 0; v < m; v++) for (let c = 0, f = first[v] * s; c < s; c++) dst[v * s + c] = src[f + c];
+        const b = new THREE.BufferAttribute(new a.array.constructor(dst.buffer), a.itemSize, a.normalized);
+        b.name = a.name; list[k] = b;
+      });
+      const count = old ? old.length : n, ix = m <= 65535 ? new Uint16Array(count) : new Uint32Array(count);
+      for (let i = 0; i < count; i++) ix[i] = remap[old ? old[i] : i];
+      geo.setIndex(new THREE.BufferAttribute(ix, 1));
+    }
+  }
+  names.forEach((k, i) => geo.setAttribute(k, list[i]));
+  return true;
+}
