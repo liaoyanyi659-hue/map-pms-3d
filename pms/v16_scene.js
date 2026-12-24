@@ -233,6 +233,9 @@ function makePalette(root, patch, K) {
     tanTrim: mk(0xb89674, 0.82),
     brownRail: mk(0x4a2f22, 0.65, 0.12),
     whiteWall: mk(0xedeae2, 0.82),
+    galleryFloor: mk(0x9a9184, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed', emissive: new THREE.Color(0x9a7d55), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.1 } }),   // screed that the gallery lamps shine on
+    galleryBeam: mk(0xe4d9c3, 0.85, 0, { s: 'plaster', emissive: new THREE.Color(0xe0ab70), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.05 } }),
+    galleryCeil: mk(0xedeae2, 0.82, 0, { s: 'plaster', emissive: new THREE.Color(0xffc988), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.085 } }),   // over the open galleries: lit by their lamps at night
     tileFloor: mk(0xc8bba3, 0.72, 0, { tile: 0.3, s: null }),
     shutter: mk(0x8f9496, 0.50, 0.30, { p: [0.09, 0, 0, 0] }),   // rolled steel slats
     redTable: mk(0xa82820, 0.55, 0.05),
@@ -1040,11 +1043,18 @@ function sitDown(parent, seats, most) {
 // Cars in the car parks. They are only written down here; patchInstancesBuffer puts them with the other cars, so that they share
 // the models made in Blender (data/protos.glb) and turn into simple ones far away. `parent` gives the height of the ground.
 const parked = [];
+// What is lit in EAST_Court at night (estimate): the walks under the four galleries, and about half of the rooms, a room being about 10 m long
+const eastLight = (x, y, z, glass) => {
+  const r = Math.hypot(x, z), a = Math.atan2(z, x) * 180 / Math.PI;
+  if (glass) { const h = Math.sin(Math.floor((r > 93 ? r - 93 : a * r / 57.3) / 10) * 12.9898 + Math.round(r > 93 ? 9 : r / 5) * 78.233 + Math.floor(y / 3.5) * 37.7) * 43758.5453; return h - Math.floor(h) < 0.5 ? 1 : 0.03; }
+  const under = a < 31.4 ? (r > 77.7 && r < 80.05) || (r > 86.4 && r < 88.8 && a > 5) : (r > 78.2 && r < 80.55) || (r > 89.95 && r < 92.3);
+  return under && y < 3.5 ? 1 : 0;
+};
 // The Blender part is shared out between the two buildings it touches; five cars stand along the lane, small trees in the garden
 function buildEast(root, M, patch, K, model) {
   const lane = [Math.cos(26.8 * Math.PI / 180), Math.sin(26.8 * Math.PI / 180)], along = (q, s) => [RING.x + lane[0] * q - lane[1] * s, RING.z + lane[1] * q + lane[0] * s];
   const [E, J] = ['BLD_Building_12', 'BLD_roof_033_jtmk'], side = (x, z) => ((x - RING.x) * -lane[1] + (z - RING.z) * lane[0] < 7.7 ? E : J);
-  for (const [key, g] of Object.entries(placeCourt(model, M, patch, K, makeCanvasTex, RING, 'V16_East_Court', side))) root.getObjectByName(key)?.add(g);
+  for (const [key, g] of Object.entries(placeCourt(model, M, patch, K, makeCanvasTex, RING, 'V16_East_Court', side, eastLight))) root.getObjectByName(key)?.add(g);
   const ry = Math.atan2(lane[0] - lane[1] * 0.036, lane[1] + lane[0] * 0.036) - Math.PI / 2;
   for (const [q, s, seed] of [[73.5, 1.62, 4], [79.6, 1.55, 9], [95.4, 1.62, 7], [101.3, 1.58, 11], [107.4, 1.6, 14]].map(([q, o, k]) => [q, 6.9 + (q - 88) * 0.036 + o, k])) { const [x, z] = along(q, s); addParkedCar(root, x, -z, ry + (seed % 2 ? Math.PI : 0), seed); }
   for (const [x, z, k] of [[170, -153.2, 0.36], [169.9, -145.6, 0.3], [165.8, -121.6, 0.34]]) greens.push({ parent: root, at: new THREE.Vector3(x, 0.06, z), ry: x * 7, s: k });

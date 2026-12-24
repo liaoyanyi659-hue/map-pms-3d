@@ -49,7 +49,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - 中文 / English / Bahasa Melayu for the whole interface, including place cards, route list, messages and the About page.
 - **Dynamic Day / Dusk / Night & Weather（昼夜光影、天气与夜景氛围）**
   - Phase 1 uses the campus lake day and sunset photos as colour references. Sky, light, surface colours and wind ripples are visual estimates. Phones use sky reflections only. Desktop planar reflections depend on quality.
-  - Continuous 06:00–23:00 sun slider + live Malaysia Time (`UTC+8`) sync, Clear / Cloudy / Rain weather modes, planar lake reflections on **Tasik PMS**, warm courtyard & lakeside pier lanterns, and glowing architectural signage at night.
+  - Continuous 06:00–23:00 sun slider + live Malaysia Time (`UTC+8`) sync, Clear / Cloudy / Rain weather modes, planar lake reflections on **Tasik PMS**, warm courtyard & lakeside pier lanterns, and glowing architectural signage at night. In the teaching blocks whole classrooms are lit and the open corridors have lamps; which rooms are lit, and the number and place of the lamps, are estimates.
 - **Full Trilingual UI & Search（中 / EN / BM 全三语支持）**
   - Instant switching between **中文 / English / Bahasa Melayu** across all menus, 3D floating pins, photo tour cards, and walk HUD, plus multilingual search aliases and live Malaysia open-hours badges.
 - **14-Stop Photo Tour（实景导览对照）**

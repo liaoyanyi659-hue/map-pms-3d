@@ -35,6 +35,7 @@ const b2t = (x, y, h = 0) => new THREE.Vector3(x, h, -y);       // Blender groun
 const FUNC_ZH = { academic: '教学楼', admin: '行政', food: '餐饮', coopmall: '商店', hostel: '宿舍', mosque: '伊斯兰中心',
   sports: '体育', lake: '湖', unknown: '建筑' };
 const NIGHT_SHARE = { hostel: 0.75, food: 0.6, coopmall: 0.55, mosque: 0.6, sports: 0.35, academic: 0.25, admin: 0.15 };
+const LIT_ROOMS = { academic: 0.42, admin: 0.2, BLD_Building_12: 0.42 };                 // share of whole rooms lit at night (estimate); other buildings: single windows, NIGHT_SHARE
 const ICON_ID = { library: '📚', parcel: '📦', bizz_mall: '🛍️', dobi_bizz: '🧺', dobi_kamsis: '🧺', track: '🏃', pool: '🏊',
   tasik: '🌊', hep: '🗂️', kamsis: '🛏️', cafe_siber: '☕', cafe_koi: '☕', pusat_islam: '🕌', jps: '🛠️' };
 const ICON_FN = { academic: '🎓', admin: '🏢', food: '🍽️', coopmall: '🛒', hostel: '🛏️', mosque: '🕌', sports: '🏟️', lake: '🌊' };
@@ -189,7 +190,7 @@ function surfOf(mat, spec, o) {
 
 function patch(mat, spec, o = {}) {
   const U = {
-    uSel: { value: 0 }, uSeed: { value: o.seed ?? 0 }, uShare: { value: o.share ?? 0.3 },
+    uSel: { value: 0 }, uSeed: { value: o.seed ?? 0 }, uShare: { value: o.share ?? 0.3 }, uLit: { value: spec.kind === K.FACADE ? o.lit ?? 0 : spec.lit ?? 0 },
     uP: { value: new THREE.Vector4(...(spec.p || [0, 0, 0, 0])) },
     uCA: { value: new THREE.Color().setRGB(...(spec.a || [0, 0, 0])) },
     uCB: { value: new THREE.Color().setRGB(...(spec.b || [0, 0, 0])) },
@@ -667,7 +668,7 @@ function setupCampus(root) {
           c.userData.jit = [(hashStr(key + 'h') - 0.5) * 0.02, (hashStr(key + 's') - 0.5) * 0.12, (hashStr(key + 'l') - 0.5) * 0.08];
           c.color.offsetHSL(...c.userData.jit);
         }
-        patch(c, spec, { seed, share: NIGHT_SHARE[info.function] ?? 0.3 });
+        patch(c, spec, { seed, share: NIGHT_SHARE[info.function] ?? 0.3, lit: LIT_ROOMS[key] ?? LIT_ROOMS[info.function] });
         // v11: facade colours (applyPalette), mosque arches, metal deck on the sports hall
         if (spec.kind === K.FACADE) {
           c.userData.funcCol = m.color.clone();

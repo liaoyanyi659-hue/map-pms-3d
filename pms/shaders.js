@@ -47,7 +47,7 @@ uniform sampler2D uLawn; uniform vec4 uLawnBox;   // v12 lawn mask (r tree shade
 uniform sampler2D uSurf; uniform vec4 uSP;   // metres per tile, tone, bump, weathering (surface.js SURF)
 vec3 sT = vec3(1., 0., 0.), sB = vec3(0., 1., 0.), sPk = vec3(.5); float sNear = 0.;
 #endif
-uniform float uSel, uSeed, uShare;
+uniform float uSel, uSeed, uShare, uLit;
 #ifdef PMS_SHADE
 uniform sampler2D uShade; uniform vec4 uShadeBox; uniform float uShadeOn;
 // v16 share of the sky that roofs and walls near this point hide (0 = open field). uShade: r = height straight above,
@@ -155,6 +155,14 @@ export const FRAG_COLOR = /* glsl */`
 float pWetF = uWet * smoothstep(.35, .85, pN.y);
 float pAge = .35 + .65 * pmsH(vec2(uSeed * 7.13 + 1.7, 4.1));
 float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) * step(.9, pN.y);
+#if PMS_KIND == 0
+  // v16 EAST_Court (placeCourt in v16_jrkv.js): uv.y = how far a point is under a gallery (uLit 1) or behind a lit window (uLit 2)
+  if (uLit > 1.5) pEmit += vec3(1., .80, .53) * uWindows * pUv.y * .30;
+  else if (uLit > .5 && pUv.y > .001) {
+    float lx = abs(fract(pUv.x) - .5) * 6.4, ly = 3.15 - pW.y;
+    pEmit += diffuseColor.rgb * vec3(1., .80, .55) * uLamp * pUv.y * (.10 + 1.5 / (1.7 + lx * lx + ly * ly)) * .42;
+  }
+#endif
 #if PMS_KIND == 20
 {
   // Facade trim uses metre-space mineral grain, vertical rain runoff and a low splash zone.
@@ -177,7 +185,8 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
 { // walls: plaster, white frames, louvred windows, slab lines, grime; lit rooms at night
   // v11: uCA = slab band / trim colour, uP.x = band height (storeys); uP.y = 1: mosque arches
   // (uP.z = storey m, uP.w = bay m)
-  float u = pUv.x, v = 1. - pUv.y;
+  // v16: + 2000 on u marks the back wall of an open gallery (makeKit in v16_ring.js): lamps under its ceiling at night
+  float gal = step(1500., pUv.x), u = pUv.x - 2000. * gal, v = 1. - pUv.y;
   float wm = 1. - step(.5, abs(pN.y));
   float bay = step(.05, u) * wm;
   float fu = fract(u), fv = fract(v);
@@ -258,7 +267,17 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   float lit = step(pmsH3(cell), uWindows * uShare) * bay;
   vec3 wc = pmsH3(cell + 3.7) > .7 ? vec3(1., .72, .42) : vec3(.80, .90, 1.);
   wc = mix(wc, wc * curC * 2.5, cur * .7);                         // v12: light through the curtain
-  pEmit += wc * lit * (.55 + .6 * pmsH3(cell + 9.1)) * glow * .45;
+  if (uLit > 0.) {
+    // v16 teaching blocks: whole rooms (three bays) are lit, not single windows; uLit = share of rooms, spread evenly along every floor
+    vec3 room = vec3(floor((cell.x - 1.) / 3.), cell.yz);
+    lit = step(fract(pmsH3(vec3(5.3, room.yz)) + room.x * .618 + .3 * pmsH3(room + 5.3)), uWindows * uLit) * bay * (.72 + .4 * pmsH3(room + 9.1)) * (1. - .3 * cur);
+    wc = mix(vec3(1., .66, .34), vec3(1., .76, .48), pmsH3(room + 3.7));
+    pEmit += wc * lit * glow * .27;
+  } else pEmit += wc * lit * (.55 + .6 * pmsH3(cell + 9.1)) * glow * .45;
+  if (gal > .5) {
+    float lx = (abs(fract((u - 1.) * .5) - .5)) * 6.4, ly = (.92 - fv) * 3.6;
+    pEmit += c * vec3(1., .76, .48) * uLamp * (.08 + 1.5 / (1.7 + lx * lx + ly * ly)) * .36;
+  }
 }
 #elif PMS_KIND == 2
 { // hostel awnings: red wavy tiles, grey metal edge

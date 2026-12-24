@@ -163,7 +163,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
     }
     g.name = `V16_Ring_${k.slice(13)}`;
     if (k === KOI) cafeFront(kit, g, M, patch, K, makeCanvasTex);
-    kit.B.flush(g, k, [M.roofUnder, M.screed]);
+    kit.B.flush(g, k, [M.roofUnder, M.screed, M.lampTube, M.galleryCeil, M.galleryFloor]);
     if(k===KOI) g.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false;});
     root.getObjectByName(k).add(g);
   }
@@ -290,10 +290,11 @@ export function makeKit(B, M, wallMat, ringRoof) {
   };
   let wallNo = 0;
   // wall along a line of points; side = +1: outside is to the left of the walking direction as seen from above
-  const wall = (pts, side, top, fl, sh, style) => {
+  // gal = depth of the open gallery in front of the wall: it gets lamps under every ceiling, two bays apart, and the shader their light
+  const wall = (pts, side, top, fl, sh, style, gal = 0) => {
     const len = [0];
     for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const L = len[len.length - 1], bays = Math.max(1, Math.round(L / 3.2)), u0 = 1 + 40 * wallNo++, h = fl * sh;
+    const L = len[len.length - 1], bays = Math.max(1, Math.round(L / 3.2)), u0 = 1 + 40 * wallNo++ + (gal ? 2000 : 0), h = fl * sh;
     for (let i = 1; i < pts.length; i++) {
       const [p, q] = [pts[i - 1], pts[i]], d = len[i] - len[i - 1], out = [side * (q[1] - p[1]) / d, 0, -side * (q[0] - p[0]) / d];
       const ua = style === 'win' ? u0 + len[i - 1] / L * bays : 0, ub = style === 'win' ? u0 + len[i] / L * bays : 0;
@@ -301,6 +302,12 @@ export function makeKit(B, M, wallMat, ringRoof) {
       const tp = Math.max(top(...p), h), tq = Math.max(top(...q), h);             // plain wall up to the roof
       if (tp > h + 0.02 || tq > h + 0.02) quad(wallMat, [[p[0], h, p[1]], [q[0], h, q[1]], [q[0], tq, q[1]], [p[0], tp, p[1]]], out, [[0, 1 - fl], [0, 1 - fl], [0, 1 - fl - (tq - h) / sh], [0, 1 - fl - (tp - h) / sh]]);
       for (let f = 1; f <= fl; f++) band(M.whiteWall, p, q, out, f * sh - 0.17, f * sh + 0.17, 0.1);
+    }
+    if (gal) for (let k = 1; k < bays; k += 2) {
+      const s = L * k / bays;
+      let j = 1; while (j < len.length - 1 && len[j] < s) j++;
+      const [p, q] = [pts[j - 1], pts[j]], d = len[j] - len[j - 1], t = (s - len[j - 1]) / d, ox = side * (q[1] - p[1]) / d, oz = -side * (q[0] - p[0]) / d;
+      for (let f = 1; f <= fl; f++) B.box(M.lampTube, 1.2, 0.06, 0.13, p[0] + (q[0] - p[0]) * t + ox * gal / 2, f * sh - 0.26, p[1] + (q[1] - p[1]) * t + oz * gal / 2, 0, Math.atan2(ox, oz));
     }
     // white uprights at both ends and every fourth bay
     const n = style === 'win' ? Math.max(1, Math.round(bays / 4)) : 1;
@@ -394,8 +401,8 @@ function buildWing(kit, w) {
   const { M, B } = kit, H = heightOf(w), h = w.fl * w.sh;
   const top = (x, z) => H((Math.atan2(z - O.z, x - O.x) / RAD + 360) % 360, Math.hypot(x - O.x, z - O.z));
   const ri = w.inn === 'gal' ? w.r0 + GAL : w.r0, ro = w.out === 'gal' ? w.r1 - GAL : w.r1;
-  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : 'win');
-  if (w.out) kit.wall(arc(w.a0, w.a1, ro), 1, top, w.fl, w.sh, w.out === 'blank' ? 'blank' : 'win');
+  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : 'win', w.inn === 'gal' ? GAL : 0);
+  if (w.out) kit.wall(arc(w.a0, w.a1, ro), 1, top, w.fl, w.sh, w.out === 'blank' ? 'blank' : 'win', w.out === 'gal' ? GAL : 0);
   const cut = [ri, ...(w.roof === 'duo' ? [(w.r0 + w.r1) / 2] : []), ro];
   if (w.s0) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.s0);
   if (w.s1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1);
@@ -417,18 +424,18 @@ function buildWing(kit, w) {
       const E = arc(w.a0, w.a1, edge), W = E.map((_, i) => at(w.a0 + (w.a1 - w.a0) * i / (E.length - 1), back));
       for (let i = 1; i < E.length; i++) {
         const am = (w.a0 + (w.a1 - w.a0) * (i - 0.5) / (E.length - 1)) * RAD, out = [dir * Math.cos(am), 0, dir * Math.sin(am)];
-        kit.flat(M.screed, W[i - 1], W[i], E[i], E[i - 1], 0.16);
+        kit.flat(M.galleryFloor, W[i - 1], W[i], E[i], E[i - 1], 0.16);
         kit.band(M.concrete, E[i - 1], E[i], out, 0, 0.16, 0);
         for (let f = 1; f < w.fl; f++) {
-          kit.flat(M.screed, W[i - 1], W[i], E[i], E[i - 1], f * w.sh);
-          kit.flat(M.whiteWall, W[i - 1], W[i], E[i], E[i - 1], f * w.sh - 0.22, -1);
+          kit.flat(M.galleryFloor, W[i - 1], W[i], E[i], E[i - 1], f * w.sh);
+          kit.flat(M.galleryCeil, W[i - 1], W[i], E[i], E[i - 1], f * w.sh - 0.22, -1);
           kit.parapet(E[i - 1], E[i], out, f * w.sh);
         }
         kit.band(M.whiteWall, E[i - 1], E[i], out, h - 0.25, h + 0.05, 0.02, 0.2);
       }
       for (let i = 0; i < E.length; i++) {
         const a = w.a0 + (w.a1 - w.a0) * i / (E.length - 1) + (i ? i === E.length - 1 ? -0.2 : 0 : 0.2), [x, z] = at(a, edge - dir * 0.24);
-        if (w.free) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.creamWall, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
+        if (w.free) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.galleryBeam, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
         else kit.column(x, z, -a * RAD, 0, top(x, z));
       }
       for (const [a, s] of [[w.a0, -1], [w.a1, 1]]) for (let f = 1; f < w.fl; f++) kit.parapet(at(a, back), at(a, edge), [-s * Math.sin(a * RAD), 0, s * Math.cos(a * RAD)], f * w.sh);

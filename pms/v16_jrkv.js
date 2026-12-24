@@ -68,7 +68,7 @@ function wing(kit, I, O, part, { sh = SH, rise = 2.4, inn = 'gal', out = 'win', 
   const along = (i, j) => norm(I[j][0] - I[i][0], I[j][1] - I[i][1]);
   const sideOf = (p, q, want) => ((q[1] - p[1]) * want[0] - (q[0] - p[0]) * want[1] > 0 ? 1 : -1);
   const back = I.map((p, i) => move(p, dir[i], inn === 'gal' ? GAL : 0)), inward = [-dir[0][0], -dir[0][1]];
-  if (inn) kit.wall(back, sideOf(back[0], back[1], inward), top, FL, sh, inn === 'blank' ? 'blank' : 'win');
+  if (inn) kit.wall(back, sideOf(back[0], back[1], inward), top, FL, sh, inn === 'blank' ? 'blank' : 'win', inn === 'gal' ? GAL : 0);
   if (out) kit.wall(O, sideOf(O[0], O[1], dir[0]), top, FL, sh, out);
   const t0 = along(0, 1), t1 = along(n - 2, n - 1), outs = [[-t0[0], -t0[1]], t1];
   [[0, ends[0]], [n - 1, ends[1]]].forEach(([i, style], k) => { if (style) kit.wall([back[i], O[i]], sideOf(back[i], O[i], outs[k]), top, FL, sh, style); });
@@ -87,11 +87,11 @@ function wing(kit, I, O, part, { sh = SH, rise = 2.4, inn = 'gal', out = 'win', 
   if (inn === 'gal') {
     for (let i = 1; i < n; i++) {
       const o3 = [-(dir[i - 1][0] + dir[i][0]) / 2, 0, -(dir[i - 1][1] + dir[i][1]) / 2];
-      kit.flat(M.screed, back[i - 1], back[i], I[i], I[i - 1], 0.16);
+      kit.flat(M.galleryFloor, back[i - 1], back[i], I[i], I[i - 1], 0.16);
       kit.band(M.concrete, I[i - 1], I[i], o3, 0, 0.16, 0);
       for (let f = 1; f < FL; f++) {
-        kit.flat(M.screed, back[i - 1], back[i], I[i], I[i - 1], f * sh);
-        kit.flat(M.whiteWall, back[i - 1], back[i], I[i], I[i - 1], f * sh - 0.22, -1);
+        kit.flat(M.galleryFloor, back[i - 1], back[i], I[i], I[i - 1], f * sh);
+        kit.flat(M.galleryCeil, back[i - 1], back[i], I[i], I[i - 1], f * sh - 0.22, -1);
         kit.parapet(I[i - 1], I[i], o3, f * sh);
       }
       kit.band(M.whiteWall, I[i - 1], I[i], o3, h - 0.25, h + 0.05, 0.02, 0.2);
@@ -133,7 +133,7 @@ function buildHall(kit, court) {
 
 // The Blender court: pavers, roofs and glass get the website's materials, every other colour goes into one material with coloured corners.
 // Also used for EAST_Court, the garden of the east wings and the court of JTMK; keyOf(x, z) names the building a piece belongs to.
-export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name = 'V16_JRKV_Court', keyOf = () => KEY) {
+export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name = 'V16_JRKV_Court', keyOf = () => KEY, light = null) {
   court.removeFromParent();
   const roof = new THREE.MeshStandardMaterial({ color: 0xa83426, roughness: 0.42, metalness: 0.14 });
   patch(roof, { kind: K.METAL_DECK, p: [1, at.x, at.z, 0] });
@@ -147,9 +147,9 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
   const std = (o, spec) => { const m = new THREE.MeshStandardMaterial(o); patch(m, spec); return m; };
-  const paint = std({ vertexColors: true, roughness: 0.82 }, { kind: K.GENERIC, s: 'render' });
-  const pane = std({ color: 0x1d2b33, roughness: 0.14, metalness: 0.1, emissive: new THREE.Color(0x8a5a24), emissiveIntensity: 0 }, { kind: K.GENERIC });   // big panes: a soft warm light at night
-  pane.userData.v16Night = 'glass';
+  const paint = std({ vertexColors: true, roughness: 0.82 }, { kind: K.GENERIC, s: 'render', lit: light ? 1 : 0 });
+  const pane = std({ color: 0x1d2b33, roughness: 0.14, metalness: 0.1, emissive: new THREE.Color(0x8a5a24), emissiveIntensity: 0 }, { kind: K.GENERIC, lit: light ? 2 : 0 });   // big panes: a soft warm light at night
+  if (!light) pane.userData.v16Night = 'glass';
   const mats = { Roof: roof, RoofUnder: M.roofUnder, Glass: pane, Paver: std({ color: 0xa39c91, map, roughness: 0.88 }, { kind: K.GENERIC }), PaverRed: std({ color: 0xb8685f, map, roughness: 0.88 }, { kind: K.GENERIC }) };
   const bins = new Map(), v = new THREE.Vector3(), a = new THREE.Vector3(), nm = new THREE.Matrix3(), c = new THREE.Color();
   court.updateMatrixWorld(true);
@@ -157,7 +157,7 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
     if (!o.isMesh) return;
     const name = o.material.name.replace('JRKV_', ''), mat = mats[name] || paint, { position, normal } = o.geometry.attributes, ix = o.geometry.index, n = (ix || position).count;
     const uv = /Paver/.test(name) ? 1 / 1.35 : 0.25; c.copy(o.material.color); nm.getNormalMatrix(o.matrixWorld);
-    let b = null;
+    let b = null, room = 0;                                                         // light(x, y, z, glass) tells the shader what is lit, see uLit in shaders.js
     for (let t = 0; t < n; t++) {
       const i = ix ? ix.getX(t) : t;
       if (t % 3 === 0) {
@@ -165,9 +165,11 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
         const key = keyOf(a.x + at.x, a.z + at.z), id = mat.uuid + key;
         if (!bins.has(id)) bins.set(id, { mat, key, P: [], N: [], T: [], C: [] });
         b = bins.get(id);
+        if (light && mat === pane) room = light(a.x, a.y, a.z, true);
       }
       v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld); b.P.push(v.x, v.y, v.z);
-      if (/Paver/.test(name)) b.T.push(v.x * uv, v.z * uv); else b.T.push(Math.atan2(v.z, v.x) * 17 * uv, Math.hypot(v.x, v.z) * uv);
+      if (light && mat === pane) b.T.push(0, room); else if (light && mat === paint) { const l = light(v.x, v.y, v.z, false); b.T.push(Math.atan2(v.z, v.x) * 86 / 6.4, l); }
+      else if (/Paver/.test(name)) b.T.push(v.x * uv, v.z * uv); else b.T.push(Math.atan2(v.z, v.x) * 17 * uv, Math.hypot(v.x, v.z) * uv);
       v.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize(); b.N.push(v.x, v.y, v.z); b.C.push(c.r, c.g, c.b);
     }
   });
