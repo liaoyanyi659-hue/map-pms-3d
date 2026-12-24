@@ -2,7 +2,7 @@
 // Applied cleanly onto decoded campus.glb + instances.bin in Three.js Y-up metre space.
 // Blender ground (bx, by) <-> Three.js (x = bx, z = -by, y = height).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
-import { porchDetails, buildTeachingRing, insideTeachingRing, onOldTeachingBlock, placeRingProps, HUB } from 'pms/v16_ring.js';
+import { porchDetails, buildTeachingRing, insideTeachingRing, onOldTeachingBlock, placeRingProps, HUB, RING } from 'pms/v16_ring.js';
 import { buildQuarters, placeQuartersProps, eachTriangle } from 'pms/v16_quarters.js';
 import { buildPool, placePoolProps } from 'pms/v16_pool.js';
 import { buildJPHFront, placeJPHProps } from 'pms/v16_jph.js';
@@ -14,7 +14,7 @@ import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
 import { buildJkm, placeJkmProps } from 'pms/v16_jkm.js';
 import { buildHostels, placeHostelProps } from 'pms/v16_hostels.js';
 import { buildKamsis, placeKamsisProps } from 'pms/v16_kamsis.js';
-import { buildJRKV, placeJRKVProps } from 'pms/v16_jrkv.js';
+import { buildJRKV, placeJRKVProps, placeCourt } from 'pms/v16_jrkv.js';
 import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16_pi.js';
 
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
@@ -1040,12 +1040,25 @@ function sitDown(parent, seats, most) {
 // Cars in the car parks. They are only written down here; patchInstancesBuffer puts them with the other cars, so that they share
 // the models made in Blender (data/protos.glb) and turn into simple ones far away. `parent` gives the height of the ground.
 const parked = [];
+// The Blender part is shared out between the two buildings it touches; five cars stand along the lane, small trees in the garden
+function buildEast(root, M, patch, K, model) {
+  const lane = [Math.cos(26.8 * Math.PI / 180), Math.sin(26.8 * Math.PI / 180)], along = (q, s) => [RING.x + lane[0] * q - lane[1] * s, RING.z + lane[1] * q + lane[0] * s];
+  const [E, J] = ['BLD_Building_12', 'BLD_roof_033_jtmk'], side = (x, z) => ((x - RING.x) * -lane[1] + (z - RING.z) * lane[0] < 7.7 ? E : J);
+  for (const [key, g] of Object.entries(placeCourt(model, M, patch, K, makeCanvasTex, RING, 'V16_East_Court', side))) root.getObjectByName(key)?.add(g);
+  const ry = Math.atan2(lane[0] - lane[1] * 0.036, lane[1] + lane[0] * 0.036) - Math.PI / 2;
+  for (const [q, s, seed] of [[73.5, 1.62, 4], [79.6, 1.55, 9], [95.4, 1.62, 7], [101.3, 1.58, 11], [107.4, 1.6, 14]].map(([q, o, k]) => [q, 6.9 + (q - 88) * 0.036 + o, k])) { const [x, z] = along(q, s); addParkedCar(root, x, -z, ry + (seed % 2 ? Math.PI : 0), seed); }
+  for (const [x, z, k] of [[170, -153.2, 0.36], [169.9, -145.6, 0.3], [165.8, -121.6, 0.34]]) greens.push({ parent: root, at: new THREE.Vector3(x, 0.06, z), ry: x * 7, s: k });
+  for (const [q, s] of [[87.7, 2.4], [89, 13.2]]) { const [x, z] = along(q, s); addGlowPool(root, x, z, 5, M); }
+  for (const [a, r] of [[12, 85], [44, 86], [56, 86]]) addGlowPool(root, RING.x + r * Math.cos(a * Math.PI / 180), RING.z + r * Math.sin(a * Math.PI / 180), 5.5, M);
+}
+const greens = [];
 function addParkedCar(parent, bx, by, ry, seed) { parked.push({ parent, at: b2t(bx, by, 0.13), ry: ry + Math.PI * 0.5, seed }); }
 function placeCarsAndPeople(S, buf) {
   buf = placeList(S, buf, 'PROTO_car_hatchback', parked.filter((c) => c.seed % 3));
   buf = placeList(S, buf, 'PROTO_car_mpv', parked.filter((c) => c.seed % 3 === 0));
   for (const kind of ['PROTO_seated_male', 'PROTO_seated_female']) buf = placeList(S, buf, kind, seated.filter((p) => p.kind === kind));
-  parked.length = seated.length = 0;
+  buf = placeList(S, buf, 'TREE_Broadleaf', greens);
+  parked.length = seated.length = greens.length = 0;
   return buf;
 }
 function placeList(S, buf, kind, list) {
@@ -1055,7 +1068,7 @@ function placeList(S, buf, kind, list) {
   list.forEach((c, i) => {
     c.parent.updateWorldMatrix(true, false);
     m.compose(c.at, q.setFromAxisAngle(up, c.ry), s.setScalar(1)).premultiply(c.parent.matrixWorld).decompose(p, q, s);
-    out.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 1], base + (info.count + i) * st);
+    out.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, c.s ?? 1], base + (info.count + i) * st);
   });
   S.instances[kind] = { ...info, offset: base, count: info.count + list.length };
   return out;
@@ -3103,7 +3116,10 @@ export function applyV16CampusFixes(root, patch, K) {
   buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
   replaceKamsisCourtWithSeatingLawn(root, M);
   upgradeJP_JTMK_Kamsis(root, M, patch, K);
-  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
+  const east = root.userData.v16Hep?.getObjectByName('EAST_Court');                 // garden of the east wings and court of JTMK
+  east?.removeFromParent();
+  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east });
+  if (east) buildEast(root, M, patch, K, east);
   buildAdmin(root, M, patch, K, { makeBatch, addGlowPool });
   upgradeAcademicAndWorkshops(root, M, patch, K);
   buildPusatIslamJPHCarPark(root, M, patch, K);

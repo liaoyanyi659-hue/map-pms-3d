@@ -2,6 +2,8 @@
 // wings and the curved east wing with its bridge, plant yard on the south side. Plan and roofs: satellite picture (walls
 // set back for the lean of the roofs on it, see v16_ring.js); court, white tent and colours: site photos.
 // Three floors come from the length of the shadows; doors, name board and inside of the yard are estimates.
+// The round court itself comes from Blender (JRKV_Court in data/hep.glb, made by blender/scripts/hep_build.py after the owner's
+// video of 24 Dec 2026); buildCourt with the white tent is only the fallback for ?hep=old.
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
 import { eachTriangle } from 'pms/v16_quarters.js';
@@ -104,10 +106,10 @@ function wing(kit, I, O, part, { sh = SH, rise = 2.4, inn = 'gal', out = 'win', 
 }
 const line = (p, q, step = 4.4) => { const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / step)); return Array.from({ length: n + 1 }, (_, i) => [p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n]); };
 
-function buildHall(kit) {
+function buildHall(kit, court) {
   const { M } = kit, n = HALL.length;
   for (let i = 0; i < n; i++) if (HALL[i][2] !== 'court') kit.wall([HALL[i], HALL[(i + 1) % n]].map(([x, z]) => [x, z]), 1, hallTop, FL, SH, HALL[i][2]);
-  kit.wall(HALL.slice(9).map(([x, z]) => [x, z]), 1, hallTop, FL, SH, 'win');
+  if (!court) kit.wall(HALL.slice(9).map(([x, z]) => [x, z]), 1, hallTop, FL, SH, 'win');       // the Blender court brings its own wall
   // eaves: every side moved out by its own amount
   const off = HALL.map(([x, z, , o], i) => { const [a, b] = HALL[(i + 1) % n], d = norm(a - x, b - z); return { p: [x + d[1] * o, z - d[0] * o], d, out: [d[1], -d[0]] }; });
   const E = off.map((s, i) => {
@@ -127,6 +129,57 @@ function buildHall(kit) {
     for (const t of THREE.ShapeUtils.triangulateShape(half.map(([x, z]) => new THREE.Vector2(x, z)), [])) { const [p, q, r] = t.map((i) => y(half[i])); sheet(kit, M.brightRedRoof, [p, q, r, r]); }
   }
   E.forEach((p, i) => fascia(kit, y(p), y(E[(i + 1) % n]), off[i].out));
+}
+
+// The Blender court: pavers, roofs and glass get the website's materials, every other colour goes into one material with coloured corners.
+// Also used for EAST_Court, the garden of the east wings and the court of JTMK; keyOf(x, z) names the building a piece belongs to.
+export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name = 'V16_JRKV_Court', keyOf = () => KEY) {
+  court.removeFromParent();
+  const roof = new THREE.MeshStandardMaterial({ color: 0xa83426, roughness: 0.42, metalness: 0.14 });
+  patch(roof, { kind: K.METAL_DECK, p: [1, at.x, at.z, 0] });
+  const map = makeCanvasTex(256, 256, (g, w) => {                                   // small interlocking pavers laid diagonally, dark mossy joints
+    const n = 6, c = w / n; let k = 7; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647, tone = Array.from({ length: n * n * 2 }, () => 196 + rnd() * 52 | 0);
+    g.fillStyle = '#5b584c'; g.fillRect(0, 0, w, w);
+    for (let i = -1; i <= n; i++) for (let j = -1; j <= n; j++) for (const h of [0, 1]) {
+      const x = (i + h / 2 + 0.5) * c, y = (j + h / 2 + 0.5) * c, t = tone[((i + n) % n * n + (j + n) % n) * 2 + h], q = c * 0.44;
+      g.fillStyle = `rgb(${t},${t - 3},${t - 9})`; g.beginPath(); g.moveTo(x - q, y); g.lineTo(x - q * 0.12, y - q * 0.88); g.lineTo(x + q * 0.12, y - q * 0.88); g.lineTo(x + q, y); g.lineTo(x + q * 0.12, y + q * 0.88); g.lineTo(x - q * 0.12, y + q * 0.88); g.fill();
+    }
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
+  const std = (o, spec) => { const m = new THREE.MeshStandardMaterial(o); patch(m, spec); return m; };
+  const paint = std({ vertexColors: true, roughness: 0.82 }, { kind: K.GENERIC, s: 'render' });
+  const pane = std({ color: 0x1d2b33, roughness: 0.14, metalness: 0.1, emissive: new THREE.Color(0x8a5a24), emissiveIntensity: 0 }, { kind: K.GENERIC });   // big panes: a soft warm light at night
+  pane.userData.v16Night = 'glass';
+  const mats = { Roof: roof, RoofUnder: M.roofUnder, Glass: pane, Paver: std({ color: 0xa39c91, map, roughness: 0.88 }, { kind: K.GENERIC }), PaverRed: std({ color: 0xb8685f, map, roughness: 0.88 }, { kind: K.GENERIC }) };
+  const bins = new Map(), v = new THREE.Vector3(), a = new THREE.Vector3(), nm = new THREE.Matrix3(), c = new THREE.Color();
+  court.updateMatrixWorld(true);
+  court.traverse((o) => {
+    if (!o.isMesh) return;
+    const name = o.material.name.replace('JRKV_', ''), mat = mats[name] || paint, { position, normal } = o.geometry.attributes, ix = o.geometry.index, n = (ix || position).count;
+    const uv = /Paver/.test(name) ? 1 / 1.35 : 0.25; c.copy(o.material.color); nm.getNormalMatrix(o.matrixWorld);
+    let b = null;
+    for (let t = 0; t < n; t++) {
+      const i = ix ? ix.getX(t) : t;
+      if (t % 3 === 0) {
+        a.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
+        const key = keyOf(a.x + at.x, a.z + at.z), id = mat.uuid + key;
+        if (!bins.has(id)) bins.set(id, { mat, key, P: [], N: [], T: [], C: [] });
+        b = bins.get(id);
+      }
+      v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld); b.P.push(v.x, v.y, v.z);
+      if (/Paver/.test(name)) b.T.push(v.x * uv, v.z * uv); else b.T.push(Math.atan2(v.z, v.x) * 17 * uv, Math.hypot(v.x, v.z) * uv);
+      v.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize(); b.N.push(v.x, v.y, v.z); b.C.push(c.r, c.g, c.b);
+    }
+  });
+  const groups = {};
+  for (const { mat, key, P, N, T, C } of bins.values()) {
+    const g = groups[key] ??= new THREE.Group(); g.name = name; g.position.set(at.x, 0, at.z);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
+    if (mat === paint) geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    const m = new THREE.Mesh(geo, mat); m.userData.key = key; m.receiveShadow = true; m.castShadow = mat === paint || mat === roof; g.add(m);
+  }
+  return groups;
 }
 
 function buildCourt(kit) {
@@ -226,11 +279,16 @@ export function buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addGlow
     }
     kit.flat(M.concreteLight, ...P, h + 0.03);
   }
-  buildHall(kit); buildCourt(kit); buildLinks(kit); buildYard(kit);
+  const court = root.userData.v16Hep?.getObjectByName('JRKV_Court');
+  buildHall(kit, court); buildLinks(kit); buildYard(kit);
+  if (court) {
+    node.add(placeCourt(court, M, patch, K, makeCanvasTex)[KEY]);
+    for (const a of [302, 326, 338, 350, 14, 38, 266]) { const [x, z] = round(a, 17.6); B.box(M.lampTube, 1.25, 0.07, 0.18, x, SH - 0.27, z, 0, Math.PI / 2 - a * RAD); }
+  } else buildCourt(kit);
 
   const mid = -15 * RAD;
   kit.door([221.2, SOUTH.z1], [0, 1]); kit.door(onArc(-15, ARC.r1), [Math.cos(mid), Math.sin(mid)]);
-  kit.door(inNorth(26.3, 0), [NORTH.s, -NORTH.c]); kit.door(round(-8, 19.8), [-Math.cos(-8 * RAD), -Math.sin(-8 * RAD)]);
+  kit.door(inNorth(26.3, 0), [NORTH.s, -NORTH.c]); if (!court) kit.door(round(-8, 19.8), [-Math.cos(-8 * RAD), -Math.sin(-8 * RAD)]);
   const board = new THREE.MeshStandardMaterial({ roughness: 0.6, map: makeCanvasTex(1024, 128, (g, w, h) => {
     g.fillStyle = '#d9a54a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#a87a2c'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8);
     g.fillStyle = '#3b2a18'; g.font = 'bold 44px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('JABATAN REKA BENTUK DAN KOMUNIKASI VISUAL', w / 2, h / 2 + 3, w - 50);

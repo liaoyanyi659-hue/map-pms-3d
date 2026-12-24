@@ -27,11 +27,12 @@ const insideBuilding = (x, z, m) => BLOCKS.some(({ F }) => { const [u, v] = F.in
 const MAIN = [[91.1, 64.6], [143, 61.5], [168.3, 55], [182, 48.5], [194, 39], [210.5, 27.6], [232.4, 9], [234.8, -3], [262.9, -38.1], [264.1, -42]];
 // a side walk starts beside the walk it leaves, between two of its posts
 const from = ([x, z], [u, v], d = 1.5) => { const L = Math.hypot(u - x, v - z); return [[x + (u - x) / L * d, z + (v - z) / L * d], [u, v]]; };
-const OVER = [[150, -110.2], [187.5, -94.5], [197, -89.1], [202.5, -86], [214.1, -82.6]];                          // the walk; its second piece spans the road
+const OVER = [[167.1, -106.5], [188, -95.5], [197, -89.1], [202.5, -86], [214.1, -82.6]];                          // the walk; its second piece spans the road
 const LINES = [
   MAIN, [[256.7, -49.3], [266, -42.9], [286.6, -35.9]], from([281.45, -37.65], MALL.P(-1, -28.6)),
   from([173.4, 52.6], WEST.P(MOUTH[0], -MOUTH[1])), from([173.4, 52.6], [171.6, 46.2]), from([198.9, 35.6], EAST.P(MOUTH[0], -MOUTH[1])), from([192.5, 40.2], [177.6, 16.6]),
-  from([221.45, 18.3], [217.2, 13.4]), [[212.4, -17.4], [217.6, -37.8]], OVER.slice(0, 2), OVER.slice(2),
+  from([221.45, 18.3], [217.2, 13.4]), [[212.4, -17.4], [217.6, -37.8]], OVER.slice(0, 2), OVER.slice(2), [[166.6, -109.2], [164.7, -105.3]], [[162.4, -99.4], [161.8, -94.7]],     // the last two: at both sides of the lane (owner's video)
+ 
   [WEST.P(...MOUTH), [186, 87.6]], [[187.6, 100.5], [190.6, 107]], [EAST.P(...MOUTH), [222.5, 66.4]], [[225.3, 79.4], [231.8, 90.4]],
 ];
 const HIGH = [[[186, 87.6], [187.6, 100.5]], [[222.5, 66.4], [225.3, 79.4]], OVER.slice(1, 3)];     // over the road
@@ -62,12 +63,12 @@ const WOMEN = [[92.4, -12.4], [98.3, -13.3], [105.6, -14.5], [119.2, -19.1], [13
 const ROADSIDE = [[92, -12.5], [98.3, -13.4], [105.8, -14.6], [119.6, -19.2], [139.9, -26.4], [142, -21], [120.6, -13.6], [106, -8.8], [92, -7]];        // way in and brick strip: the old kerb and drain go
 // car park between JTMK and women's block 3 and 4, from two satellite pictures: one paved area from the road to a long car shelter (SHED,
 // CARSHED in blender/KAMSIS.blend), more bays north of the covered walk that crosses the road from the teaching ring to the hostels, and a
-// small forecourt at the end of JTMK. The lane that ran between JTMK and the two east wings is not there: the walk is.
+// small forecourt at the end of JTMK. The lane between JTMK and the two east wings is real (owner's video of 24 Dec 2026); the walk runs beside it.
 const SIDE = frame(184.6, -80.4, -56.5), SHED = { k: 'BLD_Building_22', at: [...SIDE.P(-4.7, 13.45), -56.5] };      // u along the road to the north-east, v away from it
 const SHEDLOT = [[[-44, 2.2], [-41, 7.5], [-37.5, 12], [-33.5, 14.8], [-22, 16.4], [12.8, 16.4], [12.8, 2.2]], [[16, 2.2], [16.2, 12], [18, 19.3], [30, 20], [36, 14], [41.4, 6.6], [21, 2.2]]].map((l) => l.map((p) => SIDE.P(...p)));
 const FORE = [SIDE.P(-0.5, -2.2), [181.2, -79.9], [172.6, -87.7], [177.6, -93.2], [185.6, -92.3], SIDE.P(11, -2.2)];
-const OLD_LANE = [[108, -131], [191.5, -91.1], [189.1, -86.7]], LANE_END = 147;
-const inLane = (x, z) => { const u = x - 147, v = z + 112.4; return x > LANE_END - 0.4 && u * 0.877 + v * 0.48 < 47 && Math.abs(-u * 0.48 + v * 0.877) < 4.6; };
+// the old kerbs and drains of the lane go: new ones come with EAST_Court
+const inLane = (x, z) => { const u = x - 147, v = z + 112.4; return x > 146.6 && u * 0.877 + v * 0.48 < 47 && Math.abs(-u * 0.48 + v * 0.877) < 4.6; };
 const SLOPE = [[124.3, -10.7], [126.8, 7]], BLOK1 = [[126.95, 7.6], [129.6, 14.5], [131.6, 28.2]];
 
 const signs = (makeCanvasTex) => {
@@ -263,28 +264,6 @@ const addParts = (g, parts, key) => {                                           
 };
 
 const nearShedLot = (x, z) => [...SHEDLOT, FORE].some((p) => inPoly(p, x, z)) || (([u, v]) => u > -44 && u < 43 && Math.abs(v) < 4.4 && (v > 0 || (u > -1.5 && u < 13)) && Math.abs(v) > 2)(SIDE.inv(x, z));
-// the lane is one long strip of two triangles: its far end is pulled back to where the covered walk starts
-function shortenLane(root) {
-  const v = new THREE.Vector3(), [s, ...ends] = OLD_LANE;
-  root.getObjectByName('Roads_asphalt')?.traverse((o) => {
-    const p = o.isMesh && o.geometry.attributes.position, idx = o.isMesh && o.geometry.index;
-    if (!p || !idx) return;
-    const near = (i, [x, z], d = 1) => { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); return Math.hypot(v.x - x, v.z - z) < d; };
-    for (let t = 0; t < idx.count; t += 3) {
-      const c = [0, 1, 2].map((k) => idx.getX(t + k)), near0 = c.find((i) => near(i, s, 6)), far = c.filter((i) => ends.some((e) => near(i, e)));
-      if (near0 === undefined || !far.length) continue;
-      const k = (LANE_END - 106.7) / 83.6, uv = o.geometry.attributes.uv, inv = o.matrixWorld.clone().invert();
-      for (const i of far) {
-        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-        v.x -= 83.6 * (1 - k); v.z -= 39.85 * (1 - k); v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
-        if (uv) for (const n of [0, 1]) { const f = uv.getComponent(i, n), e = uv.getComponent(near0, n); if (Math.abs(f - e) > 1.5) uv.setComponent(i, n, e + (f - e) * k); }
-      }
-      if (uv) uv.needsUpdate = true;
-      p.needsUpdate = true;
-    }
-  });
-}
-
 export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, addParkedCar, addWalkwaySegment, addGlowPool }) {
   const S = signs(makeCanvasTex), post = new THREE.MeshStandardMaterial({ map: S.map, roughness: 0.6 });
   patch(post, { kind: K.GENERIC });
@@ -317,7 +296,6 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ad
   eachTriangle(root, 'Life_Entrances', outside([176, 186, 83, 91.5], [213, 222, 60, 69.5], [269, 278, -12, -3], [147, 157, -21, 1], [191, 198.5, -114, -105]));      // the last: a porch alone on the lawn
   eachTriangle(root, 'Walkways', outside([229.5, 238, 46.5, 54], [226.5, 229.6, 51.5, 56.5], [185.5, 193, 55, 62], [258.5, 266, -47, -39], [143, 160.5, 67, 74], [155, 173, -29, -8.5], [92, 99, 2, 9.5], [197.5, 214, -72, -58]));
   eachTriangle(root, 'Life_CarParks', outside(OLD_LOT, OLD_BAYS));
-  shortenLane(root);
   root.getObjectByName('SIGN_COOP_MART')?.clear();
   const sign = root.getObjectByName('SIGN_COOP_MART');
   if (sign) sign.visible = false;

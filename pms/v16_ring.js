@@ -33,10 +33,10 @@ export const WINGS = [
   { k: KOI, a0: 91.5, a1: 94, r0: 102, r1: 105.2, fl: 2, sh: 3.2, roof: 'gable', rise: 0.3, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { k: KOI, a0: 90.9, a1: 118, r0: 105.2, r1: 124.5, fl: 2, sh: 3.7, roof: 'duo', rise: 2.7, inn: 'win', out: 'win', s0: 'win', s1: 'win' },
 
-  { k: JTMK, a0: 36, a1: 87, r0: 65, r1: 80.5, fl: 4, sh: 3.65, roof: 'mono', rise: 2.6, inn: 'win', out: 'gal', s0: 'win', s1: 'win' },
-  { k: JTMK, a0: 59.5, a1: 65, r0: 80.5, r1: 90, fl: 4, sh: 3.45, roof: 'gable', rise: 0.9, inn: 0, out: 0, s0: 'win', s1: 'win' },
-  { k: JTMK, a0: 37.5, a1: 42.5, r0: 80.5, r1: 90, fl: 4, sh: 3.45, roof: 'gable', rise: 0.8, inn: 0, out: 0, s0: 'win', s1: 'win' },
-  { k: JTMK, a0: 36.8, a1: 65, r0: 90, r1: 114.5, fl: 4, sh: 3.65, roof: 'duo', rise: 3.1, inn: 'gal', out: 'win', s0: 'win', s1: 'win' },
+  { free: 1, k: JTMK, a0: 36, a1: 87, r0: 65, r1: 80.5, fl: 4, sh: 3.65, roof: 'mono', rise: 2.6, inn: 'win', out: 'gal', s0: 'win', s1: 'win' },
+  { link: 1, k: JTMK, a0: 59.5, a1: 65, r0: 80.5, r1: 90, fl: 4, sh: 3.45, roof: 'gable', rise: 0.9, inn: 0, out: 0, s0: 'win', s1: 'win' },
+  { link: 1, k: JTMK, a0: 37.5, a1: 42.5, r0: 80.5, r1: 90, fl: 4, sh: 3.45, roof: 'gable', rise: 0.8, inn: 0, out: 0, s0: 'win', s1: 'win' },
+  { free: 1, k: JTMK, a0: 36.8, a1: 65, r0: 90, r1: 114.5, fl: 4, sh: 3.65, roof: 'duo', rise: 3.1, inn: 'gal', out: 'win', s0: 'win', s1: 'win' },
   // west end of the outer wing: flat-roofed part, red strip along its front, lower stair block at the very end
   { k: JTMK, a0: 65, a1: 68.4, r0: 96, r1: 109.5, fl: 4, sh: 3.65, roof: 'flat', rise: 0, inn: 'win', out: 0, s0: 0, s1: 'win' },
   { k: JTMK, a0: 65, a1: 68.4, r0: 109.5, r1: 114.5, fl: 4, sh: 3.65, roof: 'mono', rise: 0.9, inn: 0, out: 'win', s0: 0, s1: 'win' },
@@ -44,9 +44,9 @@ export const WINGS = [
   { k: LIB, a0: 79, a1: 84.5, r0: 80.5, r1: 89.5, fl: 4, sh: 3.45, roof: 'gable', rise: 0.7, inn: 0, out: 0, s0: 'win', s1: 'win' },
 
   { k: E1, a0: 301.5, a1: 326, r0: 65, r1: 81, fl: 3, sh: 3.6, roof: 'mono', rise: 2.5, inn: 'win', out: 'win', s0: 'win', s1: 'win' },
-  { k: E1, a0: -4.8, a1: 26.8, r0: 65, r1: 80, fl: 3, sh: 3.6, roof: 'mono', rise: 2.4, inn: 'win', out: 'gal', s0: 'win', s1: 'win' },
-  { k: E1, a0: 22.5, a1: 26.8, r0: 80, r1: 86.5, fl: 3, sh: 3.4, roof: 'gable', rise: 0.6, inn: 0, out: 0, s0: 'win', s1: 'win' },
-  { k: E2, a0: 5.5, a1: 26.8, r0: 86.5, r1: 104.7, fl: 4, sh: 3.65, roof: 'mono', rise: 2.8, inn: 'gal', out: 'win', s0: 'win', s1: 'win' },
+  { free: 1, k: E1, a0: -4.8, a1: 26.8, r0: 65, r1: 80, fl: 3, sh: 3.6, roof: 'mono', rise: 2.4, inn: 'win', out: 'gal', s0: 'win', s1: 'win' },
+  { link: 1, k: E1, a0: 22.5, a1: 26.8, r0: 80, r1: 86.5, fl: 3, sh: 3.4, roof: 'gable', rise: 0.6, inn: 0, out: 0, s0: 'win', s1: 'win' },
+  { free: 1, k: E2, a0: 5.5, a1: 26.8, r0: 86.5, r1: 104.7, fl: 4, sh: 3.65, roof: 'mono', rise: 2.8, inn: 'gal', out: 'win', s0: 'win', s1: 'win' },
 ];
 // HEP: half a ring round the walkway in the middle, gallery on the inside
 const HEP_MID = { x: 83.6, z: -149.4 }, HEP_WING = { k: HEP, a0: 33, a1: 212, r0: 14.6, r1: 24.6, fl: 2, sh: 3.8, roof: 'duo', rise: 2.0, inn: 'gal', out: 'win', s0: 'win', s1: 'win' };
@@ -117,7 +117,9 @@ export function placeRingProps(S, buf) {
   }
 }
 
-export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight }) {
+// east: the ground floor between the east wings and in the court of JTMK comes from Blender (EAST_Court in data/hep.glb),
+// so the closed links between the wings (link: 1) are left out here
+export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east = false }) {
   const wallMat = {};
   for (const k of KEYS) root.getObjectByName(k).traverse((o) => {
     if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat[k] ??= m;
@@ -145,7 +147,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
       for (const [a, r, dir] of [[86, 24.6, 1], [48, 24.6, 1], [150, 16.8, -1], [75, 16.8, -1]]) kit.door(at(a, r), [dir * Math.cos(a * RAD), dir * Math.sin(a * RAD)]);
       O = RING;
     }
-    for (const w of WINGS) if (w.k === k) buildWing(kit, w);
+    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w);
     if (k === LIB) buildLibrary(kit, LIBRARY);
     if (k === LIB) buildYards(kit);
     if (k === JP) buildJPNorthEnd(kit, M, louvre, makeCanvasTex, patch, K);
@@ -426,7 +428,8 @@ function buildWing(kit, w) {
       }
       for (let i = 0; i < E.length; i++) {
         const a = w.a0 + (w.a1 - w.a0) * i / (E.length - 1) + (i ? i === E.length - 1 ? -0.2 : 0 : 0.2), [x, z] = at(a, edge - dir * 0.24);
-        kit.column(x, z, -a * RAD, 0, top(x, z));
+        if (w.free) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.creamWall, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
+        else kit.column(x, z, -a * RAD, 0, top(x, z));
       }
       for (const [a, s] of [[w.a0, -1], [w.a1, 1]]) for (let f = 1; f < w.fl; f++) kit.parapet(at(a, back), at(a, edge), [-s * Math.sin(a * RAD), 0, s * Math.cos(a * RAD)], f * w.sh);
     }
