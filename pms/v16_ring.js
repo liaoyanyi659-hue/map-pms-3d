@@ -137,7 +137,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   const node = {};
   for (const k of KEYS) {
     const kit = makeKit(makeBatch(), M, wallMat[k], k === HEP ? hepRoof : ringRoof);
-    if (k === HEP && root.userData.v16Hep) { placeHepModel(root, root.userData.v16Hep, patch, K); continue; }
+    if (k === HEP && root.userData.v16Hep) { placeHepModel(root, root.userData.v16Hep, patch, K, M, addGlowPool); continue; }
     if (k === HEP) {
       O = HEP_MID;
       buildWing(kit, HEP_WING);
@@ -168,8 +168,14 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   // covered walkways that meet the wings; [bx, by] = [x, -z]
   const walks = new THREE.Group();
   walks.name = 'V16_Ring_Walkways';
-  const seg = (p, q, o = {}) => addWalkwaySegment(walks, p[0], -p[1], q[0], -q[1], M, { arched: true, bright: true, ...o });
-  for (const [p, q, o] of WALKS) seg(p, q, o === HIGH ? HIGH : o);
+  const plinth = new THREE.MeshStandardMaterial({ color: 0xc98a6b, roughness: 0.88, emissive: 0xc98a6b, emissiveIntensity: 0.12 }); patch(plinth, { kind: K.GENERIC });
+  Object.assign(plinth.userData, { v16Night: 'room', v16Day: 0.12, v16Lit: 0.05 });
+  plinth.userData.post = new THREE.MeshStandardMaterial({ color: 0x5f6b66, roughness: 0.55, metalness: 0.2 }); patch(plinth.userData.post, { kind: K.GENERIC });
+  const seg = (p, q, o = {}) => addWalkwaySegment(walks, p[0], -p[1], q[0], -q[1], M, { arched: true, bright: true, plinth, ...o });
+  // no plinth where one walk runs into another or a route passes between two posts
+  const near = (x, z, [p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - p[0] - t * dx, z - p[1] - t * dz); };
+  const ways = [[[50.5, -198.44], [54.27, -201.64]], [[35.3, -183.2], [29.2, -173.8]]];
+  for (const w of WALKS) { const [p, q, o] = w; seg(p, q, { ...o, free: (x, z) => WALKS.every((k) => k === w || near(x, z, k) > 0.9) && ways.every((k) => near(x, z, k) > 0.7) }); }
   root.add(walks);
 
   const oldCafeSign = root.getObjectByName('SIGN_Cafe_Koi');
@@ -213,7 +219,7 @@ function louvreTexture(makeCanvasTex) {
 }
 
 // HEP modelled in Blender (blender/HEP.blend, exported to data/hep.glb): colours come from the model, the surface shaders from here
-function placeHepModel(root, model, patch, K) {
+function placeHepModel(root, model, patch, K, M, addGlowPool) {
   const seen = new Set();
   model.traverse((o) => {
     if (!o.isMesh) return;
@@ -228,6 +234,8 @@ function placeHepModel(root, model, patch, K) {
       patch(m, { kind: K.METAL_DECK, p: [1, HEP_MID.x, HEP_MID.z, 0] });
     } else {
       if (n === 'HEP_Glass') { m.emissive.set(0xffcf87); m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }
+      const room = { HEP_Ceil: [0.2, 0.15], HEP_Inner: [0.12, 0.07], HEP_Blue: [0.12, 0.1], HEP_Hall: [0.1, 0.04], HEP_Lamp: [0.45, 1.7] }[n];   // under the roof: a little light of their own, see roomMat
+      if (room) { m.emissive.copy(m.color).multiply(new THREE.Color(0xfff0dc)); m.emissiveIntensity = room[0]; Object.assign(m.userData, { v16Night: 'room', v16Day: room[0], v16Lit: room[1] }); }
       patch(m, { kind: K.GENERIC, s: /Floor/.test(n) ? 'screed' : /Rail|Steel|Frame|AC/.test(n) ? 'metal' : undefined });
     }
   });
@@ -235,6 +243,7 @@ function placeHepModel(root, model, patch, K) {
   g.name = 'V16_HEP_Blender';
   g.position.set(HEP_MID.x, 0, HEP_MID.z);
   g.add(model);
+  for (const [a, r] of [[45, 17.4], [66, 17.4], [87, 18.5], [114, 18.5], [140, 17.4], [160, 17.2], [180, 17.2], [197, 17.4]]) addGlowPool(g, r * Math.cos(a * RAD), r * Math.sin(a * RAD), 4.4, M, 0.2);
   root.getObjectByName(HEP).add(g);
 }
 

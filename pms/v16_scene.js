@@ -526,7 +526,7 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
   const eaveH = opts.eaveH || (overhead ? 4.65 : 2.75);
   const ridgeH = eaveH + (overhead ? 0.82 : 0.64);
   const roofMat = opts.bright ? M.brightRedRoof : M.redRoof;
-  const B = makeBatch();
+  const B = makeBatch(), steel = opts.plinth?.userData.post || M.steelDark;
 
   if (!overhead && opts.floor !== false) {
     B.box(M.screed, L + 0.45, 0.18, W, L * 0.5, 0.09, 0);
@@ -545,26 +545,35 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
   for (let i = 0; i <= bays; i++) {
     const px = overhead ? (i === 0 ? 0.25 : L - 0.25) : (i / bays) * L;
     for (const s of [-1, 1]) {
-      B.rod(overhead ? M.steelDark : M.walkPost, [px, 0, s * zP], [px, eaveH, s * zP], postR, 8);
-      if (!overhead) B.box(M.steelDark, 0.2, 0.03, 0.2, px, 0.195, s * zP);
+      B.rod(opts.plinth ? steel : overhead ? M.steelDark : M.walkPost, [px, 0, s * zP], [px, eaveH, s * zP], postR, 8);
+      if (opts.plinth && !overhead && (!opts.free || opts.free(p0.x + (px * dx - s * zP * dz) / L, p0.z + (px * dz + s * zP * dx) / L))) { B.box(opts.plinth, 0.34, 0.92, 0.34, px, 0.46, s * zP); B.box(opts.plinth, 0.43, 0.08, 0.43, px, 0.96, s * zP); }
+      else if (!overhead) B.box(M.steelDark, 0.2, 0.03, 0.2, px, 0.195, s * zP);
     }
-    B.box(M.steelDark, 0.09, 0.09, W * 0.90, px, eaveH - 0.05, 0);
+    B.box(steel, 0.09, 0.09, W * 0.90, px, eaveH - 0.05, 0);
     if (!arched) {
       // triangular truss: rafters, king post and two braces
-      B.box(M.steelDark, 0.07, rise - 0.05, 0.07, px, (eaveH + ridgeH) * 0.5 - 0.03, 0);
+      B.box(steel, 0.07, rise - 0.05, 0.07, px, (eaveH + ridgeH) * 0.5 - 0.03, 0);
       for (const s of [-1, 1]) {
-        B.bar(M.steelDark, [px, eaveH - 0.05, s * half * 0.96], [px, ridgeH - 0.08, 0], 0.075);
-        B.bar(M.steelDark, [px, eaveH - 0.02, 0], [px, eaveH + rise * 0.46, s * half * 0.46], 0.05);
+        B.bar(steel, [px, eaveH - 0.05, s * half * 0.96], [px, ridgeH - 0.08, 0], 0.075);
+        B.bar(steel, [px, eaveH - 0.02, 0], [px, eaveH + rise * 0.46, s * half * 0.46], 0.05);
       }
     }
   }
-  for (const s of [-1, 1]) B.box(M.steelDark, L + 0.35, 0.11, 0.09, L * 0.5, eaveH, s * zP);
-  B.box(M.steelDark, L + 0.35, 0.10, 0.09, L * 0.5, ridgeH - 0.10, 0);
+  for (const s of [-1, 1]) B.box(steel, L + 0.35, 0.11, 0.09, L * 0.5, eaveH, s * zP);
+  B.box(steel, L + 0.35, 0.10, 0.09, L * 0.5, ridgeH - 0.10, 0);
 
   if (arched) {
-    const roof = makeArchedRoof(L + 0.55, roofW, opts.rise || (overhead ? 1.05 : 0.88), roofMat, false, 16);
+    const up = opts.rise || (overhead ? 1.05 : 0.88);
+    const roof = makeArchedRoof(L + 0.55, roofW, up, roofMat, false, 16);
     roof.position.set(L * 0.5, eaveH, 0);
     g.add(roof);
+    if (opts.plinth) {                                    // as in the owner's video: grey-green sheets underneath, curved ribs
+      const under = makeArchedRoof(L + 0.5, roofW - 0.04, up, M.roofUnder, false, 10);
+      under.position.set(L * 0.5, eaveH - 0.04, 0); under.castShadow = false;
+      g.add(under);
+      const rib = [-0.94, -0.55, 0, 0.55, 0.94].map((t) => [eaveH - 0.08 + Math.cos(t * Math.PI * 0.5) * up, t * half]);
+      for (let i = 0; i <= bays; i++) for (let k = 0; k < 4; k++) B.bar(steel, [i / bays * L, ...rib[k]], [i / bays * L, ...rib[k + 1]], 0.06);
+    }
   } else {
     const slope = Math.hypot(half, rise), tilt = Math.atan2(rise, half);
     for (const s of [-1, 1]) {
@@ -2127,9 +2136,11 @@ function remakeHEPandCentralHub(root, M) {
 
   // 2. Signature Circular Red Barrel-Arched Walkway Ring inside the central circular loop road!
   //    In the middle of the loop road, 12.2 m to the middle of the walk, as on the satellite picture
-  const rCx = HUB.x, rCy = -HUB.z, ringR = 12.2;
+  //    With the Blender model the walk (open side only, as in the owner's video) and the hut are part of data/hep.glb; this is the fallback
+  const rCx = HUB.x, rCy = -HUB.z, ringR = 12.2, inModel = !!root.userData.v16Hep;
   const ringGrp = new THREE.Group();
   ringGrp.position.copy(b2t(rCx, rCy, 0));
+  if (!inModel) {
   const rw = 2.5, roofW = 3.15, eaveH = 2.75, archH = 0.85;
   const floorGeo = new THREE.RingGeometry(ringR - rw * 0.5, ringR + rw * 0.5, 48);
   floorGeo.rotateX(-Math.PI * 0.5);
@@ -2199,8 +2210,6 @@ function remakeHEPandCentralHub(root, M) {
   rotCone.position.y = rotH + 1.02; rotCone.castShadow = true; rotCone.receiveShadow = true;
   ringGrp.add(rotCone);
   addBox(ringGrp, 1.4, 0.08, 1.4, 0, rotH + 0.05, 0, M.lampTube, false);
-  addGlowPool(ringGrp, 0, 0, 12.8, M, 0.26);
-  addNightLight(ringGrp, 0, rotH + 0.6, 0, 32, 52, 0xffcf80);
   // 4 short radial spoke bridges connecting central conical pavilion straight into the circular ring
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
@@ -2208,6 +2217,10 @@ function remakeHEPandCentralHub(root, M) {
     const br = addBox(ringGrp, 6.2, 0.16, 2.0, bx, 0.10, bz, M.concrete, false);
     br.rotation.y = -a;
   }
+  }
+  const rotH = 3.25;
+  addGlowPool(ringGrp, 0, 0, 12.8, M, 0.26);
+  addNightLight(ringGrp, 0, rotH + 0.6, 0, 32, 52, 0xffcf80);
   hub.add(ringGrp);
 
   // 4. Entry Lawn Arrival Portal Canopy at the outer end of the 9:30 north-west walk, extending cleanly to the arrival road kerb
