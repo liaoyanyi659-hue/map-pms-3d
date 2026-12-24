@@ -263,6 +263,11 @@ function prepMaterial(m, instanced) {
     if (m.map) m.map.anisotropy = 4;
   }
   patch(m, spec, { instanced });
+  if (m.name === 'MAT_People') {              // made in Blender: one material, colours in the corners; the shirt (uv.x = 1) takes the person's own colour
+    const base = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => { base(sh); sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(1.);\n#ifdef USE_COLOR_ALPHA\nvColor *= color;\n#elif defined(USE_COLOR)\nvColor.rgb *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));\n#endif'); };
+    m.customProgramCacheKey = () => 'pmsPeople';
+  }
 }
 
 // ---------------------------------------------------------------- loading
@@ -705,7 +710,7 @@ function applyPalette() {
 // also get a low-poly stand-in (a smooth blob per crown, a 4-sided post per trunk) that the cells
 // farther than QUALITY.near draw instead; cells beyond QUALITY.far are not drawn (the haze hides them).
 const CELL = 300;
-const LOD_KINDS = new Set(['TREE_Palm', 'TREE_Broadleaf', 'PROTO_coconut_palm', 'PROTO_shrub']);
+const LOD_KINDS = new Set(['TREE_Palm', 'TREE_Broadleaf', 'PROTO_coconut_palm', 'PROTO_shrub', 'PROTO_student_male', 'PROTO_student_female']);
 const lod = { cells: [], at: new THREE.Vector3(1e9, 0, 0) };
 
 // v12: the leaf cards (separate quads) in random order, so that a draw range thins every crown evenly;
@@ -762,6 +767,7 @@ function standIn(geo, grow = 1) {
   return g;
 }
 
+const PEOPLE = /^PROTO_student/;
 const STUDENT_SHIRTS = [[.20,.46,.62],[.78,.84,.88],[.18,.48,.42],[.68,.36,.38],[.36,.44,.58],[.82,.74,.56],[.54,.44,.64],[.30,.46,.32]];
 function setupInstances(protoRoot, buf) {
   buf = patchInstancesBuffer(S, buf);
@@ -781,15 +787,16 @@ function setupInstances(protoRoot, buf) {
     proto.traverse((o) => {
       if (!o.isMesh) return;
       const rel = inv.clone().multiply(o.matrixWorld), geo = o.geometry.clone().applyMatrix4(rel);
-      if (o.material.name !== 'MAT_TreeCards') { parts.push({ geo, mat: o.material }); return; }
-      const [, k, far] = /^[A-Z]+(\d)(_FAR)?/.exec(o.name), s = shapes[k] ||= { mat: o.material };   // trees: shape k and its far version
+      if (o.material.name !== 'MAT_TreeCards' && o.material.name !== 'MAT_People') { parts.push({ geo, mat: o.material }); return; }
+      const [, k, far] = /^[A-Z]+(\d)(_FAR)?/.exec(o.name), s = shapes[k] ||= { mat: o.material };   // trees and people: shape k and its far version
       s[far ? 'far' : 'geo'] = geo;
     });
     const useLod = LOD_KINDS.has(name);
-    if (shapes.length) for (const s of shapes) { if (name !== 'PROTO_coconut_palm') shuffleCards(s.geo); }
+    if (shapes.length) for (const s of shapes) { if (name !== 'PROTO_coconut_palm' && !PEOPLE.test(name)) shuffleCards(s.geo); }
     else if (useLod) for (const p of parts) p.far = standIn(p.geo);
     const rnd = (i, k) => hashStr(name + ':' + i + ':' + k);
-    const shapeOf = (i) => { const r = rnd(i, 'shape'); return shapes.length < 3 ? 0 : r < 0.45 ? 0 : r < 0.75 ? 1 : 2; };   // which tree stands where is an estimate
+    const shapeOf = (i) => { const r = rnd(i, 'shape'); if (PEOPLE.test(name)) return buf[info.offset + i * S.stride + 1] > 0.15 || r < 0.5 ? 0 : 1;      // indoors all stand
+      return shapes.length < 3 ? 0 : r < 0.45 ? 0 : r < 0.75 ? 1 : 2; };   // which tree stands where is an estimate
     // instances by cell, in hashed order so a cell thinned by the quality setting stays even
     const cells = new Map();
     for (let i = 0; i < info.count; i++) {
@@ -872,7 +879,7 @@ function updateLod(force) {
   for (const c of lod.cells) {
     if (!c.far) continue;
     const d = Math.max(0, Math.hypot(c.x - p.x, c.z - p.z, p.y) - c.r * 0.7);
-    const near = d < q.near;
+    const near = d < (PEOPLE.test(c.name) ? Math.min(q.near, 55) : q.near);
     const show = d < q.far;
     for (const im of c.near) im.visible = show && near;
     for (const im of c.far) im.visible = show && !near;

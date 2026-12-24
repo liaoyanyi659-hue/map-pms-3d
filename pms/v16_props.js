@@ -233,53 +233,6 @@ function buildParkBench(mats) {
 }
 
 // -----------------------------------------------------------------------------
-// 5. Clean ArchViz Stylized Malaysian Politeknik Students (Male 1.70 m & Female 1.58 m)
-// -----------------------------------------------------------------------------
-function buildStudent(isFemale, mats) {
-  const B = createBuilder();
-  if (isFemale) {
-    // Modest Politeknik female student: flats, ankle-length dark skirt, baju kurung blouse (tinted!), tudung drape & sling bag
-    for (const sx of [-0.085, 0.085]) {
-      B.addBox(0.085, 0.06, 0.19, mats.ironDark, sx, 0.03, 0.03);
-    }
-    B.addCyl(0.145, 0.20, 0.78, 12, mats.pants, 0, 0.44, 0);
-    B.addCyl(0.155, 0.165, 0.50, 12, mats.shirt, 0, 1.00, 0);
-    // Sleeves & hands
-    for (const sx of [-1, 1]) {
-      B.addCyl(0.052, 0.046, 0.44, 8, mats.shirt, sx * 0.19, 1.02, 0.01, 0.08, 0, -sx * 0.12);
-      B.addSph(0.042, 8, 6, mats.skin, sx * 0.22, 0.78, 0.04);
-    }
-    // Head + graceful draped tudung / hijab covering crown, neck & shoulders!
-    B.addSph(0.112, 12, 10, mats.skin, 0, 1.44, 0.02, 0.92, 1.04, 0.96);
-    B.addSph(0.126, 12, 10, mats.tudung, 0, 1.46, -0.015, 0.98, 1.05, 1.02);
-    B.addCyl(0.125, 0.185, 0.26, 12, mats.tudung, 0, 1.29, -0.01);
-    // Crossbody campus bag
-    B.addBox(0.08, 0.22, 0.22, mats.bag, 0.20, 0.84, -0.02, 0, 0, 0.08);
-    return B.build('P_PROTO_student_female');
-  }
-
-  // Male Politeknik student: sneakers, tapered dark slacks, collared polo shirt (tinted!), backpack
-  for (const sx of [-0.095, 0.095]) {
-    B.addBox(0.095, 0.075, 0.22, mats.ironDark, sx, 0.038, 0.035);
-    B.addCyl(0.068, 0.056, 0.78, 10, mats.pants, sx, 0.46, 0);
-  }
-  B.addBox(0.32, 0.16, 0.20, mats.pants, 0, 0.84, 0);
-  // Collared polo torso & arms
-  B.addCyl(0.185, 0.155, 0.54, 12, mats.shirt, 0, 1.15, 0);
-  for (const sx of [-1, 1]) {
-    B.addCyl(0.058, 0.050, 0.24, 8, mats.shirt, sx * 0.215, 1.26, 0, 0, 0, -sx * 0.14);
-    B.addCyl(0.046, 0.038, 0.30, 8, mats.skin, sx * 0.24, 1.02, 0.02, 0.12, 0, -sx * 0.06);
-  }
-  // Neck, smooth head & neat dark hair
-  B.addCyl(0.052, 0.056, 0.09, 8, mats.skin, 0, 1.44, 0);
-  B.addSph(0.115, 12, 10, mats.skin, 0, 1.56, 0.01, 0.92, 1.06, 0.96);
-  B.addSph(0.120, 12, 8, mats.hair, 0, 1.60, -0.018, 0.96, 0.86, 1.00);
-  // Campus backpack
-  B.addBox(0.28, 0.38, 0.15, mats.bag, 0, 1.16, -0.17);
-  return B.build('P_PROTO_student_male');
-}
-
-// -----------------------------------------------------------------------------
 // 6. Sleek Malaysian Kapcai / Scooter Motorcycle (L=1.78 along Z, H=1.05, W=0.70)
 // -----------------------------------------------------------------------------
 function buildMotorcycle(mats) {
@@ -409,14 +362,6 @@ export function upgradeAllCampusPrototypes(protoRoot) {
     ironDark: mk({ color: 0x2a2f33, roughness: 0.55, metalness: 0.38 }, true),
     wood: mk({ color: 0x7b4c2e, roughness: 0.74, metalness: 0.04 }, true),
     binGreen: mk({ color: 0x266b3a, roughness: 0.52, metalness: 0.05 }, true),
-    // Students (only shirts / baju kurung tint per student!)
-    shirtM: mk({ color: 0xffffff, roughness: 0.80 }, false),
-    shirtF: mk({ color: 0xffffff, roughness: 0.80 }, false),
-    pants: mk({ color: 0x232a34, roughness: 0.86 }, true),
-    skin: mk({ color: 0xc99672, roughness: 0.72 }, true),
-    hair: mk({ color: 0x1d1916, roughness: 0.85 }, true),
-    tudung: mk({ color: 0xdad5cc, roughness: 0.80 }, true),
-    bag: mk({ color: 0x3a4654, roughness: 0.82 }, true),
   };
 
   const replaceProto = (protoName, cleanGroup) => {
@@ -436,8 +381,6 @@ export function upgradeAllCampusPrototypes(protoRoot) {
   replaceProto('P_PROTO_bus', buildSculptedVehicle('bus', { ...mats, body: mats.busBody }));
   replaceProto('P_SM_StreetLamp', buildStreetLamp(mats));
   replaceProto('P_PROTO_bench', buildParkBench(mats));
-  replaceProto('P_PROTO_student_male', buildStudent(false, { ...mats, shirt: mats.shirtM }));
-  replaceProto('P_PROTO_student_female', buildStudent(true, { ...mats, shirt: mats.shirtF }));
   replaceProto('P_PROTO_motorcycle', buildMotorcycle({ ...mats, body: mats.bikeBody }));
   replaceProto('P_PROTO_wakaf_gazebo', buildWakafGazebo(mats));
   replaceProto('P_PROTO_bus_shelter', buildBusShelter(mats));
