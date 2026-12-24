@@ -39,7 +39,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - Staff quarters, the far south blocks and the small campus buildings follow the straight wings and hipped roofs seen on public satellite imagery; their floor counts and heights are estimates.
   - Unified Malaysian Colorbond standing-seam metal roof shaders with slope-aligned corrugations and sky Fresnel sheen.
 - **First-Person Ground Walk Mode（第一人称地面漫游）**
-  - Switch into `1.75 m` eye-level ground exploration (`WASD` / Arrow keys + `Shift` sprint, drag to look 360°, on touch screens a stick on the left to walk, faster the further it is pushed, and drag anywhere else to look).
+  - Switch into `1.75 m` eye-level ground exploration (`WASD` / Arrow keys + `Shift` sprint, drag to look 360°, on touch screens a stick on the right to walk, faster the further it is pushed, and drag anywhere else to look).
   - Solid walls, trees, vehicles and lake (slide along obstacles instead of walking through); eye level follows kerbs, walkways and the jetty deck.
   - Walk-in interiors: **Cafeteria**, **Cafe Akademik** and **Dewan Besar** (lobby, badminton courts, stage), modelled from on-site photos; hall dimensions and furniture counts are estimates.
   - Includes **9 instant landmark teleport presets** (Main Gate, Central Ring, JPH Lake Jetty, Pusat Islam Courtyard, Cafeteria, Cafe Akademik, JRKV Rotunda, Dewan Besar plaza, Dewan Besar hall) and live mini-map teleport.
@@ -63,7 +63,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 | --- | --- | --- |
 | **3D Orbit** | Pan / Rotate / Zoom | Left-drag / Right-drag / Scroll (Touch: 1-finger drag, 2-finger pinch & rotate) |
 | **Quick Search** | Open campus search | Press `/` |
-| **Ground Walk** | Move / Sprint | `WASD` or Arrow keys (`Shift` to sprint; touch: stick on the left) |
+| **Ground Walk** | Move / Sprint | `WASD` or Arrow keys (`Shift` to sprint; touch: stick on the right) |
 | **Ground Walk** | Look around 360° | Click & drag anywhere on canvas |
 | **Ground Walk** | Exit back to 3D orbit | Press `Esc` or click **Exit Walk** |
 
