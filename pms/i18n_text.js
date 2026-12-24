@@ -132,6 +132,7 @@ const TR = {
   '自动（{0}）': ['Auto ({0})', 'Auto ({0})'],
   '＋倒影': [' + reflections', ' + pantulan'],
   '正在准备画面…': ['Preparing the view…', 'Menyediakan paparan…'],
+  '已关掉影子': ['shadows switched off', 'bayang dimatikan'],
   '画面重置 {0} 次': ['picture reset {0}×', 'paparan dimuat semula {0}×'],
   '手机刚才清掉了画面，已自动恢复，画质调低了一级。': ['The phone cleared the picture. It is back, one quality step lower.', 'Telefon telah memadam paparan. Ia telah dipulihkan dengan kualiti satu tahap lebih rendah.'],
   '手机的图形内存不够。请关掉其他网页或应用，再重新打开地图。': ['Not enough graphics memory. Close other pages or apps, then open the map again.', 'Memori grafik tidak mencukupi. Tutup laman atau aplikasi lain, kemudian buka peta semula.'],

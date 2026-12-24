@@ -299,6 +299,15 @@ renderer.debug.onShaderError = (gl, program, vs, fs) => {
   const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].join(' ').trim();
   shaderErrors.push(log.slice(0, 90)); console.error('shader', log);
 };
+// a device that cannot build the shaders with shadows gets a second set without any shadow code (see frame())
+let plain = false, glError = 0;
+try { plain = sessionStorage.getItem('pms3d.plain') === '1'; } catch { /* asked again next time */ }
+function goPlain() {
+  plain = true;
+  try { sessionStorage.setItem('pms3d.plain', '1'); } catch { /* only for now */ }
+  applyQuality();
+  prepareShaders(true);
+}
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;     // v13: redrawn only when the view or the scene changes (frame())
@@ -917,7 +926,7 @@ function applyQuality() {
   onResize();
   // without shadows the light keeps its place in the shaders and the shadow is only faded out: switching between the
   // settings then needs no new shaders, which is what made phones drop the picture
-  sun.castShadow = true;
+  sun.castShadow = !plain;
   sun.shadow.intensity = q.shadow > 0 ? 1 : 0;
   if (!q.shadow && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   if (q.shadow && sun.shadow.mapSize.x !== q.shadow) {
@@ -2124,7 +2133,7 @@ function frame(now) {
   const active = now - wakeT < 700;
   const animated = rain.mesh.visible || routeFx.group.children.length > 0 || !!state.sel || !!state.selPlace;
   if (!active && now - lastDraw < (animated ? 33 : 125)) { lastActive = false; return; }
-  if (Q.shadow && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > 2 * texel
+  if (Q.shadow && !plain && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > 2 * texel
       || Math.abs(t.y - shadowAt.y) > 2 * texel || Math.abs(t.z - shadowAt.z) > 2 * texel)) {
     renderer.shadowMap.needsUpdate = true;
     shadowAt.set(t.x, t.y, t.z, half);
@@ -2132,6 +2141,7 @@ function frame(now) {
   }
   renderMirror();
   renderer.render(scene, camera);
+  if (shaderErrors.length && !plain) { goPlain(); return; }
   if (active && lastActive) autoStep(now - lastDraw, now);
   lastDraw = now; lastActive = active;
   updateLabels();drawMini();drawEnds();
@@ -2140,11 +2150,13 @@ function frame(now) {
   if (now - fpsT > 1000) {
     if ($('#sheet-sky').classList.contains('open')) {
       const i = renderer.info.render;
+      glError = renderer.getContext().getError() || glError;       // 1285: out of graphics memory
       const st = LADDER[auto.level];
       const mode = state.quality === 'auto' ? tx('自动（{0}）', tx(QUALITY[st.q].label) + (st.mirror ? tx('＋倒影') : '')) + ' · ' : '';
       const fps = now - wakeT < 1000 ? `${Math.round(frames * 1000 / (now - fpsT))} fps` : tx('静止时降帧省电');
       $('#perf').textContent = `${mode}${fps} · ${tx('{0} M 三角面 · {1} 次绘制 · 像素比 {2}', (i.triangles / 1e6).toFixed(2), i.calls, renderer.getPixelRatio())}`
-        + (lostInfo().n ? ' · ' + tx('画面重置 {0} 次', lostInfo().n) : '') + (shaderErrors.length ? ` · ⚠ ${shaderErrors.length}: ${shaderErrors[0]}` : '');
+        + (lostInfo().n ? ' · ' + tx('画面重置 {0} 次', lostInfo().n) : '') + (plain ? ' · ' + tx('已关掉影子') : '')
+        + (glError ? ` · GL ${glError}` : '') + (shaderErrors.length ? ` · ⚠ ${shaderErrors.length}: ${shaderErrors[0]}` : '');
     }
     frames = 0; fpsT = now;
   }
