@@ -155,7 +155,7 @@ let shadowDirty = true;
 const SHARED = {
   uTime: { value: 0 }, uWet: { value: 0 }, uWindows: { value: 0 }, uLamp: { value: 0 }, uMist: { value: 0 },
   uHazeStart: { value: 600 }, uHazeScale: { value: 14000 }, uFogCol: { value: new THREE.Color(0.5, 0.62, 0.78) },
-  // v12 lawn mask (data/lawn_mask.png, loaded with scene.json); black = plain lawn until then
+  // v12 lawn mask (data/lawn_mask.webp, loaded with scene.json); black = plain lawn until then
   uLawn: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) },
   uLawnBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   // v16 soft shade in corners and under roofs: heights of the campus seen from above (surface.js bakeShade)
@@ -806,6 +806,25 @@ function standIn(geo, grow = 1) {
 
 const PEOPLE = /^PROTO_(student|seated)/, VEHICLES = /^PROTO_(car|motorcycle)/;
 const STUDENT_SHIRTS = [[.20,.46,.62],[.78,.84,.88],[.18,.48,.42],[.68,.36,.38],[.36,.44,.58],[.82,.74,.56],[.54,.44,.64],[.30,.46,.32]];
+// data/instances.bin as written by blender/scripts/instances_pack.py: 8 numbers for each object (x, y, z, turn as quaternion, size).
+// The palms are stored to 1 cm, the others exactly; byte by byte in separate rows, which the server packs well.
+function unpackInstances(ab) {
+  const src = new Uint8Array(ab), head = new DataView(ab);
+  const n = head.getUint32(4, true), at = head.getUint32(8, true), c = head.getUint32(12, true), x0 = head.getInt32(16, true), z0 = head.getInt32(20, true);
+  const out = new Float32Array(n), bytes = new Uint8Array(out.buffer), rest = n / 8 - c;
+  let p = 24;
+  for (let k = 0; k < 32; k++) for (let i = 0; i < rest; i++) bytes[(i * 8 < at ? i : i + c) * 32 + k] = src[p++];
+  const row = (k, i) => src[p + k * c + i];
+  for (let i = 0; i < c; i++) {
+    const o = at + i * 8, a = (row(6, i) + row(7, i) * 256) / 4096 * Math.PI;
+    out[o] = x0 + (row(0, i) + row(1, i) * 256 + row(2, i) * 65536) / 100;
+    out[o + 2] = z0 + (row(3, i) + row(4, i) * 256 + row(5, i) * 65536) / 100;
+    out[o + 4] = Math.sin(a); out[o + 6] = Math.cos(a);
+    out[o + 7] = 0.85 + row(8, i) / 255 * 0.3;
+  }
+  return out;
+}
+
 function setupInstances(protoRoot, buf) {
   buf = patchInstancesBuffer(S, buf);
   upgradeAllCampusPrototypes(protoRoot);
@@ -1579,9 +1598,10 @@ function wireExplore(){
   $('#prev').onclick=()=>{pauseTour();showScene(slide-1)};
   $('#next').onclick=()=>{pauseTour();showScene(slide+1)};
   $('#playTour').onclick=playTour;pauseTour();
-  viewpoints.forEach(([name,ms,url],i)=>{
+  $('#shots').style.setProperty('--tour',`url("${photoFile('tour.webp')}")`);      // all small pictures in one row, made by blender/scripts/textures_web.py
+  viewpoints.forEach(([name,ms],i)=>{
     const b=document.createElement('button');
-    b.innerHTML=`<img src="${photoFile(url)}" alt=""><span>${esc(tourLabel(i,state.lang,name,ms)[0])}</span>`;b.onclick=()=>showScene(i);$('#shots').appendChild(b);
+    b.innerHTML=`<i style="background-position:${i/(viewpoints.length-1)*100}% 0"></i><span>${esc(tourLabel(i,state.lang,name,ms)[0])}</span>`;b.onclick=()=>showScene(i);$('#shots').appendChild(b);
   });
   addEventListener('keydown',e=>{
     if(e.target.matches('input,select,textarea') || e.ctrlKey || e.altKey || e.metaKey)return;
@@ -2278,7 +2298,7 @@ function frame(now) {
 async function main() {
   $('#loading strong').textContent = tx('PMS 校园地图'); $('#loadText').textContent = tx('正在加载…');
   const prog = { campus: 0, protos: 0, inst: 0 };
-  const WGT = { campus: 0.44, protos: 0.11, inst: 0.45 };
+  const WGT = { campus: 0.5, protos: 0.3, inst: 0.2 };
   const upd = () => {
     const p = Object.keys(WGT).reduce((a, k) => a + WGT[k] * prog[k], 0);
     $('#loadBar').style.width = (p * 92).toFixed(0) + '%';
@@ -2289,7 +2309,7 @@ async function main() {
   if (S.lawn_box) {                       // v12 lawn mask: tree shade and trodden grass (GRASS shader)
     const [x0, y0, sx, sy] = S.lawn_box;
     SHARED.uLawnBox.value.set(x0, y0, sx, sy);
-    new THREE.TextureLoader().load(asset(DATA + 'lawn_mask.png'), (t) => {
+    new THREE.TextureLoader().load(asset(DATA + 'lawn_mask.webp'), (t) => {
       t.colorSpace = THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       t.anisotropy = 4;
@@ -2301,7 +2321,7 @@ async function main() {
   const [cb, pb, ib, hb, kb] = await Promise.all([
     fetchBuf(DATA + 'campus.glb', (f) => { prog.campus = f; upd(); }),
     fetchBuf(DATA + 'protos.glb', (f) => { prog.protos = f; upd(); }),
-    fetchBuf(DATA + 'instances.bin', (f) => { prog.inst = f; upd(); }),
+    fetchBuf(DATA + 'instances.bin?v=2', (f) => { prog.inst = f; upd(); }),
     oldHep ? null : fetchBuf(DATA + 'hep.glb', () => {}).catch((e) => (console.warn('hep.glb', e), null)),
     oldKamsis ? null : fetchBuf(DATA + 'kamsis.glb', () => {}).catch((e) => (console.warn('kamsis.glb', e), null)),
   ]);
@@ -2325,7 +2345,7 @@ async function main() {
     if (names.includes('MAT_Water') || names.includes('MAT_Pool')) mirror.water.push(o);
     if (names.includes('MAT_Water')) mirror.box.expandByObject(o);
   });
-  setupInstances(protos.scene, new Float32Array(ib));
+  setupInstances(protos.scene, unpackInstances(ib));
   { const geos = new Set(); scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) geos.add(o.geometry); }); for (const g of geos) compactGeometry(g, THREE); }
   const under = carBoxes();               // the ground is a little darker below and beside the parked cars
   campusRoot.add(under);

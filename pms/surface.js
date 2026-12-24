@@ -1,7 +1,7 @@
 // Photo detail is loaded on approach. A neutral pixel keeps compilation identical across distances.
 import * as T from 'pms/vendor/three/build/three.module.js';
 export const asset = path => window.pmsAsset?.(path) ?? path;
-export const atlas = new T.TextureLoader().load(asset('data/atlas.png'));
+export const atlas = new T.TextureLoader().load(asset('data/atlas.webp'));
 const maps = new Map([[3, 'clay_roof_tiles_02'], [5, 'asphalt_02'], [9, 'leafy_grass']]);
 const layers = new Map();
 function flat(bytes) {
@@ -86,7 +86,7 @@ export function loadDetail(distance,quality,wake) {
   loaded = true;
   for(const [kind,key] of maps) {
     for(const [field,suffix] of [['uDetail',''],['uBump','_n']]) {
-      new T.TextureLoader().load(asset('data/'+key+suffix+'.jpg'), t=>{
+      new T.TextureLoader().load(asset('data/'+key+suffix+'.webp'), t=>{
         t.wrapS=t.wrapT=T.RepeatWrapping;
         t.anisotropy=4;
         const u=layers.get(kind)[field];

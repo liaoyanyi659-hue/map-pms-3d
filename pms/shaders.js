@@ -186,7 +186,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   // v11: uCA = slab band / trim colour, uP.x = band height (storeys); uP.y = 1: mosque arches
   // (uP.z = storey m, uP.w = bay m)
   // v16: + 2000 on u marks the back wall of an open gallery (makeKit in v16_ring.js): lamps under its ceiling at night
-  float gal = step(1500., pUv.x), u = pUv.x - 2000. * gal, v = 1. - pUv.y;
+  float slim = step(3500., pUv.x), gal = step(1500., pUv.x) - slim, u = pUv.x - 2000. * gal - 4000. * slim, v = 1. - pUv.y;   // + 4000: a row of single narrow windows
   float wm = 1. - step(.5, abs(pN.y));
   float bay = step(.05, u) * wm;
   float fu = fract(u), fv = fract(v);
@@ -225,6 +225,10 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     // v13: uP.w = 1: strip windows (JP block), the window box stretched to u .02-.98, v .50-.78
     float fuw = uP.w > .5 ? .17 + (fu - .02) * .6875 : fu, fvw = uP.w > .5 ? .27 + (fv - .5) * 1.6786 : fv;
     float wu = max(fwidth(u) * (uP.w > .5 ? .6875 : 1.), 1e-5), wv = max(fwidth(v) * (uP.w > .5 ? 1.6786 : 1.), 1e-5);
+    // v16 teaching blocks (photos): one wide window, two narrow ones or a single narrow one between two uprights, the same on every floor
+    float plan = uLit > 0. && uP.w < .5 && gal < .5 ? max(slim, pmsH3(vec3(floor(u), 3.7, uSeed * 7.))) : -1., pane = .155;
+    if (plan > .5) { float two = step(plan, .88); fuw = .19 + (fu - (two > .5 ? (fu < .5 ? .13 : .53) : .34)) * 1.8235; wu *= 1.8235; pane = .2067; }
+    float real = step(0., plan);
     float st = smoothstep(.42, .62, pmsN(vec2(hc * 3., pW.y * .15)));
     float below = pmsBandW(fuw, .19, .81, wu) * bay * step(fvw, .255) * smoothstep(.02, .25, fvw);
     wall = mix(wall, vec3(.10, .095, .085), st * below * .55 * pAge * aa);
@@ -243,12 +247,14 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     float h1 = pmsH3(cell + 11.3), h2 = pmsH3(cell + 23.1), h3 = pmsH3(cell + 37.7), h4 = pmsH3(cell + 53.9);
     float cov = h2 < .35 ? 1. : h2 < .6 ? step(gx, .3 + .35 * h3) : h2 < .8 ? step(.7 - .35 * h3, gx)
       : max(step(gx, .22), step(.78, gx));
-    cur = step(h1, clamp(.25 + .6 * uShare, .3, .8)) * cov;
+    cur = step(h1, mix(clamp(.25 + .6 * uShare, .3, .8), .16, real)) * cov;
     curC = PMS_CUR[int(min(h4 * 8., 7.))];
+    curC = mix(curC, vec3(dot(curC, vec3(.35))) * vec3(1.08, 1., .88) + .12, .8 * real);                    // teaching blocks: pale blinds, no strong colours
     vec3 louv = mix(vec3(.049, .074, .092), vec3(.02, .032, .043), smoothstep(.64, .715, fvw));
     louv = mix(louv, curC * .32 * mix(1., .78 + .22 * sin(gx * 6.2832 * 18.), aa), cur);
     louv = mix(louv, vec3(.10, .11, .12), step(slat, .12) * .5 * aa);
-    float mull = step(fract((fuw - .19) / .155), .07);
+    louv = mix(louv, louv * vec3(.62, .55, .5), real * (1. - cur));                                           // nearly black panes
+    float mull = max(step(fract((fuw - .19) / pane), .07 + .05 * real), real * pmsBandW(fvw, .50, .52, wv));
     // v16: the reveal, a shaded line where the window sits back into the wall, deepest under the head
     float reveal = clamp(pmsBandW(fuw, .158, .842, wu) * pmsBandW(fvw, .262, .765, wv) * bay - frame, 0., 1.);
     wall *= 1. - reveal * (fvw > .74 ? .62 : .30) * aa;
@@ -258,7 +264,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     c = mix(c, mix(louv, vec3(.74, .74, .70), mull), glass);
     c = mix(mix(wall, vec3(.28, .29, .29), .32 * bay), c, aa);
     float skyShare=pow(1.-clamp(dot(normalize(cameraPosition-pW),pN),0.,1.),3.);
-    pEmit+=uFogCol*vec3(.47,.74,.98)*glass*(1.-mull)*aa*(.045+.15*skyShare);
+    pEmit+=uFogCol*vec3(.47,.74,.98)*glass*(1.-mull)*aa*(.045+.15*skyShare)*(1.-.6*real);
     pRough=mix(.88,.22,glass*(1.-mull)*aa);
     c *= 1. - .45 * glass * smoothstep(.655, .715, fvw) * aa;
     glow = mix(.27, glass * (1. - mull) * (.75 + .25 * smoothstep(.4, .6, slat)), aa);
@@ -554,11 +560,13 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
   diffuseColor.rgb = c; pRough = mix(.74, .42, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.)));
 } else if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bond, red bands (uCA) on grey (uCB)
   vec2 q = vec2(pW.x, -pW.z);
+  if (uP.y != 0.) q = vec2(q.x * cos(uP.y) + q.y * sin(uP.y), q.y * cos(uP.y) - q.x * sin(uP.y));
   float rowf = q.y / .1, row = floor(rowf);
   float xs = q.x / .2 + fract(row * .5), ci = floor(xs);
   float fa = clamp(1. - fwidth(rowf) * 1.2, 0., 1.);
   float joint = 1. - pmsBand(fract(xs), .04, .96) * pmsBand(fract(rowf), .08, .92);
   float stripe = step(fract((ci * .2 + row * .1) / 2.4), .3);
+  if (uP.y != 0.) { vec2 k = abs(fract(vec2(ci * .2 + .1, row * .1 + .05) / 1.6) - .5); stripe = step(abs(k.x + k.y - .36), .07); }   // red diamonds; uP.y = direction of the path
   vec3 c = mix(uCB, uCA, stripe) * (.82 + .36 * pmsH(vec2(ci, row) + 7.));
   c = mix(mix(uCB, uCA, .3), c, fa);                                   // far away: the average
   c = mix(c, vec3(.06, .06, .055), joint * .85 * fa);

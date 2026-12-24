@@ -244,7 +244,7 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
       patch(m, { kind: K.GENERIC });
     } else if (n === 'Cream' || n === 'Salmon') patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.13 : 0.1, 0, 0, 0], s: 'plaster' });      // rain streaks
     else if (n === 'RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; patch(m, { kind: K.METAL_DECK }); }
-    else if (n === 'Brick') patch(m, { kind: K.PAVING, p: [1, 0, 0, 0], a: [0.3, 0.125, 0.095], b: [0.2, 0.1, 0.082] });
+    else if (n === 'Brick') patch(m, { kind: K.PAVING, p: [1, 0.33, 0, 0], a: [0.3, 0.105, 0.08], b: [0.27, 0.25, 0.22] });
     else if (n === 'Chain') {                                                        // wire netting
       m.map = makeCanvasTex(128, 128, (g, w) => {
         g.clearRect(0, 0, w, w); g.strokeStyle = '#fff'; g.lineWidth = 3.4;

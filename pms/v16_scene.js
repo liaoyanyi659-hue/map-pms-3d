@@ -239,6 +239,7 @@ function makePalette(root, patch, K) {
     tileFloor: mk(0xc8bba3, 0.72, 0, { tile: 0.3, s: null }),
     shutter: mk(0x8f9496, 0.50, 0.30, { p: [0.09, 0, 0, 0] }),   // rolled steel slats
     redTable: mk(0xa82820, 0.55, 0.05),
+    diamondPaver: diamondPaver(patch, K),
     foliage: mk(0x426b2d, 0.88, 0, { p: [0, 0, 0.055, 0] }),
     turf: mk(0xffffff, 0.95, 0, { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.07, 0.135, 0.022], b: [0.2, 0.285, 0.055] }),
     blackGranite: mk(0x16181a, 0.24, 0.18),
@@ -1521,6 +1522,122 @@ function fixCafeteria(root, M, patch, K) {
   cafe.add(g);
 }
 
+// main gate from Blender: one mesh for each of the map's own materials
+function placeGate(g, model, M, patch, K) {
+  model.removeFromParent();
+  const leaf = (color, roughness = 0.88) => { const m = new THREE.MeshStandardMaterial({ color, roughness }); patch(m, { kind: K.GENERIC }); return m; };
+  const plate = new THREE.MeshStandardMaterial({ color: 0x8d9296, roughness: 0.7 }); patch(plate, { kind: K.GENERIC });
+  const mats = { White: leaf(0xe9e8e2, 0.6), Cream: M.creamWall, Salmon: M.terracottaWall, Plate: plate, Iron: M.steelPost, Dark: M.steelDark, Leaf: leaf(0x47702a), LeafB: leaf(0x8a9c40),
+    Pale: leaf(0xecdccd), Pink: leaf(0xd3a08a), Ochre: leaf(0xc8823a, 0.6), Red: leaf(0xb0472a), Lime: leaf(0xb9c43c), LeafP: leaf(0x6f942f), LeafY: leaf(0xc0a23a), Trunk: leaf(0xc2bfb2, 0.9), RoofA: leaf(0xb26a62, 0.7), RoofB: leaf(0xd9b5ab, 0.7) };
+  model.updateMatrixWorld(true);
+  const B = makeBatch();
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const src = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld), geo = new THREE.BufferGeometry(), p = src.attributes.position, n = p.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      pos.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3); nor.set([src.attributes.normal.getX(i), src.attributes.normal.getY(i), src.attributes.normal.getZ(i)], i * 3);
+      uv.set([(p.getX(i) + p.getZ(i)) * 0.25, p.getY(i) * 0.25], i * 2);
+    }
+    for (const [k, a, s] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, s));
+    B.put(mats[o.material.name.replace('GATE_', '')] || M.whiteWall, geo);
+  });
+  B.flush(g);
+}
+
+// grey pavers with red ones laid as diamonds (photos of the front gate and of the footpath before JTMK)
+function diamondPaver(patch, K) {
+  const map = makeCanvasTex(512, 512, (c, w) => {                                // 3.2 m: two diamonds each way, bricks 20 x 10 cm
+    let k = 11; const r = () => (k = k * 16807 % 2147483647) / 2147483647, W = w / 16, H = w / 32;
+    c.fillStyle = '#5f5c55'; c.fillRect(0, 0, w, w);
+    for (let j = 0; j < 32; j++) for (let i = -1; i < 16; i++) {
+      const x = (i + (j % 2) / 2) * W, d = Math.abs(((x + W / 2) / w * 2 + 2) % 1 - 0.5) + Math.abs((j + 0.5) / 16 % 1 - 0.5), red = Math.abs(d - 0.36) < 0.062, t = r() * 26 - 13;
+      c.fillStyle = red ? `rgb(${150 + t | 0},${84 + t | 0},${72 + t | 0})` : `rgb(${158 + t | 0},${153 + t | 0},${143 + t | 0})`;
+      c.fillRect(x + 1, j * H + 1, W - 2, H - 2); if (i === -1) c.fillRect(x + w + 1, j * H + 1, W - 2, H - 2);
+    }
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.88 }); patch(m, { kind: K.GENERIC });
+  return m;
+}
+// the ground in front of the gate, after the owner's photos of December 2026: lawn island with a brick path beside the exit lane, black and white
+// kerbs, brick under the side gates and the bed before the sign; MASUK board on the wall, solar lamp, no-entry sign (sizes are estimates)
+function gateForecourt(g, M, patch, K) {
+  const B = makeBatch(), std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.75, ...o }); patch(m, { kind: K.GENERIC }); return m; };
+  const slab = (mat, x0, x1, z0, z1, y, s = 3.2) => {
+    const geo = new THREE.BoxGeometry(x1 - x0, y - 0.015, z1 - z0).translate((x0 + x1) / 2, (y + 0.015) / 2, (z0 + z1) / 2).toNonIndexed(), { position: p, uv } = geo.attributes;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / s, p.getZ(i) / s);
+    B.put(mat, geo);
+  };
+  const brick = std({ map: M.diamondPaver.map, color: 0x9a8d86, roughness: 0.9 });       // darker and older than in the courts
+  const dark = std({ color: 0x2b2d2e, roughness: 0.85 }), white = std({ color: 0xe6e4dc, roughness: 0.85 });
+  const kerb = (pts, y = 0.32) => {                                                // stones of 1 m, black and white in turn
+    let k = 0, left = 1;
+    for (let i = 1; i < pts.length; i++) {
+      let [x, z] = pts[i - 1]; const [x1, z1] = pts[i], L = Math.hypot(x1 - x, z1 - z), ry = Math.atan2(-(z1 - z), x1 - x), ux = (x1 - x) / L, uz = (z1 - z) / L;
+      for (let d = 0; d < L - 1e-3;) {
+        const l = Math.min(left, L - d); B.box(k % 2 ? dark : white, l + 0.01, y, 0.2, x + ux * l / 2, y / 2, z + uz * l / 2, 0, ry);
+        d += l; x += ux * l; z += uz * l; left -= l; if (left < 1e-3) { left = 1; k++; }
+      }
+    }
+  };
+  const round = (x0, x1, z0, z1, r) => {
+    const P = []; for (const [cx, cz, a] of [[x1 - r, z1 - r, 0], [x0 + r, z1 - r, 1], [x0 + r, z0 + r, 2], [x1 - r, z0 + r, 3]]) for (let i = 0; i <= 3; i++) { const t = (a + i / 3) * Math.PI / 2; P.push([cx + Math.cos(t) * r, cz + Math.sin(t) * r]); }
+    return [...P, P[0]];
+  };
+  // lawn island: brick on both long sides, the wide one leads to the side gate
+  slab(brick, -28, -14.5, -3.6, 7.6, 0.27); slab(M.concreteLight, -27.7, -15.4, -2.7, 5.35, 0.29); slab(M.turf, -27.55, -15.55, -2.55, 5.2, 0.32);
+  kerb(round(-28.15, -14.35, -3.75, 7.75, 0.9));
+  // brick under the side gates, bed before the sign
+  slab(brick, -7.4, -4.2, -5.5, 8.95, 0.2); slab(M.turf, -7.2, -5.3, -2.15, 5.3, 0.24);
+  kerb([[-4.2, -5.6], [-6.7, -5.6], [-7.3, -5.35], [-7.5, -4.8], [-7.5, 8.2], [-7.3, 8.8], [-6.7, 9.05], [-4.2, 9.05]], 0.26);
+  slab(brick, -6.6, -2.2, 15.55, 18.6, 0.2); slab(brick, -6.6, -2.2, -14.1, -11.05, 0.2);
+  // white lines beside the island
+  for (const z of [8.15, -4.15]) slab(white, -28, -14.6, z - 0.06, z + 0.06, 0.18);
+  // MASUK board on the wall north of the entry lane
+  const plate = (w, h, x, y, z, mat) => B.plane(mat, w, h, x, y, z, -Math.PI / 2);
+  plate(3.35, 1.15, -5.15, 1.0, -20.38, std({ map: makeCanvasTex(512, 176, (c, w, h) => {
+    c.fillStyle = '#e6b13c'; c.fillRect(0, 0, w, h); c.fillStyle = '#b8281f'; c.beginPath(); c.moveTo(22, 42); c.lineTo(372, 42); c.lineTo(372, 12); c.lineTo(494, 88); c.lineTo(372, 164); c.lineTo(372, 134); c.lineTo(22, 134); c.fill();
+    c.fillStyle = '#f4f1e8'; c.font = '900 76px "Arial Black", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MASUK', 206, 92, 330);
+  }) }));
+  B.box(M.steelPost, 0.05, 1.19, 3.4, -5.11, 1.0, -20.38);
+  // solar lamp at the end of the path
+  B.rod(M.steelDark, [-15.1, 0.2, 5.5], [-15.1, 4.2, 5.5], 0.045, 6); B.box(M.steelDark, 0.24, 0.05, 0.95, -15.1, 4.2, 5.9); B.box(M.lampTube, 0.18, 0.02, 0.5, -15.1, 4.165, 6.05);
+  addGlowPool(g, -15.1, 6.0, 5.5, M, 0.16);
+  // red round sign at the inner end of the entry lane
+  B.rod(M.steelPost, [9.6, 0.1, -5.1], [9.6, 2.5, -5.1], 0.03, 6);
+  const red = std({ color: 0xb3261f, roughness: 0.55 });
+  B.put(red, new THREE.CylinderGeometry(0.36, 0.36, 0.03, 20).rotateZ(Math.PI / 2), B.at(9.55, 2.5, -5.1)); B.box(white, 0.012, 0.11, 0.5, 9.53, 2.5, -5.1);
+  B.flush(g, '', [brick, white]);
+}
+
+// name wall between the side gates (photos of December 2026): dark stone with a flat arch in the middle, on it a pale panel with a dome of rays and red
+// letters. The second line of the panel is hidden behind the hedge in both photos: "MUADZAM SHAH" there is an estimate.
+function gateSign(g, M, patch, K) {
+  const Z = 1.7, w = 3.9, wing = 1.62, crest = 1.98, c0 = -0.23, s = new THREE.Shape();
+  s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w, wing); s.lineTo(c0 + 2.8, wing); s.bezierCurveTo(c0 + 1.8, crest - 0.08, c0 + 0.9, crest, c0, crest); s.bezierCurveTo(c0 - 0.9, crest, c0 - 1.8, crest - 0.08, c0 - 2.8, wing); s.lineTo(-w, wing); s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 }).translate(0, 0, -0.15).rotateY(-Math.PI / 2);
+  const stone = new THREE.Mesh(geo, M.blackGranite); stone.position.set(-5.0, 0.15, Z); stone.castShadow = stone.receiveShadow = true; g.add(stone);
+  const tex = makeCanvasTex(1024, 348, (c, W, H) => {
+    c.clearRect(0, 0, W, H);
+    const top = 66, cx = W * 0.47, cy = 176, bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#c4c0b8'); bg.addColorStop(1, '#b3afa7');
+    c.fillStyle = bg; c.fillRect(0, top, W, H - top);
+    const dome = (r, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(cx, cy, r * 1.55, r, 0, Math.PI, 0); c.closePath(); c.fill(); };
+    dome(168, '#a5a39d'); dome(154, '#d6d3cb'); dome(128, '#97968f'); dome(118, '#cfccc4'); dome(80, '#a5a39d'); dome(70, '#d6d3cb');
+    c.strokeStyle = '#97968f'; c.lineWidth = 5; for (let i = 1; i < 14; i++) { const a = Math.PI + (i / 14) * Math.PI; c.beginPath(); c.moveTo(cx + Math.cos(a) * 74 * 1.55, cy + Math.sin(a) * 74); c.lineTo(cx + Math.cos(a) * 118 * 1.55, cy + Math.sin(a) * 118); c.stroke(); }
+    c.fillStyle = bg; c.fillRect(0, 168, W, H - 168);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    c.font = '800 122px "Arial Black", system-ui, sans-serif'; c.fillStyle = '#7d2422'; c.fillText('POLITEKNIK', W / 2 + 3, 229, 930); c.fillStyle = '#b8292b'; c.fillText('POLITEKNIK', W / 2, 225, 930);
+    c.font = '700 50px system-ui, sans-serif'; c.fillStyle = '#4b4a48'; c.fillText('MUADZAM SHAH', W / 2, 313, 620);
+  });
+  const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, roughness: 0.5, emissive: new THREE.Color(0xffecc6), emissiveMap: tex, emissiveIntensity: 0.16 });
+  m.userData.v16Night = 'sign'; patch(m, { kind: K.GENERIC });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.155), m); face.position.set(-5.19, 1.31, 1.42); face.rotation.y = -Math.PI / 2; g.add(face);
+  for (const z of [0.2, 2.8]) addBox(g, 0.1, 0.06, 0.6, -5.34, 0.3, z, M.lampTube, false);
+  addGlowPool(g, -6.6, Z, 7.6, M, 0.2); addGlowPool(g, 1.1, 0, 9.5, M, 0.28);
+  addNightLight(g, -6.6, 2.8, Z, 28, 44, 0xffd28c);
+}
+
 // === PHOTO REMAKE 1 (HIGH-DETAIL): Main Gate + Arched Black Granite Sign + Ornate Piers + Openwork Silver Lattice Gates + Guardhouse + Paved Forecourt ===
 function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   for (const nm of ['Life_MainGate', 'Life_GateName_in', 'Life_GateName_out']) {
@@ -1538,8 +1655,14 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   g.position.copy(b2t(gateBx, gateBy, 0));
   g.rotation.y = ry;
 
+  // pillars, side gates, sliding gates, low walls and plants come from Blender (GATE_Main in data/hep.glb); without it the code below draws the older ones
+  const model = root.userData.v16Hep?.getObjectByName('GATE_Main');
+  if (model) placeGate(g, model, M, patch, K);
+
   // 1. Wide Paved Asphalt Entry Forecourt Apron + Divided Boulevard Rectangular Landscaped Median Island (matches satellite!)
   addBox(g, 35.0, 0.18, 34.0, -14.5, 0.075, 0, M.asphalt, false);
+  for (const z of [-10.8, 15.0]) addBox(g, 20.0, 0.03, 0.16, -18.5, 0.175, z, M.whiteWall, false);
+  if (model) gateForecourt(g, M, patch, K); else {
   // Rectangular kerbed landscaped median island strictly between incoming (z=-7.3) and outgoing (z=+12.2) lanes
   addBox(g, 15.6, 0.24, 6.4, -19.2, 0.16, 2.0, M.kerbMat, false);
   addBox(g, 14.9, 0.12, 5.7, -19.2, 0.27, 2.0, M.turf, false);
@@ -1548,8 +1671,6 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     sh.scale.set(1.2, 0.72, 1.1); sh.position.set(mx, 0.62, 2.0); sh.castShadow = true; g.add(sh);
   }
   // Crisp white traffic lane lines & stop/yield markings matching real Main Gate photo foreground!
-  addBox(g, 20.0, 0.03, 0.16, -18.5, 0.175, -10.8, M.whiteWall, false);
-  addBox(g, 20.0, 0.03, 0.16, -18.5, 0.175, 15.0, M.whiteWall, false);
   addBox(g, 0.28, 0.03, 18.0, -10.2, 0.175, 0, M.whiteWall, false);
   for (let kx = -28.0; kx <= -11.5; kx += 3.2) {
     addBox(g, 1.8, 0.03, 0.14, kx, 0.175, -6.2, M.whiteWall, false);
@@ -1557,13 +1678,14 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   }
   // Brick paver apron right behind the gates & under pedestrian access
   addBox(g, 6.2, 0.16, 30.0, -4.6, 0.095, 0, M.tileFloor, false);
+  }
 
   // 2. Center Raised Kerb Island + Smoothly Curved Front Planter Bed (black-and-white striped kerb wrapping monument!)
   addBox(g, 13.4, 0.24, 9.4, 1.0, 0.12, 0, M.kerbMat, false);
   addBox(g, 12.8, 0.08, 8.8, 1.0, 0.26, 0, M.concreteLight, false);
   // Curved black/white striped kerb border arcing gracefully right in front of the granite monument!
   const kSegs = 14;
-  for (let i = 0; i < kSegs; i++) {
+  if (!model) for (let i = 0; i < kSegs; i++) {
     const t0 = -1 + (i / kSegs) * 2;
     const t1 = -1 + ((i + 1) / kSegs) * 2;
     const tm = (t0 + t1) * 0.5;
@@ -1683,11 +1805,13 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     for (const [z0, z1] of [[10.5, 15.1], [-9.7, -5.2]]) for (let z = z0 + 0.35; z < z1; z += 0.95) B.box(paint, 2.6, 0.02, 0.5, 9.2, 0.262, z);
     for (let x = 18.0; x < 22.2; x += 0.95) B.box(paint, 0.5, 0.02, 3.0, x, 0.262, 0);
     // boom barriers, both raised: machine on the outer kerb, white arm with red bands
-    for (const [z, dir] of [[15.9, -1], [-10.6, 1]]) {
-      B.box(frameM, 0.34, 1.05, 0.34, 1.6, 0.68, z);
-      B.box(orange, 0.36, 0.12, 0.36, 1.6, 1.12, z);
-      const a = 0.92, len = 5.4, at = (t) => [1.6, 1.1 + Math.sin(a) * t, z + dir * Math.cos(a) * t];
-      for (let i = 0; i < 9; i++) B.rod(i % 3 === 2 ? orange : frameM, at((i / 9) * len), at(((i + 1) / 9) * len), 0.045, 6);
+    // (the photos of December 2026 show long plain white arms right behind the pillars)
+    for (const [z, dir] of model ? [[15.35, -1], [-11.0, 1]] : [[15.9, -1], [-10.6, 1]]) {
+      const bx = model ? -3.2 : 1.6;
+      B.box(frameM, 0.34, 1.05, 0.34, bx, 0.68, z);
+      B.box(orange, 0.36, 0.12, 0.36, bx, 1.12, z);
+      const a = model ? 0.78 : 0.92, len = model ? 6.6 : 5.4, at = (t) => [bx, 1.1 + Math.sin(a) * t, z + dir * Math.cos(a) * t];
+      for (let i = 0; i < 9; i++) B.rod(i % 3 === 2 && !model ? orange : frameM, at((i / 9) * len), at(((i + 1) / 9) * len), 0.045, 6);
     }
 
     // entry lawn across the road, from the rainy-day photo: direction board, banner frame, water barriers, cabinet, letters
@@ -1734,15 +1858,16 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   ghRoof.position.x = 1.6;
   g.add(ghRoof);
 
+  if (model) gateSign(g, M, patch, K); else {
   // 4. TRUE SMOOTHLY ARCHED BLACK GRANITE MONUMENT SIGN ("POLITEKNIK MUADZAM SHAH" — exact real photo silhouette!)
   const archW = 8.6, wingH = 1.92, crestH = 2.46, monD = 0.56;
   const monShape = new THREE.Shape();
   monShape.moveTo(-archW * 0.5, 0);
   monShape.lineTo(archW * 0.5, 0);
-  monShape.lineTo(archW * 0.5, wingH);
-  monShape.lineTo(2.45, wingH);
-  monShape.quadraticCurveTo(0, crestH + 0.52, -2.45, wingH);
-  monShape.lineTo(-archW * 0.5, wingH);
+  // one long wave over the whole width, highest left of the middle and lower at the right end (daylight photo of the front)
+  const wave = [[2.5, 1.74, 1.5, crestH, -0.7, crestH], [-2.3, crestH, -2.6, wingH, -archW * 0.5, wingH - 0.04]];
+  monShape.lineTo(archW * 0.5, 1.72);
+  for (const c of wave) monShape.bezierCurveTo(...c);
   monShape.closePath();
 
   const monGeo = new THREE.ExtrudeGeometry(monShape, {
@@ -1765,10 +1890,8 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     c.beginPath();
     c.moveTo(x2u(-archW * 0.5), y2v(0));
     c.lineTo(x2u(archW * 0.5), y2v(0));
-    c.lineTo(x2u(archW * 0.5), y2v(wingH));
-    c.lineTo(x2u(2.45), y2v(wingH));
-    c.quadraticCurveTo(x2u(0), y2v(crestH + 0.52), x2u(-2.45), y2v(wingH));
-    c.lineTo(x2u(-archW * 0.5), y2v(wingH));
+    c.lineTo(x2u(archW * 0.5), y2v(1.72));
+    for (const [a, b, d, e, x, y] of wave) c.bezierCurveTo(x2u(a), y2v(b), x2u(d), y2v(e), x2u(x), y2v(y));
     c.closePath();
     c.clip();
 
@@ -1783,7 +1906,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     c.strokeStyle = 'rgba(220,205,175,0.22)'; c.lineWidth = 6; c.stroke();
 
     // Brushed gold Malaysia / Polytechnic circular crest centered cleanly beneath the arch apex!
-    const cx = w * 0.5, cy = 84;
+    const cx = w * 0.44, cy = 78;
     const cg = c.createRadialGradient(cx - 8, cy - 8, 4, cx, cy, 34);
     cg.addColorStop(0, '#f4df9e'); cg.addColorStop(0.55, '#c8a14a'); cg.addColorStop(1, '#846422');
     c.fillStyle = cg; c.beginPath(); c.arc(cx, cy, 33, 0, Math.PI * 2); c.fill();
@@ -1794,7 +1917,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     // Embossed brushed silver-gold 3D lettering (drop shadow + warm metallic fill, matches real photo!)
     c.textAlign = 'center'; c.textBaseline = 'middle';
     const lg = c.createLinearGradient(0, 155, 0, 290);
-    lg.addColorStop(0, '#f3ebd6'); lg.addColorStop(0.5, '#d7c69c'); lg.addColorStop(1, '#a79268');
+    lg.addColorStop(0, '#f2f1ec'); lg.addColorStop(0.5, '#dcdbd6'); lg.addColorStop(1, '#bfbeb9');       // pale metal letters, as in the photo
     c.font = '800 58px system-ui, "Segoe UI", sans-serif';
     c.fillStyle = 'rgba(0,0,0,0.65)'; c.fillText('POLITEKNIK', cx + 3, 182);
     c.fillStyle = lg; c.fillText('POLITEKNIK', cx, 179);
@@ -1820,12 +1943,14 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   addGlowPool(g, 1.1, 0, 9.5, M, 0.28);
   addNightLight(g, -6.6, 2.8, 0, 28, 44, 0xffd28c);
 
+  }
+
   // Naturalistic lush tropical ornamental shrubs along corners & base of monument (organic varied heights, matches real photo!)
   const shrubSpec = [
     [-6.15, -4.2, 0.68, 0.92], [-5.95, -3.4, 0.56, 0.72], [-6.10, -2.5, 0.42, 0.48],
     [-6.05, 2.6, 0.46, 0.54], [-6.00, 3.5, 0.62, 0.86], [-6.20, 4.25, 0.72, 0.98],
   ];
-  for (const [sx, sz, rad, ht] of shrubSpec) {
+  if (!model) for (const [sx, sz, rad, ht] of shrubSpec) {
     for (let k = 0; k < 3; k++) {
       const sh = new THREE.Mesh(new THREE.DodecahedronGeometry(rad * (0.72 + k * 0.14), 1), M.foliage);
       sh.scale.set(0.95, ht / rad, 1.15);
@@ -1862,17 +1987,17 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   });
   const flagKinds = ['phg', 'my', 'pms'];
   for (let i = -1; i <= 1; i++) {
-    const fH = i === 0 ? 9.6 : 8.9;
+    const fH = model ? 6.7 : i === 0 ? 9.6 : 8.9, fz = i * 1.38 + (model ? 1.5 : 0);
     const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.068, fH, 10), M.whiteWall);
-    fp.position.set(-4.15, fH * 0.5, i * 1.38);
+    fp.position.set(-4.15, fH * 0.5, fz);
     fp.castShadow = true;
     g.add(fp);
     const fin = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), M.tanTrim);
-    fin.position.set(-4.15, fH + 0.07, i * 1.38);
+    fin.position.set(-4.15, fH + 0.07, fz);
     g.add(fin);
     const fm = new THREE.MeshStandardMaterial({ map: makeFlagTex(flagKinds[i + 1]), roughness: 0.60, side: THREE.DoubleSide });
     patch(fm, { kind: K.GENERIC });
-    addBox(g, 0.04, 0.94, 1.68, -4.15, fH - 0.58, i * 1.38 + 0.86, fm, false);
+    if (model) addBox(g, 0.04, 0.72, 1.16, -4.15, fH - 0.46, fz + 0.6, fm, false); else addBox(g, 0.04, 0.94, 1.68, -4.15, fH - 0.58, fz + 0.86, fm, false);
   }
 
   // 6. Ornate Cream-Framed Terracotta Gate Piers with Peaked Caps + REAL Openwork Silver Wrought-Iron Lattice Gates!
@@ -1937,7 +2062,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   };
 
   // Flanking piers, open silver wrought-iron gates & rhythmic terracotta-inset cream perimeter walls (matches real photo!)
-  for (const s of [-1, 1]) {
+  if (!model) for (const s of [-1, 1]) {
     addGatePier(-5.0, s * 4.85, 2.65);  // inner monument-flanking pier
     addGatePier(-5.0, s * 15.8, 2.65);  // outer pier, start of the boundary wall
     if (s > 0) {
@@ -1963,7 +2088,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
 
   // 7. Twin Tall Curved Silver Malaysian Highway Gooseneck Streetlamps rising cleanly behind the left & right gate flanks!
   for (const s of [-1, 1]) {
-    const lz = s * 11.4, lx = -3.8;
+    const lz = s > 0 ? 9.45 : -11.4, lx = -3.5;                                      // south one: beside the exit lane, not in it
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, 9.6, 10), M.steelPost);
     pole.position.set(lx, 4.8, lz); pole.castShadow = true; g.add(pole);
     // Graceful sweeping curved gooseneck luminaire arm reaching over the entry lane
@@ -1993,7 +2118,9 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   g.add(vRoof);
 
   // Straight ceremonial paved brick footpath across the entry lawn (Photo #1 & #5 center!)
-  addBox(g, 49.0, 0.10, 3.2, 34.0, 0.05, 0, M.tileFloor, false);
+  { const geo = new THREE.BoxGeometry(49, 0.1, 3.2), { position: p, uv } = geo.attributes;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3.2, p.getZ(i) / 3.2 + 0.5);
+    const path = new THREE.Mesh(geo, M.diamondPaver); path.position.set(34, 0.05, 0); path.receiveShadow = true; g.add(path); }
   addBox(g, 49.0, 0.14, 0.24, 34.0, 0.07, 1.72, M.concreteLight, false);
   addBox(g, 49.0, 0.14, 0.24, 34.0, 0.07, -1.72, M.concreteLight, false);
   root.add(g);
@@ -2393,15 +2520,33 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
   // 2. PHOTO 5 — JTMK (BLD_roof_033_jtmk): curved building uses its native curved facade (no straight OBB pillars!);
   //    keep Photo 5 foreground curved interlocking brick footpath & wooden picnic benches on lawn north of JTMK.
   const lawnAt = (a, r) => [88.5 + r * Math.cos(a * Math.PI / 180), 149 - r * Math.sin(a * Math.PI / 180)];   // round the centre of the teaching ring
-  const pathPts = [84, 77, 70, 63, 56, 49].map((a) => lawnAt(a, 60.6));
-  for (let i = 0; i < pathPts.length - 1; i++) {
-    const p0 = b2t(pathPts[i][0], pathPts[i][1], 0), p1 = b2t(pathPts[i + 1][0], pathPts[i + 1][1], 0);
-    const dx = p1.x - p0.x, dz = p1.z - p0.z, L = Math.hypot(dx, dz);
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(L + 0.3, 0.10, 1.85), M.tileFloor);
-    seg.position.set((p0.x + p1.x) * 0.5, 0.05, (p0.z + p1.z) * 0.5);
-    seg.rotation.y = Math.atan2(-dz, dx);
-    seg.receiveShadow = true;
-    det.add(seg);
+  // the footpath runs along the front of JTMK, over the lane and on past the east wing; lamps at its edge (places of the lamps are estimates)
+  {
+    const B = makeBatch(), P = (a, r, y) => { const [x, yy] = lawnAt(a, r); return [x, y, -yy]; };
+    for (const [a0, a1] of [[-3, 29], [39.4, 84.5]]) {
+      const n = Math.round((a1 - a0) / 3), pos = { m: [], k: [] }, nor = { m: [], k: [] }, uv = { m: [], k: [] };
+      const strip = (id, r0, r1, y0, y1) => { for (let i = 0; i < n; i++) {
+        const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n, quad = [P(a, r0, y0), P(b, r0, y0), P(b, r1, y1), P(a, r1, y1)], up = r0 === r1 ? null : [0, 1, 0];
+        const u = [[a, r0], [b, r0], [b, r1], [a, r1]].map(([c, r]) => [c * Math.PI / 180 * 60.6 / 2.6, (r - 59.3) / 2.6]);
+        const m = (a + b) / 2 * Math.PI / 180, out = up || [Math.cos(m) * (r0 > 60.6 ? 1 : -1), 0, Math.sin(m) * (r0 > 60.6 ? 1 : -1)];
+        const e = quad[1].map((v, j) => v - quad[0][j]), f = quad[2].map((v, j) => v - quad[0][j]), c = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+        for (const t of c[0] * out[0] + c[1] * out[1] + c[2] * out[2] > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { pos[id].push(...quad[t]); nor[id].push(...out); uv[id].push(...u[t]); }
+      } };
+      strip('m', 59.3, 61.9, 0.11, 0.11);
+      for (const [r0, r1] of [[59.14, 59.3], [61.9, 62.06]]) { strip('k', r0, r1, 0.15, 0.15); strip('k', r0, r0, 0, 0.15); strip('k', r1, r1, 0, 0.15); }
+      for (const [id, mat] of [['m', M.diamondPaver], ['k', M.concreteLight]]) {
+        const geo = new THREE.BufferGeometry();
+        for (const [name, arr, w] of [['position', pos[id], 3], ['normal', nor[id], 3], ['uv', uv[id], 2]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(arr, w));
+        B.put(mat, geo);
+      }
+    }
+    for (const a of [2, 14, 27, 41.5, 53, 64, 80]) {
+      const [x, , z] = P(a, 58.7, 0);
+      B.put(M.steelDark, new THREE.CylinderGeometry(0.035, 0.055, 3.0, 8), B.at(x, 1.5, z)); B.put(M.steelDark, new THREE.CylinderGeometry(0.09, 0.12, 0.35, 8), B.at(x, 0.17, z));
+      B.put(M.warmLantern, new THREE.CylinderGeometry(0.17, 0.09, 0.34, 6), B.at(x, 3.2, z)); B.put(M.steelDark, new THREE.ConeGeometry(0.27, 0.16, 8), B.at(x, 3.44, z));
+      addGlowPool(det, x, z, 5.5, M, 0.16);
+    }
+    B.flush(det, '', [M.diamondPaver, M.concreteLight, M.warmLantern]);
   }
   for (const [bx, by] of [lawnAt(66, 57), lawnAt(56, 57)]) {
     for (const s of [-0.7, 0.7]) { addBox(det, 0.09, 0.7, 0.5, bx + s, 0.35, -by, M.brownRail); addBox(det, 0.09, 0.09, 1.5, bx + s, 0.34, -by, M.brownRail); }
@@ -2935,6 +3080,8 @@ export function patchInstancesBuffer(S, buf) {
     ['TREE_Broadleaf', 25.2, -6.9, 34.0, -9.5],
     ['PROTO_coconut_palm', 25.7, -16.6, 31.5, -18.5],
     ['PROTO_coconut_palm', 2.3, 19.1, 10.5, 21.5],
+    ['TREE_Broadleaf', 27.5, 8.2, 43.0, 7.0],                                    // open lawn round the two huts (photos of December 2026)
+    ['TREE_Broadleaf', 29.4, 19.0, 40.5, 14.0],
   ]) {
     const info = S.instances[kind], [bx, by] = gatePt(x, z);
     for (let i = 0; info && i < info.count; i++) {

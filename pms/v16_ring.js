@@ -33,7 +33,7 @@ export const WINGS = [
   { k: KOI, a0: 91.5, a1: 94, r0: 102, r1: 105.2, fl: 2, sh: 3.2, roof: 'gable', rise: 0.3, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { k: KOI, a0: 90.9, a1: 118, r0: 105.2, r1: 124.5, fl: 2, sh: 3.7, roof: 'duo', rise: 2.7, inn: 'win', out: 'win', s0: 'win', s1: 'win' },
 
-  { free: 1, k: JTMK, a0: 36, a1: 87, r0: 65, r1: 80.5, fl: 4, sh: 3.65, roof: 'mono', rise: 2.6, inn: 'win', out: 'gal', s0: 'win', s1: 'win' },
+  { slim: 1, free: 1, k: JTMK, a0: 36, a1: 87, r0: 65, r1: 80.5, fl: 4, sh: 3.65, roof: 'mono', rise: 2.6, inn: 'win', out: 'gal', s0: 'win', s1: 'win' },
   { link: 1, k: JTMK, a0: 59.5, a1: 65, r0: 80.5, r1: 90, fl: 4, sh: 3.45, roof: 'gable', rise: 0.9, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { link: 1, k: JTMK, a0: 37.5, a1: 42.5, r0: 80.5, r1: 90, fl: 4, sh: 3.45, roof: 'gable', rise: 0.8, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { free: 1, k: JTMK, a0: 36.8, a1: 65, r0: 90, r1: 114.5, fl: 4, sh: 3.65, roof: 'duo', rise: 3.1, inn: 'gal', out: 'win', s0: 'win', s1: 'win' },
@@ -111,6 +111,10 @@ export function placeRingProps(S, buf) {
         const x = buf[o], z = buf[o + 2], ex = q[0] - p[0], ez = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * ex + (z - p[1]) * ez) / (ex * ex + ez * ez)));
         const dx = x - p[0] - ex * t, dz = z - p[1] - ez * t, d = Math.hypot(dx, dz) || 0.01;
         if (d < room) { buf[o] += dx / d * (room - d); buf[o + 2] += dz / d * (room - d); }
+      }
+      { // footpath along the front of JTMK and the east wing (r 59.1 to 62.1, see v16_scene.js)
+        const dx = buf[o] - RING.x, dz = buf[o + 2] - RING.z, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) / RAD, k = tree ? 57 : 58.2;
+        if (r > k && r < (tree ? 63.6 : 62.4) && (a > -4 && a < 30 || a > 38.5 && a < 85.5)) { buf[o] = RING.x + dx / r * k; buf[o + 2] = RING.z + dz / r * k; }
       }
       if (Math.hypot(buf[o] - HUB.x, buf[o + 2] - HUB.z) < 14.2 + (tree ? 2.5 : 0) || insideTeachingRing(buf[o], buf[o + 2], tree ? 2.6 : 0.5)) buf[o + 1] = -40;
     }
@@ -290,14 +294,22 @@ export function makeKit(B, M, wallMat, ringRoof) {
   };
   let wallNo = 0;
   // wall along a line of points; side = +1: outside is to the left of the walking direction as seen from above
+  // ribs: a white upright at every bay from the ground to the eaves (photos of the curved blocks)
+  // style 'slim': one narrow window in every bay; 'end': end wall with one row of windows near its first end (photo of JTMK)
   // gal = depth of the open gallery in front of the wall: it gets lamps under every ceiling, two bays apart, and the shader their light
-  const wall = (pts, side, top, fl, sh, style, gal = 0) => {
+  const wall = (pts, side, top, fl, sh, style, gal = 0, ribs = false) => {
+    const slim = style === 'slim', end = style === 'end';
+    if (slim) style = 'win';
+    if (end) {                                                                     // cut into bays, so that only one of them carries windows
+      const [p, q] = [pts[0], pts[pts.length - 1]], n = Math.max(3, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3.2));
+      pts = Array.from({ length: n + 1 }, (_, i) => [p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n]);
+    }
     const len = [0];
     for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const L = len[len.length - 1], bays = Math.max(1, Math.round(L / 3.2)), u0 = 1 + 40 * wallNo++ + (gal ? 2000 : 0), h = fl * sh;
+    const L = len[len.length - 1], bays = Math.max(1, Math.round(L / 3.2)), u0 = 1 + 40 * wallNo++ + (gal ? 2000 : slim ? 4000 : 0), h = fl * sh;
     for (let i = 1; i < pts.length; i++) {
       const [p, q] = [pts[i - 1], pts[i]], d = len[i] - len[i - 1], out = [side * (q[1] - p[1]) / d, 0, -side * (q[0] - p[0]) / d];
-      const ua = style === 'win' ? u0 + len[i - 1] / L * bays : 0, ub = style === 'win' ? u0 + len[i] / L * bays : 0;
+      const win = style === 'win' || end && i === 2, ua = win ? u0 + len[i - 1] / L * bays : 0, ub = win ? u0 + len[i] / L * bays - (end ? 0.001 : 0) : 0;
       quad(wallMat, [[p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], [p[0], h, p[1]]], out, [[ua, 1], [ub, 1], [ub, 1 - fl], [ua, 1 - fl]]);
       const tp = Math.max(top(...p), h), tq = Math.max(top(...q), h);             // plain wall up to the roof
       if (tp > h + 0.02 || tq > h + 0.02) quad(wallMat, [[p[0], h, p[1]], [q[0], h, q[1]], [q[0], tq, q[1]], [p[0], tp, p[1]]], out, [[0, 1 - fl], [0, 1 - fl], [0, 1 - fl - (tq - h) / sh], [0, 1 - fl - (tp - h) / sh]]);
@@ -309,14 +321,14 @@ export function makeKit(B, M, wallMat, ringRoof) {
       const [p, q] = [pts[j - 1], pts[j]], d = len[j] - len[j - 1], t = (s - len[j - 1]) / d, ox = side * (q[1] - p[1]) / d, oz = -side * (q[0] - p[0]) / d;
       for (let f = 1; f <= fl; f++) B.box(M.lampTube, 1.2, 0.06, 0.13, p[0] + (q[0] - p[0]) * t + ox * gal / 2, f * sh - 0.26, p[1] + (q[1] - p[1]) * t + oz * gal / 2, 0, Math.atan2(ox, oz));
     }
-    // white uprights at both ends and every fourth bay
-    const n = style === 'win' ? Math.max(1, Math.round(bays / 4)) : 1;
+    // white uprights at both ends and every fourth bay, or at every bay
+    const n = style === 'win' ? ribs ? bays : Math.max(1, Math.round(bays / 4)) : 1;
     for (let i = 0; i <= n; i++) {
       const s = Math.min(L - 0.22, Math.max(0.22, L * i / n));
       let j = 1; while (j < len.length - 1 && len[j] < s) j++;
       const t = (s - len[j - 1]) / (len[j] - len[j - 1]), p = pts[j - 1], q = pts[j], d = len[j] - len[j - 1];
       const x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t, ox = side * (q[1] - p[1]) / d, oz = -side * (q[0] - p[0]) / d, y = Math.max(h, top(x, z));
-      B.box(M.whiteWall, 0.42, y, 0.16, x + ox * 0.06, y / 2, z + oz * 0.06, 0, Math.atan2(ox, oz));
+      B.box(M.whiteWall, ribs ? 0.32 : 0.42, y, ribs ? 0.24 : 0.16, x + ox * (ribs ? 0.1 : 0.06), y / 2, z + oz * (ribs ? 0.1 : 0.06), 0, Math.atan2(ox, oz));
     }
   };
   // projecting strip between two points: front, top and underside
@@ -360,7 +372,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
     // fascia and gutter all round
     const edge = (P, Q, out) => {
       const o = (p, y) => [p[0] + out[0] * 0.03, p[1] + y, p[2] + out[2] * 0.03];
-      quad(M.whiteWall, [o(P, -0.2), o(Q, -0.2), o(Q, 0.12), o(P, 0.12)], out);
+      quad(M.redFascia, [o(P, -0.2), o(Q, -0.2), o(Q, 0.12), o(P, 0.12)], out);                 // red edge, as in the photos
       quad(M.whiteWall, [o(P, -0.2), o(Q, -0.2), o(Q, 0.02), o(P, 0.02)], [-out[0], 0, -out[2]]);
     };
     for (let i = 1; i < As.length; i++) for (const [r, d] of [[R[0], -1], [R[R.length - 1], 1]]) {
@@ -401,10 +413,10 @@ function buildWing(kit, w) {
   const { M, B } = kit, H = heightOf(w), h = w.fl * w.sh;
   const top = (x, z) => H((Math.atan2(z - O.z, x - O.x) / RAD + 360) % 360, Math.hypot(x - O.x, z - O.z));
   const ri = w.inn === 'gal' ? w.r0 + GAL : w.r0, ro = w.out === 'gal' ? w.r1 - GAL : w.r1;
-  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : 'win', w.inn === 'gal' ? GAL : 0);
-  if (w.out) kit.wall(arc(w.a0, w.a1, ro), 1, top, w.fl, w.sh, w.out === 'blank' ? 'blank' : 'win', w.out === 'gal' ? GAL : 0);
+  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : w.slim ? 'slim' : 'win', w.inn === 'gal' ? GAL : 0, w.inn === 'win');
+  if (w.out) kit.wall(arc(w.a0, w.a1, ro), 1, top, w.fl, w.sh, w.out === 'blank' ? 'blank' : 'win', w.out === 'gal' ? GAL : 0, w.out === 'win');
   const cut = [ri, ...(w.roof === 'duo' ? [(w.r0 + w.r1) / 2] : []), ro];
-  if (w.s0) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.s0);
+  if (w.s0) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.slim ? 'end' : w.s0);
   if (w.s1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1);
   if (w.roof === 'flat') {
     const I = arc(w.a0, w.a1, ri), O = I.map((_, i) => at(w.a0 + (w.a1 - w.a0) * i / (I.length - 1), ro));
@@ -417,7 +429,7 @@ function buildWing(kit, w) {
     if (w.s1) kit.band(M.creamWall, I[I.length - 1], O[O.length - 1], [-Math.sin(w.a1 * RAD), 0, Math.cos(w.a1 * RAD)], h - 0.1, h + 0.95, 0.06, 0.18);
     return;
   }
-  kit.roof(w, H, { oi: w.inn ? 1.0 : 0, oo: w.out ? 1.35 : 0, oe: w.s0 && w.s1 ? 0.6 : 0.1, lift: w.inn && w.out ? 0.1 : 0.04 });
+  kit.roof(w, H, { oi: w.inn ? w.inn === 'win' ? 1.5 : 1.0 : 0, oo: w.out ? 1.35 : 0, oe: w.s0 && w.s1 ? 0.6 : 0.1, lift: w.inn && w.out ? 0.1 : 0.04 });
 
   for (const [side, edge, back, dir] of [['inn', w.r0, ri, -1], ['out', w.r1, ro, 1]]) {
     if (w[side] === 'gal') {                                                      // open corridors one above the other, facing the courtyard
@@ -441,10 +453,12 @@ function buildWing(kit, w) {
       for (const [a, s] of [[w.a0, -1], [w.a1, 1]]) for (let f = 1; f < w.fl; f++) kit.parapet(at(a, back), at(a, edge), [-s * Math.sin(a * RAD), 0, s * Math.cos(a * RAD)], f * w.sh);
     }
     if (w[side] && w.roof !== 'gable') {                                          // steel struts under the eaves
-      const n = Math.max(2, Math.round((w.a1 - w.a0) * RAD * edge / 4.8)), over = dir > 0 ? 1.2 : 0.85;
+      const n = Math.max(2, Math.round((w.a1 - w.a0) * RAD * edge / 3.2)), over = dir > 0 ? 1.2 : w.inn === 'win' ? 1.35 : 0.85;   // one V of thin bars above every upright
       for (let i = 0; i <= n; i++) {
         const a = w.a0 + (w.a1 - w.a0) * Math.min(0.995, Math.max(0.005, i / n)), [x0, z0] = at(a, edge), [x1, z1] = at(a, edge + dir * over);
-        B.bar(M.steelPost, [x0, H(a, edge) - 1.05, z0], [x1, H(a, edge + dir * over) + 0.02, z1], 0.07);
+        const [xm, zm] = at(a, edge + dir * over * 0.42), foot = [x0, H(a, edge) - 1.05, z0];
+        B.bar(M.steelDark, foot, [x1, H(a, edge + dir * over) + 0.02, z1], 0.06);
+        B.bar(M.steelDark, foot, [xm, H(a, edge + dir * over * 0.42) + 0.02, zm], 0.05);
       }
     }
   }
