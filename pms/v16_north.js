@@ -7,7 +7,7 @@
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
 import { frame, eachTriangle, airUnit } from 'pms/v16_quarters.js';
-import { kerbLine, mergeInto } from 'pms/v16_carpark.js';
+import { kerbLine } from 'pms/v16_carpark.js';
 
 const RAD = Math.PI / 180;
 const BLOCKS = [
@@ -62,7 +62,7 @@ export function placeNorthProps(S, buf) {
   }
 }
 
-export function buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool }) {
+export function buildNorthBlocks(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool }) {
   root.updateMatrixWorld(true);
   for (const name of ['Life_Entrances', 'Walkways']) eachTriangle(root, name, (x, z) => !inArea(x, z, 1.5));   // porches and covered walks of the old blocks
   splitKerb(root, KERB);
@@ -98,12 +98,11 @@ export function buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette,
   kerbLine(B, M, [LANE[1], LANE[2], LANE[3]]);
 
   // cars in front of the shutters and beside Building_02
-  const temp = new THREE.Group(), cars = makeCarPalette(patch, K);
+  const temp = new THREE.Group();
   for (const [i, u, v, n] of [[0, 7, -7.2, 4], [0, 13, -7, 9], [1, 1, 19.4, 6], [2, -13.6, -13, 3], [2, 15.6, -13.4, 11]]) {
     const F = FR[i][1], [x, z] = F.P(u, v);
-    addParkedCar(temp, x, -z, -(BLOCKS[i].at[2] + (i === 1 ? 0 : 90)) * RAD, n, M, cars);
+    addParkedCar(temp, x, -z, -(BLOCKS[i].at[2] + (i === 1 ? 0 : 90)) * RAD, n);
   }
-  mergeInto(B, temp);
   for (const [x, z] of [[235, -426.5], [252.5, -417.5], [286.5, -395]]) {
     B.rod(M.steelDark, [x, 0, z], [x, 6.2, z], 0.09, 8);
     B.box(M.steelDark, 2, 0.09, 0.12, x, 6.18, z);

@@ -80,7 +80,7 @@ export function buildAkademik(root, M, patch, K, H) {
 
   const lot = new THREE.Group();
   lot.name = 'V16_CafeAkademik_CarPark';
-  buildLot(lot, M, makeBatch, H.addParkedCar, H.makeCarPalette(patch, K));
+  buildLot(lot, M, makeBatch, H.addParkedCar);
   root.add(lot);
   // marks the strip the lane and the lot open onto: the old kerbs and drains across it go (see clearOldPartsInside)
   const strip = new THREE.Object3D(), mid = fromJkm(17, 52.6);
@@ -301,7 +301,7 @@ function furnish(B, M, kit) {
 }
 
 // Asphalt between the hall and JKM: the forecourt, parking along the curve and a small lot beside Dewan Besar
-function buildLot(lot, M, makeBatch, addParkedCar, cars) {
+function buildLot(lot, M, makeBatch, addParkedCar) {
   const g = new THREE.Group();                                             // same axes as JKM
   g.position.set(JKM.x, 0, JKM.z); g.rotation.y = -0.5585;
   const B = makeBatch(), TOP = 0.13, EDGE = R1 + 2.2;
@@ -333,7 +333,7 @@ function buildLot(lot, M, makeBatch, addParkedCar, cars) {
 
   // bays: along the curve where the strip is narrow, square to it at the east end, and a row beside Dewan Besar
   const line = (x, z, w, d, ry) => B.box(M.canvas, w, 0.02, d, x, TOP + 0.006, z, 0, ry);
-  const carAt = (x, z, ry, n) => { const [wx, wz] = fromJkm(x, z); addParkedCar(lot, wx, -wz, ry, n, M, cars); };
+  const carAt = (x, z, ry, n) => { const [wx, wz] = fromJkm(x, z); addParkedCar(lot, wx, -wz, ry, n); };
   const tangent = (a) => -(a + 90) * RAD + 0.5585;
   let n = 3;
   for (const [p, q] of [[292.2, 299.4], [303.6, 311.4]]) {

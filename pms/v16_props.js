@@ -1,6 +1,6 @@
 // v16 | Clean procedural architectural-viz 3D replacements for ALL crumpled/decimated Tripo AI prototypes in protos.glb!
-// Upgrades 914+ campus props (cars, MPVs, bus, 166 streetlamps, 119 coconut palms, 176 students,
-// 155 motorcycles, 154 shrubs, 34 park benches, 17 bins, 4 wakaf gazebos, 1 bus shelter)
+// Builds the simple campus props (bus, 166 streetlamps,
+// 34 park benches, 17 bins, 4 wakaf gazebos, 1 bus shelter)
 // merged cleanly by material via mergeGeometries for ultra-low GPU draw calls & crisp 1.75 m Walk Mode close-ups.
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { mergeGeometries } from 'pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -72,111 +72,24 @@ function createBuilder() {
 }
 
 // -----------------------------------------------------------------------------
-// 1. Sculpted Malaysian Hatchback / MPV / Campus Coach Bus (aligned +Z front, y=0 tires)
+// 1. Campus coach (front +Z, tyres at y=0). The cars and motorcycles are made in Blender: blender/scripts/vehicles_build.py
 // -----------------------------------------------------------------------------
-export function buildSculptedVehicle(kind, mats) {
+function buildBus(mats) {
   const B = createBuilder();
-  const isMpv = kind === 'mpv';
-  const isBus = kind === 'bus';
-
-  if (isBus) {
-    const W = 2.48, L = 9.80;
-    B.addBox(W, 2.38, L, mats.body, 0, 1.66, 0);
-    B.addBox(W + 0.04, 0.34, L + 0.06, mats.trim, 0, 0.56, 0);
-    B.addBox(W + 0.06, 0.24, L * 0.94, mats.accent, 0, 1.18, 0);
-    B.addBox(W + 0.05, 1.06, L * 0.86, mats.glass, 0, 2.12, 0.15);
-    B.addBox(W * 0.92, 1.12, 0.10, mats.glass, 0, 2.08, L * 0.50);
-    B.addBox(W * 0.64, 0.32, 3.4, mats.rim, 0, 2.98, -0.4);
-    B.addBox(W * 0.82, 0.20, 0.08, mats.head, 0, 0.86, L * 0.504);
-    B.addBox(W * 0.82, 0.22, 0.08, mats.tail, 0, 0.92, -L * 0.504);
-    for (const wz of [-3.0, 2.9]) for (const wx of [-W * 0.46, W * 0.46]) {
-      B.addCyl(0.46, 0.46, 0.30, 16, mats.trim, wx, 0.46, wz, 0, 0, Math.PI * 0.5);
-      B.addCyl(0.26, 0.26, 0.33, 12, mats.rim, wx, 0.46, wz, 0, 0, Math.PI * 0.5);
-    }
-    return B.build('V16_Bus');
+  const W = 2.48, L = 9.80;
+  B.addBox(W, 2.38, L, mats.body, 0, 1.66, 0);
+  B.addBox(W + 0.04, 0.34, L + 0.06, mats.trim, 0, 0.56, 0);
+  B.addBox(W + 0.06, 0.24, L * 0.94, mats.accent, 0, 1.18, 0);
+  B.addBox(W + 0.05, 1.06, L * 0.86, mats.glass, 0, 2.12, 0.15);
+  B.addBox(W * 0.92, 1.12, 0.10, mats.glass, 0, 2.08, L * 0.50);
+  B.addBox(W * 0.64, 0.32, 3.4, mats.rim, 0, 2.98, -0.4);
+  B.addBox(W * 0.82, 0.20, 0.08, mats.head, 0, 0.86, L * 0.504);
+  B.addBox(W * 0.82, 0.22, 0.08, mats.tail, 0, 0.92, -L * 0.504);
+  for (const wz of [-3.0, 2.9]) for (const wx of [-W * 0.46, W * 0.46]) {
+    B.addCyl(0.46, 0.46, 0.30, 16, mats.trim, wx, 0.46, wz, 0, 0, Math.PI * 0.5);
+    B.addCyl(0.26, 0.26, 0.33, 12, mats.rim, wx, 0.46, wz, 0, 0, Math.PI * 0.5);
   }
-
-  const W = isMpv ? 1.78 : 1.72;
-  const L = isMpv ? 4.44 : 3.92;
-  const hL = L * 0.5;
-  const bodyW = W - 0.14;
-  const prof = new THREE.Shape();
-  if (isMpv) {
-    prof.moveTo(-hL + 0.08, 0.32);
-    prof.lineTo(hL - 0.10, 0.32);
-    prof.quadraticCurveTo(hL + 0.02, 0.44, hL - 0.04, 0.72);
-    prof.quadraticCurveTo(hL - 0.14, 0.96, hL - 0.84, 1.04);
-    prof.lineTo(hL - 1.56, 1.60);
-    prof.lineTo(-hL + 0.46, 1.64);
-    prof.quadraticCurveTo(-hL + 0.16, 1.58, -hL + 0.04, 0.98);
-    prof.lineTo(-hL + 0.02, 0.46);
-    prof.closePath();
-  } else {
-    prof.moveTo(-hL + 0.08, 0.30);
-    prof.lineTo(hL - 0.10, 0.30);
-    prof.quadraticCurveTo(hL + 0.02, 0.42, hL - 0.04, 0.68);
-    prof.quadraticCurveTo(hL - 0.14, 0.90, hL - 0.88, 0.96);
-    prof.lineTo(hL - 1.52, 1.46);
-    prof.lineTo(-hL + 0.68, 1.48);
-    prof.quadraticCurveTo(-hL + 0.24, 1.42, -hL + 0.06, 0.92);
-    prof.lineTo(-hL + 0.02, 0.44);
-    prof.closePath();
-  }
-  const bodyGeo = new THREE.ExtrudeGeometry(prof, {
-    depth: bodyW, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.055, bevelSegments: 2,
-  });
-  bodyGeo.translate(0, 0, -bodyW * 0.5);
-  bodyGeo.rotateY(-Math.PI * 0.5);
-  B.add(bodyGeo, mats.body);
-  bodyGeo.dispose();
-
-  // Wraparound tinted glass greenhouse protruding cleanly past upper cabin shell
-  const gProf = new THREE.Shape();
-  if (isMpv) {
-    gProf.moveTo(-hL + 0.08, 1.02);
-    gProf.lineTo(hL - 0.82, 1.04);
-    gProf.lineTo(hL - 1.50, 1.57);
-    gProf.lineTo(-hL + 0.44, 1.60);
-    gProf.lineTo(-hL + 0.06, 1.04);
-    gProf.closePath();
-  } else {
-    gProf.moveTo(-hL + 0.10, 0.96);
-    gProf.lineTo(hL - 0.86, 0.98);
-    gProf.lineTo(hL - 1.48, 1.44);
-    gProf.lineTo(-hL + 0.62, 1.46);
-    gProf.lineTo(-hL + 0.08, 0.98);
-    gProf.closePath();
-  }
-  const glassW = W - 0.01;
-  const glassGeo = new THREE.ExtrudeGeometry(gProf, {
-    depth: glassW, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 1,
-  });
-  glassGeo.translate(0, 0, -glassW * 0.5);
-  glassGeo.rotateY(-Math.PI * 0.5);
-  B.add(glassGeo, mats.glass);
-  glassGeo.dispose();
-
-  const pilY = isMpv ? 1.31 : 1.21;
-  const pilH = isMpv ? 0.54 : 0.45;
-  B.addBox(W + 0.05, pilH, 0.13, mats.trim, 0, pilY, isMpv ? 0.12 : -0.04);
-  if (isMpv) B.addBox(W + 0.05, pilH, 0.13, mats.trim, 0, pilY, -1.02);
-  B.addBox(W - 0.14, 0.08, isMpv ? 2.40 : 1.72, mats.body, 0, isMpv ? 1.63 : 1.47, isMpv ? -0.45 : -0.34);
-  B.addBox(W + 0.03, 0.09, L * 0.54, mats.trim, 0, 0.34, 0);
-  B.addBox(W * 0.62, 0.25, 0.12, mats.trim, 0, 0.54, hL + 0.04);
-  B.addBox(W * 0.54, 0.055, 0.14, mats.rim, 0, 0.64, hL + 0.06);
-  B.addBox(0.48, 0.12, 0.08, mats.trim, 0, 0.54, -hL - 0.04);
-  for (const sx of [-1, 1]) {
-    B.addBox(0.20, 0.11, 0.15, mats.body, sx * (W * 0.5 + 0.07), isMpv ? 1.07 : 1.00, hL - 1.12);
-    B.addBox(0.36, 0.16, 0.12, mats.head, sx * (W * 0.35), isMpv ? 0.72 : 0.68, hL + 0.02);
-    B.addBox(0.34, isMpv ? 0.36 : 0.22, 0.12, mats.tail, sx * (W * 0.36), isMpv ? 0.90 : 0.80, -hL - 0.01);
-  }
-  const wRad = isMpv ? 0.32 : 0.295;
-  const axleZ = isMpv ? 1.38 : 1.24;
-  for (const wz of [-axleZ, axleZ]) for (const wx of [-W * 0.45, W * 0.45]) {
-    B.addCyl(wRad, wRad, 0.21, 16, mats.trim, wx, wRad, wz, 0, 0, Math.PI * 0.5);
-    B.addCyl(wRad * 0.58, wRad * 0.58, 0.23, 12, mats.rim, wx, wRad, wz, 0, 0, Math.PI * 0.5);
-  }
-  return B.build('V16_Car_' + kind);
+  return B.build('V16_Bus');
 }
 
 // -----------------------------------------------------------------------------
@@ -230,40 +143,6 @@ function buildParkBench(mats) {
     B.addBox(W, 0.105, 0.038, mats.wood, 0, 0.58 + i * 0.135, -0.25 - i * 0.028, -0.20, 0, 0);
   }
   return B.build('P_PROTO_bench');
-}
-
-// -----------------------------------------------------------------------------
-// 6. Sleek Malaysian Kapcai / Scooter Motorcycle (L=1.78 along Z, H=1.05, W=0.70)
-// -----------------------------------------------------------------------------
-function buildMotorcycle(mats) {
-  const B = createBuilder();
-  // Front & rear rubber tires + silver alloy rims
-  for (const wz of [-0.58, 0.60]) {
-    B.addCyl(0.28, 0.28, 0.11, 16, mats.trim, 0, 0.28, wz, 0, 0, Math.PI * 0.5);
-    B.addCyl(0.17, 0.17, 0.125, 12, mats.rim, 0, 0.28, wz, 0, 0, Math.PI * 0.5);
-  }
-  // Angled telescopic front forks + rear swingarm + engine block + chrome exhaust muffler
-  for (const sx of [-0.09, 0.09]) {
-    B.addCyl(0.024, 0.024, 0.64, 8, mats.rim, sx, 0.56, 0.48, -0.34, 0, 0);
-  }
-  B.addBox(0.22, 0.24, 0.44, mats.trim, 0, 0.34, 0.02);
-  B.addCyl(0.048, 0.056, 0.72, 10, mats.rim, 0.16, 0.30, -0.26, Math.PI * 0.5 - 0.18, 0, 0);
-  // Painted kapcai leg shield, front mudguard & rear side cowling (tinted per motorbike!)
-  B.addBox(0.42, 0.52, 0.14, mats.body, 0, 0.62, 0.34, -0.26, 0, 0);
-  B.addBox(0.26, 0.22, 0.88, mats.body, 0, 0.60, -0.24, -0.10, 0, 0);
-  B.addBox(0.16, 0.10, 0.34, mats.body, 0, 0.50, 0.60, 0.25, 0, 0);
-  // Contoured black two-seater saddle
-  B.addBox(0.25, 0.12, 0.74, mats.trim, 0, 0.76, -0.16, -0.05, 0, 0);
-  // Handlebar, headlamp cowl, mirrors, headlight & taillight
-  B.addBox(0.68, 0.045, 0.045, mats.trim, 0, 0.94, 0.34);
-  B.addBox(0.24, 0.18, 0.18, mats.body, 0, 0.93, 0.38);
-  B.addBox(0.18, 0.12, 0.06, mats.head, 0, 0.92, 0.48);
-  B.addBox(0.16, 0.11, 0.06, mats.tail, 0, 0.72, -0.70);
-  for (const sx of [-0.26, 0.26]) {
-    B.addCyl(0.012, 0.012, 0.14, 6, mats.trim, sx, 1.00, 0.34, 0, 0, -sx * 0.5);
-    B.addBox(0.09, 0.06, 0.03, mats.trim, sx * 1.15, 1.06, 0.34);
-  }
-  return B.build('P_PROTO_motorcycle');
 }
 
 // -----------------------------------------------------------------------------
@@ -341,10 +220,7 @@ export function upgradeAllCampusPrototypes(protoRoot) {
   };
 
   const mats = {
-    // Cars / bus / bikes
-    carBody: mk({ color: 0xffffff, roughness: 0.26, metalness: 0.28 }, false),
-    mpvBody: mk({ color: 0xffffff, roughness: 0.26, metalness: 0.28 }, false),
-    bikeBody: mk({ color: 0xffffff, roughness: 0.28, metalness: 0.30 }, false),
+    // Bus
     busBody: mk({ color: 0xf0eee8, roughness: 0.34, metalness: 0.18 }, true),
     glass: mk({ color: 0x1b2630, roughness: 0.12, metalness: 0.35 }, true, { v16NoShadow: true }),
     trim: mk({ color: 0x1b1d20, roughness: 0.86, metalness: 0.06 }, true),
@@ -376,12 +252,9 @@ export function upgradeAllCampusPrototypes(protoRoot) {
     parent.add(cleanGroup);
   };
 
-  replaceProto('P_PROTO_car_hatchback', buildSculptedVehicle('hatch', { ...mats, body: mats.carBody }));
-  replaceProto('P_PROTO_car_mpv', buildSculptedVehicle('mpv', { ...mats, body: mats.mpvBody }));
-  replaceProto('P_PROTO_bus', buildSculptedVehicle('bus', { ...mats, body: mats.busBody }));
+  replaceProto('P_PROTO_bus', buildBus({ ...mats, body: mats.busBody }));
   replaceProto('P_SM_StreetLamp', buildStreetLamp(mats));
   replaceProto('P_PROTO_bench', buildParkBench(mats));
-  replaceProto('P_PROTO_motorcycle', buildMotorcycle({ ...mats, body: mats.bikeBody }));
   replaceProto('P_PROTO_wakaf_gazebo', buildWakafGazebo(mats));
   replaceProto('P_PROTO_bus_shelter', buildBusShelter(mats));
   replaceProto('P_PROTO_bin', buildWheelieBin(mats));

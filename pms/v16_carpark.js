@@ -39,12 +39,6 @@ export function kerbLine(B, M, line, h = 0.24) {
     for (let j = 0; j < m; j++) B.box(k++ % 2 ? M.steelDark : M.whiteWall, L / m, h, 0.22, x + dx * (j + 0.5) / m, h / 2, z + dz * (j + 0.5) / m, 0, Math.atan2(-dz, dx));
   }
 }
-// all the cars of a group in one mesh per material
-export function mergeInto(B, temp) {
-  temp.updateMatrixWorld(true);
-  temp.traverse((o) => { if (o.isMesh) B.put(o.material, o.geometry.clone(), o.matrixWorld); });
-}
-
 // Trees and cars that stood on the grass where the lots and the fence are now
 export function placeCarParkProps(S, buf) {
   const to = [[-55.9, 32.7, -82, 47], [-45.9, 32, -62, 50.5], [-74.9, 32.3, -76, 38.5], [-93.2, 33.5, -88, 45.5],
@@ -63,7 +57,7 @@ export function placeCarParkProps(S, buf) {
   }
 }
 
-export function buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, eachTriangle }) {
+export function buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, eachTriangle }) {
   root.updateMatrixWorld(true);
   moveFenceLine(root);
   eachTriangle(root, 'Life_CarParks', (x, z) => { const [u, v] = toLot(x, z); return !(u > -36 && u < -18 && v > 50 && v < 61); });
@@ -75,7 +69,7 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette,
   const g = new THREE.Group();
   g.name = 'V16_Gate_CarPark';
   g.position.set(O.x, 0, O.z); g.rotation.y = Math.atan2(S0, C);            // local x = u, z = v
-  const B = makeBatch(), cars = makeCarPalette(patch, K);
+  const B = makeBatch();
 
   for (const p of [OUTER, INNER]) {
     const geo = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([u, v]) => new THREE.Vector2(u, -v))), { depth: 0.12, bevelEnabled: false });
@@ -90,8 +84,8 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette,
 
   // bays, some of them free
   const line = (u, v, w, d) => B.box(M.canvas, w, 0.02, d, u, TOP + 0.006, v);
-  const temp = new THREE.Group();
-  const car = (u, v, ry, n) => addParkedCar(temp, u, -v, ry, n, M, cars);
+  const temp = new THREE.Group(); g.add(temp);          // the cars' places are in the lot's own axes
+  const car = (u, v, ry, n) => addParkedCar(temp, u, -v, ry, n);
   let n = 5;
   for (const r of ROWS) {
     const mid = (r.v[0] + r.v[1]) / 2;
@@ -110,7 +104,6 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette,
     line(u - s * 0.4, v, 1.7, 0.16);
     for (const e of [-1, 1]) B.box(M.canvas, 0.95, 0.02, 0.16, u + s * 0.75, TOP + 0.006, v + e * 0.3, 0, s * e * 0.7);
   }
-  mergeInto(B, temp);
 
   for (const [u, v] of [[-82, 31.9], [-57, 31.9], [-32, 31.9], [-57.8, 44.5]]) {
     B.rod(M.steelDark, [u, 0, v], [u, 6.2, v], 0.09, 8);
@@ -422,7 +415,7 @@ export function buildPonds(root, M, { eachTriangle }) {
   root.add(pg);
 }
 
-export function buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle }) {
+export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle }) {
   buildPonds(root, M, { eachTriangle });
   const g = new THREE.Group(), B = makeBatch(), TOP = 0.22;
   g.name = 'V16_Garden';
@@ -468,11 +461,10 @@ export function buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addP
   kerbLine(B, M, [along(4.9), along(41.8)], 0.36);
   kerbLine(B, M, [along(44.2), sw, se], 0.36);
   kerbLine(B, M, GLOT.slice(2, 8), 0.36);
-  const ry = Math.atan2(D[0], D[1]), temp = new THREE.Group(), cars = makeCarPalette(patch, K);
+  const ry = Math.atan2(D[0], D[1]), temp = new THREE.Group();
   temp.position.y = TOP - 0.13;
   for (let i = 0; i <= 13; i++) { const [x, z] = along(6.4 + i * 2.6, 2.6); B.box(M.canvas, 4.7, 0.02, 0.1, x, TOP + 0.006, z, 0, ry); }
-  for (const [i, n] of [[1, 5], [2, 14], [6, 9], [10, 22]]) { const [x, z] = along(7.7 + i * 2.6, 2.6); addParkedCar(temp, x, -z, ry + (n % 2 ? Math.PI : 0), n, M, cars); }
-  mergeInto(B, temp);
+  for (const [i, n] of [[1, 5], [2, 14], [6, 9], [10, 22]]) { const [x, z] = along(7.7 + i * 2.6, 2.6); addParkedCar(temp, x, -z, ry + (n % 2 ? Math.PI : 0), n); }
 
   // the kerb of the road again, now with the ways in
   eachTriangle(root, 'Kerbs', (x, z) => !(z > 2.6 && z < 90.8 && GKERB.slice(1).some(([c, d], i) => { const [a, b] = GKERB[i]; return z >= b - 0.3 && z <= d + 0.3 && Math.abs(x - (a + (c - a) * (z - b) / (d - b))) < 0.45; })));
@@ -503,16 +495,15 @@ export function buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addP
     B.box(M.canvas, 0.1, 0.02, 4.7, lx, 0.136, lz, 0, sRy);
     if (i < 6 && [0, 1, 3, 4, 5].includes(i)) {
       const cx = sx0 + sux * (t + 1.37) + snx * 2.4, cz = sz0 + suz * (t + 1.37) + snz * 2.4;
-      addParkedCar(piCars, cx, -cz, sRy + (i % 2 ? Math.PI / 2 : -Math.PI / 2), [3, 6, 0, 10, 1, 14][i], M, cars);
+      addParkedCar(piCars, cx, -cz, sRy + (i % 2 ? Math.PI / 2 : -Math.PI / 2), [3, 6, 0, 10, 1, 14][i]);
     }
   }
   // North row: 4 bays along z = 117.6..122.3 (clear of walk route 707<->394)
   for (let i = 0; i <= 4; i++) {
     const bx = 70.0 + i * 2.65;
     B.box(M.canvas, 0.1, 0.02, 4.7, bx, 0.136, 120.0);
-    if (i < 4 && [0, 2, 3].includes(i)) addParkedCar(piCars, bx + 1.32, -120.0, i % 2 ? Math.PI / 2 : -Math.PI / 2, [2, 0, 8, 13][i], M, cars);
+    if (i < 4 && [0, 2, 3].includes(i)) addParkedCar(piCars, bx + 1.32, -120.0, i % 2 ? Math.PI / 2 : -Math.PI / 2, [2, 0, 8, 13][i]);
   }
-  mergeInto(B, piCars);
   B.rod(M.steelDark, [75.8, 0, 139.6], [75.8, 6.2, 139.6], 0.09, 8);
   B.box(M.steelDark, 2, 0.09, 0.12, 75.8, 6.18, 139.6);
   for (const s of [-0.85, 0.85]) B.box(M.lampTube, 0.42, 0.08, 0.18, 75.8 + s, 6.12, 139.6);

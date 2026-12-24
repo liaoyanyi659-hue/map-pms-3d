@@ -2,7 +2,6 @@
 // Applied cleanly onto decoded campus.glb + instances.bin in Three.js Y-up metre space.
 // Blender ground (bx, by) <-> Three.js (x = bx, z = -by, y = height).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
-import { buildSculptedVehicle } from 'pms/v16_props.js';
 import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock, placeRingProps, HUB } from 'pms/v16_ring.js';
 import { buildQuarters, placeQuartersProps, eachTriangle } from 'pms/v16_quarters.js';
 import { buildPool, placePoolProps } from 'pms/v16_pool.js';
@@ -1022,30 +1021,26 @@ function fixJPH(root, M, patch, K) {
   jph.add(g);
 }
 
-// Shared realistic Malaysian low-poly parked car helper (uses unified sculpted builder from v16_props.js!)
-function makeCarPalette(patch, K) {
-  const carColors = [0xe4e8ec, 0xf2f4f6, 0x6c747e, 0x263b58, 0x86262a, 0x383f45, 0xbec5cc];
-  const bodies = carColors.map((col) => {
-    const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.28, metalness: 0.28 });
-    patch(m, { kind: K.GENERIC });
-    return m;
-  });
-  const mkP = (opts) => { const m = new THREE.MeshStandardMaterial(opts); patch(m, { kind: K.GENERIC }); return m; };
-  bodies._shared = {
-    glass: mkP({ color: 0x1b2630, roughness: 0.12, metalness: 0.35 }),
-    trim: mkP({ color: 0x1b1d20, roughness: 0.86, metalness: 0.06 }),
-    rim: mkP({ color: 0xcad1d8, roughness: 0.28, metalness: 0.72 }),
-    head: mkP({ color: 0xf7f8fa, emissive: new THREE.Color(0xfff1cf), emissiveIntensity: 0.16, roughness: 0.18 }),
-    tail: mkP({ color: 0xb61c1c, emissive: new THREE.Color(0x881010), emissiveIntensity: 0.22, roughness: 0.24 }),
-  };
-  return bodies;
-}
-function addParkedCar(parent, bx, by, ry, seed, M, carMats) {
-  const kind = seed % 3 === 0 ? 'mpv' : 'hatch';
-  const cg = buildSculptedVehicle(kind, { ...carMats._shared, body: carMats[seed % carMats.length] });
-  cg.position.copy(b2t(bx, by, 0.13));
-  cg.rotation.y = ry + Math.PI * 0.5;
-  parent.add(cg);
+// Cars in the car parks. They are only written down here; patchInstancesBuffer puts them with the other cars, so that they share
+// the models made in Blender (data/protos.glb) and turn into simple ones far away. `parent` gives the height of the ground.
+const parked = [];
+function addParkedCar(parent, bx, by, ry, seed) { parked.push({ parent, at: b2t(bx, by, 0.13), ry: ry + Math.PI * 0.5, seed }); }
+function placeParkedCars(S, buf) {
+  const st = S.stride, m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  for (const kind of ['PROTO_car_hatchback', 'PROTO_car_mpv']) {
+    const list = parked.filter((c) => (c.seed % 3 === 0) === (kind === 'PROTO_car_mpv')), info = S.instances[kind], base = buf.length;
+    const out = new Float32Array(base + (info.count + list.length) * st);
+    out.set(buf); out.set(buf.subarray(info.offset, info.offset + info.count * st), base);
+    list.forEach((c, i) => {
+      c.parent.updateWorldMatrix(true, false);
+      m.compose(c.at, q.setFromAxisAngle(up, c.ry), s.setScalar(1)).premultiply(c.parent.matrixWorld).decompose(p, q, s);
+      out.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 1], base + (info.count + i) * st);
+    });
+    S.instances[kind] = { ...info, offset: base, count: info.count + list.length };
+    buf = out;
+  }
+  parked.length = 0;
+  return buf;
 }
 
 // Materials, stall-front painters, wall fans and the table unit that the cafeteria and Cafe Akademik have in common
@@ -2001,8 +1996,7 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
   };
 
   // Helper: realistic sculpted Malaysian parked car (silver, white, metallic grey, navy, burgundy)
-  const carMats = makeCarPalette(patch, K);
-  const addCar = (bx, by, ry, seed) => addParkedCar(g, bx, by, ry, seed, M, carMats);
+  const addCar = (bx, by, ry, seed) => addParkedCar(g, bx, by, ry, seed);
 
   // Row A: East roadside perpendicular bays (bx = 69.5..74.5, facing west toward Aisle 1; leaves room for the two sheds at by=-34..-12)
   let carSeed = 1;
@@ -2203,7 +2197,6 @@ function replaceKamsisCourtWithSeatingLawn(root, M) {
 function buildExtraCampusCarParks(root, M, patch, K) {
   const g = new THREE.Group();
   g.name = 'V16_Extra_CarParks';
-  const carMats = makeCarPalette(patch, K);
 
   const buildPolyLot = (poly, openEdgeIdx = -1) => {
     const sh = new THREE.Shape();
@@ -2254,7 +2247,7 @@ function buildExtraCampusCarParks(root, M, patch, K) {
   for (let by = 123.5; by <= 157.0; by += 2.75) {
     addStripe(-23.2, by, 4.8, 0.12, 0);
     if (by < 155.0 && (seed % 3 !== 0)) {
-      addParkedCar(g, -23.2, by + 1.38, 0, seed, M, carMats);
+      addParkedCar(g, -23.2, by + 1.38, 0, seed);
     }
     seed++;
   }
@@ -2263,7 +2256,7 @@ function buildExtraCampusCarParks(root, M, patch, K) {
   for (let by = 129.0; by <= 156.5; by += 2.75) {
     addStripe(-35.8, by, 4.8, 0.12, 0);
     if (by < 154.5 && (seed % 2 === 0)) {
-      addParkedCar(g, -35.8, by + 1.38, Math.PI, seed + 2, M, carMats);
+      addParkedCar(g, -35.8, by + 1.38, Math.PI, seed + 2);
     }
     seed++;
   }
@@ -2294,9 +2287,9 @@ function buildExtraCampusCarParks(root, M, patch, K) {
     addStripe(48.5, by, 4.8, 0.12, 0);
     addStripe(61.5, by, 4.8, 0.12, 0);
     if (by < 292.0) {
-      if (seed % 3 === 0) addParkedCar(g, 32.0, by + 1.38, 0, seed, M, carMats);
-      if (seed % 4 === 1) addParkedCar(g, 48.5, by + 1.38, Math.PI, seed + 1, M, carMats);
-      if (seed % 3 === 2) addParkedCar(g, 61.5, by + 1.38, Math.PI, seed + 2, M, carMats);
+      if (seed % 3 === 0) addParkedCar(g, 32.0, by + 1.38, 0, seed);
+      if (seed % 4 === 1) addParkedCar(g, 48.5, by + 1.38, Math.PI, seed + 1);
+      if (seed % 3 === 2) addParkedCar(g, 61.5, by + 1.38, Math.PI, seed + 2);
     }
     seed++;
   }
@@ -2358,7 +2351,7 @@ function upgradeAcademicAndWorkshops(root, M, patch, K) {
   let wallMat = null;
   jkm.traverse((o) => { if (o !== jkm && o.isMesh) { oldM.push(o); for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat ??= m; } });
   for (const m of oldM) m.parent?.remove(m);
-  buildJkm(root, jkm, wallMat, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool });
+  buildJkm(root, jkm, wallMat, M, patch, K, { makeBatch, addParkedCar, addWalkwaySegment, addGlowPool });
 }
 
 // Clean up colliding trees, street lamps, high ACs & Bizz Mall props inside instances.bin buffer before InstancedMesh build
@@ -3006,7 +2999,7 @@ export function patchInstancesBuffer(S, buf) {
   }
   placeKamsisProps(S, buf);
   placeJRKVProps(S, buf);
-  return placeJPHProps(S, buf);
+  return placeParkedCars(S, placeJPHProps(S, buf));
 }
 
 // Generic porches and walkway posts of the base model that run into halls you can now enter: take out the triangles
@@ -3051,7 +3044,7 @@ export function applyV16CampusFixes(root, patch, K) {
   // 15-Photo & Satellite 8-12 Campus Landmark Remakes & Full Car Parks
   upgradeMainGateAndEntryLawn(root, M, patch, K);
   buildDewan(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, roomMat, computeOBB, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
-  buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, makeCarPalette, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
+  buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
   remakeHEPandCentralHub(root, M);
   buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
   replaceKamsisCourtWithSeatingLawn(root, M);
@@ -3062,12 +3055,12 @@ export function applyV16CampusFixes(root, patch, K) {
   buildPusatIslamJPHCarPark(root, M, patch, K);
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
-  buildQuarters(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
+  buildQuarters(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   const hostelLook = buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
-  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool });
-  buildGateCarPark(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, eachTriangle });
-  buildGarden(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle });
-  buildNorthBlocks(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
+  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, addParkedCar, addWalkwaySegment, addGlowPool });
+  buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, eachTriangle });
+  buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle });
+  buildNorthBlocks(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
   buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addGlowPool });
 

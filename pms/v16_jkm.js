@@ -8,7 +8,7 @@
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
 import { frame, airUnit } from 'pms/v16_quarters.js';
-import { kerbLine, mergeInto } from 'pms/v16_carpark.js';
+import { kerbLine } from 'pms/v16_carpark.js';
 import { splitKerb } from 'pms/v16_north.js';
 
 const KEY = 'BLD_roof_054_jkm', T = 32, RAD = Math.PI / 180;
@@ -53,7 +53,7 @@ export function placeJkmProps(S, buf) {
   }
 }
 
-export function buildJkm(root, node, wall, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool }) {
+export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCar, addWalkwaySegment, addGlowPool }) {
   const g = new THREE.Group();
   g.name = 'V16_JKM_Halls';
   const B = makeBatch(), reds = new Map([FX, FZ].map((F) => {
@@ -132,8 +132,8 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, makeCarPale
   kerbLine(G, M, [at(-96, -34.6), at(-96, 2.4), at(-54.6, 2.4)]);
   kerbLine(G, M, [at(-96, -41.2), at(-96, -42), at(-60, -42), at(-60, -46.6)]);
   eastSide({ kit, root, G, M, box, slab, slope, post, poly, door });
-  const temp = new THREE.Group(), cars = makeCarPalette(patch, K), line = (x, z, w, d) => slab(M.canvas, w, 0.02, d, x, 0.138, z);
-  const car = (x, z, along, k) => { const [bx, by] = byXY(x, z); addParkedCar(temp, bx, by, -(T + (along ? 90 : 0)) * RAD, k, M, cars); };
+  const temp = new THREE.Group(), line = (x, z, w, d) => slab(M.canvas, w, 0.02, d, x, 0.138, z);
+  const car = (x, z, along, k) => { const [bx, by] = byXY(x, z); addParkedCar(temp, bx, by, -(T + (along ? 90 : 0)) * RAD, k); };
   for (let i = 0; i <= 10; i++) {
     const z = -29.5 + i * 2.7;
     line(-93.4, z, 4.8, 0.1); line(-73.6, z, 4.8, 0.1); line(-78.6, z, 4.8, 0.1);
@@ -156,7 +156,6 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, makeCarPale
     if ([0, 1, 3, 4, 6].includes(i)) car(68.3, z + 1.35, false, i + 6);
     if ([0, 2, 3, 5].includes(i)) car(95.4, z + 7.35, false, i + 3);
   }
-  mergeInto(G, temp);
   for (const [x, z] of [[-84, -43.2], [-66, 3.4], [-61.2, -43.2], [66.4, -18], [66.4, 15.9], [101.2, -4]]) {
     const [px, pz] = at(x, z);
     G.rod(M.steelDark, [px, 0, pz], [px, 6.2, pz], 0.09, 8);

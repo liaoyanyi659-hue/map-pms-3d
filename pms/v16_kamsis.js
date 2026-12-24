@@ -6,7 +6,7 @@ import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
 import { frame, hip, eachTriangle } from 'pms/v16_quarters.js';
 import { facade } from 'pms/v16_hostels.js';
-import { kerbLine, mergeInto } from 'pms/v16_carpark.js';
+import { kerbLine } from 'pms/v16_carpark.js';
 
 const BLOCKS = [{ k: 'BLD_roof_021_coop_mart', at: [183, 73, -20], shop: true }, { k: 'BLD_Building_28', at: [215, 53.5, -41] }];
 const BIZZ = { k: 'BLD_roof_023_parcel', at: [263.3, -6.7, 37] };
@@ -285,7 +285,7 @@ function shortenLane(root) {
   });
 }
 
-export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, makeCarPalette, addParkedCar, addWalkwaySegment, addGlowPool }) {
+export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, addParkedCar, addWalkwaySegment, addGlowPool }) {
   const S = signs(makeCanvasTex), post = new THREE.MeshStandardMaterial({ map: S.map, roughness: 0.6 });
   patch(post, { kind: K.GENERIC });
   for (const b of [...BLOCKS, BIZZ]) {
@@ -334,7 +334,7 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
   for (const l of LINES) for (let i = 1; i < l.length; i++) addWalkwaySegment(g, l[i - 1][0], -l[i - 1][1], l[i][0], -l[i][1], M, { bright: true, width: 2.35 });
   for (const [a, b] of HIGH) addWalkwaySegment(g, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, width: 2.6 });
 
-  const B = makeBatch(), cars = makeCarPalette(patch, K), temp = new THREE.Group(), TOP = 0.22;
+  const B = makeBatch(), temp = new THREE.Group(), TOP = 0.22;
   temp.position.y = TOP - 0.13;
   let n = 17;
   const pave = (p) => {
@@ -348,7 +348,7 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
     for (let i = 0; i < m; i++) {
       n = (n * 13 + 7) % 101;
       const t = t0 + (i + 0.5) * 2.6, o = depth / 2 + (n % 3 - 1) * 0.1;
-      if (n % 10 < full) addParkedCar(temp, a[0] + dx * t + nx * o, -(a[1] + dz * t + nz * o), ry + (n % 4 ? 0 : Math.PI), n, M, cars);
+      if (n % 10 < full) addParkedCar(temp, a[0] + dx * t + nx * o, -(a[1] + dz * t + nz * o), ry + (n % 4 ? 0 : Math.PI), n);
     }
   };
   for (const { edge, d, full } of APRONS) {
@@ -377,8 +377,7 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
   BLOK1.slice(1).forEach(([x, z], i) => { const [a, b] = BLOK1[i], L = Math.hypot(x - a, z - b); B.box(M.concreteLight, L + 0.5, 0.12, 1.5, (a + x) / 2, 0.06, (b + z) / 2, 0, Math.atan2(b - z, x - a)); });
   row([103, 189.9], [168, 189.9], 4.7, 3);
   row(MALL.P(22.6, 19), MALL.P(22.6, -9), 4.8, 6);
-  for (const [x, z, s] of [[148.7, 79.5, 31], [149.9, 88.6, 44]]) addParkedCar(temp, x, -z, Math.atan2(0.125, 0.992) - Math.PI / 2, s, M, cars);
-  mergeInto(B, temp);
+  for (const [x, z, s] of [[148.7, 79.5, 31], [149.9, 88.6, 44]]) addParkedCar(temp, x, -z, Math.atan2(0.125, 0.992) - Math.PI / 2, s);
 
   const kit = makeKit(B, M, M.creamWall, M.brightRedRoof), P = poster(kit, post, S);
   { // yellow plate on the sloping walk, seen from the car park and from the grass behind

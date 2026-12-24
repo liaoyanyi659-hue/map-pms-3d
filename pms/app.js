@@ -45,7 +45,7 @@ const QUALITY = {
   // v11: near = full trees within this many metres of the camera, far = nothing drawn beyond (haze)
   // v12 leaves = share of the leaf cards drawn in the broadleaf crowns
   // v13 detail = small things (people, motorbikes, AC units, benches...) are drawn only while the camera is
-  // closer than this to the point it looks at; cars, lamps and shelters up to 1.8 times as far
+  // closer than this to the point it looks at; lamps and shelters up to 1.8 times as far
   // v13 mirror = lake reflections, drawn at this share of the screen resolution (0 = off, sky only)
   min: { label: '最省', dpr: 0.75, shadow: 0, palms: 1200, palmShadow: false, near: 160, far: 900, leaves: 0.6, detail: 320, mirror: 0 },
   low: { label: '省电', dpr: 1, shadow: 0, palms: 2500, palmShadow: false, near: 260, far: 1400, leaves: 0.7, detail: 450, mirror: 0 },
@@ -72,8 +72,8 @@ const LADDER = (() => {
 })();
 const TINY = ['PROTO_student_male', 'PROTO_student_female', 'PROTO_motorcycle', 'PROTO_ac_unit', 'PROTO_bench', 'PROTO_bin',
   'PROTO_riprap_rock', 'PROTO_lake_lamp_post'];
-const SMALL = ['PROTO_car_hatchback', 'PROTO_car_mpv', 'PROTO_bus', 'PROTO_bus_shelter', 'PROTO_wakaf_gazebo', 'SM_StreetLamp'];
-const CAR_PAINT = [[.85, .85, .85], [.9, .9, .92], [.55, .56, .58], [.12, .12, .13], [.75, .1, .08], [.15, .25, .55], [.8, .78, .7], [.35, .4, .45]];
+const SMALL = ['PROTO_bus', 'PROTO_bus_shelter', 'PROTO_wakaf_gazebo', 'SM_StreetLamp'];
+const CAR_PAINT = [0xe4e8ec, 0xf2f4f6, 0x6c747e, 0x263b58, 0x86262a, 0x383f45, 0xbec5cc], BIKE_PAINT = [0xa8161c, 0x1c3c86, 0x1a1c20, 0xd6d9dc, 0x86262a, 0x62686f, 0x1d5c48, 0xb8541c];
 const SOURCE_ZH = {
   'OpenStreetMap natural=water': '水面轮廓来自 OpenStreetMap',
   'Roof outline traced from the PMS-Explore satellite map (height estimated)': '屋顶轮廓按 PMS-Explore 卫星底图描绘，楼高为估计值',
@@ -263,10 +263,21 @@ function prepMaterial(m, instanced) {
     if (m.map) m.map.anisotropy = 4;
   }
   patch(m, spec, { instanced });
-  if (m.name === 'MAT_People') {              // made in Blender: one material, colours in the corners; the shirt (uv.x = 1) takes the person's own colour
-    const base = m.onBeforeCompile;
-    m.onBeforeCompile = (sh) => { base(sh); sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(1.);\n#ifdef USE_COLOR_ALPHA\nvColor *= color;\n#elif defined(USE_COLOR)\nvColor.rgb *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));\n#endif'); };
-    m.customProgramCacheKey = () => 'pmsPeople';
+  if (m.name === 'MAT_People' || m.name === 'MAT_Vehicle') {   // made in Blender: one material, colours in the corners; shirt or paint (uv.x = 1) takes the instance's own colour
+    const base = m.onBeforeCompile, car = m.name === 'MAT_Vehicle';
+    if (car) m.roughness = 0.9;
+    m.onBeforeCompile = (sh) => {
+      base(sh);
+      sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(1.);\n#ifdef USE_COLOR_ALPHA\nvColor *= color;\n#elif defined(USE_COLOR)\nvColor.rgb *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));\n#endif' + (car ? '\nvGloss = 1. - uv.y;' : ''));
+      if (!car) return;                       // 1 - uv.y (glTF turns v round): how glossy, from rubber (0) to glass (1)
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vGloss;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGloss;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.92, .1, vGloss);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = .3 * smoothstep(.5, .72, vGloss);')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended += vec3(.07 * smoothstep(.6, 1., vGloss));')   // clear coat and glass show the sky
+        .replace('1. - pmsShade()', '1. - .35 * pmsShade()');            // the car itself is in the shade map: do not let it darken its own paint
+    };
+    m.customProgramCacheKey = () => (car ? 'pmsVehicle' : 'pmsPeople');
   }
 }
 
@@ -710,7 +721,7 @@ function applyPalette() {
 // also get a low-poly stand-in (a smooth blob per crown, a 4-sided post per trunk) that the cells
 // farther than QUALITY.near draw instead; cells beyond QUALITY.far are not drawn (the haze hides them).
 const CELL = 300;
-const LOD_KINDS = new Set(['TREE_Palm', 'TREE_Broadleaf', 'PROTO_coconut_palm', 'PROTO_shrub', 'PROTO_student_male', 'PROTO_student_female']);
+const LOD_KINDS = new Set(['TREE_Palm', 'TREE_Broadleaf', 'PROTO_coconut_palm', 'PROTO_shrub', 'PROTO_student_male', 'PROTO_student_female', 'PROTO_car_hatchback', 'PROTO_car_mpv', 'PROTO_motorcycle']);
 const lod = { cells: [], at: new THREE.Vector3(1e9, 0, 0) };
 
 // v12: the leaf cards (separate quads) in random order, so that a draw range thins every crown evenly;
@@ -767,7 +778,7 @@ function standIn(geo, grow = 1) {
   return g;
 }
 
-const PEOPLE = /^PROTO_student/;
+const PEOPLE = /^PROTO_student/, VEHICLES = /^PROTO_(car|motorcycle)/;
 const STUDENT_SHIRTS = [[.20,.46,.62],[.78,.84,.88],[.18,.48,.42],[.68,.36,.38],[.36,.44,.58],[.82,.74,.56],[.54,.44,.64],[.30,.46,.32]];
 function setupInstances(protoRoot, buf) {
   buf = patchInstancesBuffer(S, buf);
@@ -787,21 +798,23 @@ function setupInstances(protoRoot, buf) {
     proto.traverse((o) => {
       if (!o.isMesh) return;
       const rel = inv.clone().multiply(o.matrixWorld), geo = o.geometry.clone().applyMatrix4(rel);
-      if (o.material.name !== 'MAT_TreeCards' && o.material.name !== 'MAT_People') { parts.push({ geo, mat: o.material }); return; }
-      const [, k, far] = /^[A-Z]+(\d)(_FAR)?/.exec(o.name), s = shapes[k] ||= { mat: o.material };   // trees and people: shape k and its far version
+      if (!/^MAT_(TreeCards|People|Vehicle)$/.test(o.material.name)) { parts.push({ geo, mat: o.material }); return; }
+      const [, k, far] = /^[A-Z]+(\d)(_FAR)?/.exec(o.name), s = shapes[k] ||= { mat: o.material };   // trees, people and vehicles: shape k and its far version
       s[far ? 'far' : 'geo'] = geo;
     });
     const useLod = LOD_KINDS.has(name);
-    if (shapes.length) for (const s of shapes) { if (name !== 'PROTO_coconut_palm' && !PEOPLE.test(name)) shuffleCards(s.geo); }
+    if (shapes.length) for (const s of shapes) { if (name !== 'PROTO_coconut_palm' && !PEOPLE.test(name) && !VEHICLES.test(name)) shuffleCards(s.geo); }
     else if (useLod) for (const p of parts) p.far = standIn(p.geo);
     const rnd = (i, k) => hashStr(name + ':' + i + ':' + k);
     const shapeOf = (i) => { const r = rnd(i, 'shape'); if (PEOPLE.test(name)) return buf[info.offset + i * S.stride + 1] > 0.15 || r < 0.5 ? 0 : 1;      // indoors all stand
+      if (VEHICLES.test(name)) return r < 0.62 ? 0 : 1;
       return shapes.length < 3 ? 0 : r < 0.45 ? 0 : r < 0.75 ? 1 : 2; };   // which tree stands where is an estimate
     // instances by cell, in hashed order so a cell thinned by the quality setting stays even
     const cells = new Map();
     for (let i = 0; i < info.count; i++) {
       const o = info.offset + i * S.stride;
-      const ck = useLod ? Math.floor(buf[o] / CELL) + ',' + Math.floor(buf[o + 2] / CELL) + ',' + shapeOf(i) : 'all';
+      const size = VEHICLES.test(name) ? 100 : CELL;
+      const ck = useLod ? Math.floor(buf[o] / size) + ',' + Math.floor(buf[o + 2] / size) + ',' + shapeOf(i) : 'all';
       if (!cells.has(ck)) cells.set(ck, []);
       cells.get(ck).push(i);
     }
@@ -826,9 +839,9 @@ function setupInstances(protoRoot, buf) {
             // a little variety: car paint, clothes shade, leaf green
             if (mat.userData?.v16NoTint) {
               col.setRGB(1, 1, 1);
-            } else if (name.startsWith('PROTO_car') || name === 'PROTO_motorcycle') {
-              const c = CAR_PAINT[Math.floor(rnd(i, 'c') * CAR_PAINT.length)];
-              col.setRGB(c[0] * 0.58 + 0.42, c[1] * 0.58 + 0.42, c[2] * 0.58 + 0.42);
+            } else if (VEHICLES.test(name)) {
+              const c = name === 'PROTO_motorcycle' ? BIKE_PAINT : CAR_PAINT;
+              col.setHex(c[Math.floor(rnd(i, 'c') * c.length)]);
             } else if (name.startsWith('PROTO_student')) {
               const c = STUDENT_SHIRTS[Math.floor(rnd(i, 's') * STUDENT_SHIRTS.length)];
               col.setRGB(c[0], c[1], c[2]);
@@ -870,6 +883,15 @@ function setupInstances(protoRoot, buf) {
   updateLod(true);
 }
 
+function carBoxes() {
+  const m = new THREE.Matrix4(), v = new THREE.Vector3(), box = new THREE.BoxGeometry(1.7, 1.3, 3.9).translate(0, 0.65, 0).toNonIndexed().attributes.position, P = [];
+  for (const c of lod.cells) if (/^PROTO_car/.test(c.name)) for (let i = 0; i < c.n; i++) {
+    c.near[0].getMatrixAt(i, m);
+    if (m.elements[13] > -5) for (let k = 0; k < box.count; k++) v.fromBufferAttribute(box, k).applyMatrix4(m).toArray(P, P.length);
+  }
+  return new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(P, 3)), new THREE.MeshStandardMaterial());
+}
+
 // which cells draw full trees, stand-ins or nothing; rerun when the camera has moved 15 m
 function updateLod(force) {
   const p = camera.position;
@@ -877,10 +899,10 @@ function updateLod(force) {
   lod.at.copy(p);
   const q = Q || qNow();
   for (const c of lod.cells) {
-    if (!c.far) continue;
+    if (!c.far) { for (const im of c.near) im.visible = !c.off; continue; }
     const d = Math.max(0, Math.hypot(c.x - p.x, c.z - p.z, p.y) - c.r * 0.7);
-    const near = d < (PEOPLE.test(c.name) ? Math.min(q.near, 55) : q.near);
-    const show = d < q.far;
+    const near = d < (PEOPLE.test(c.name) ? Math.min(q.near, 55) : VEHICLES.test(c.name) ? Math.min(q.near, 60) : q.near);
+    const show = d < q.far && !c.off;
     for (const im of c.near) im.visible = show && near;
     for (const im of c.far) im.visible = show && !near;
   }
@@ -992,12 +1014,9 @@ function updateDetail(dist) {
   if (key === detail.key) return;
   detail.key = key;
   for (const [names, on] of [[TINY, tiny], [SMALL, small]]) {
-    for (const n of names) {
-      const g = inst[n];
-      if (!g) continue;
-      for (const im of g.children) { im.visible = on; im.castShadow = shade; }
-    }
+    for (const c of lod.cells) if (names.includes(c.name)) { c.off = !on; for (const im of [...c.near, ...(c.far || [])]) im.castShadow = shade; }
   }
+  updateLod(true);
   shadowDirty = true;
 }
 
@@ -2244,7 +2263,10 @@ async function main() {
   });
   setupInstances(protos.scene, new Float32Array(ib));
   { const geos = new Set(); scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) geos.add(o.geometry); }); for (const g of geos) compactGeometry(g, THREE); }
+  const under = carBoxes();               // the ground is a little darker below and beside the parked cars
+  campusRoot.add(under);
   SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6, IS_MOBILE ? 4 : 6);
+  campusRoot.remove(under); under.geometry.dispose();
   buildLabels();
   buildRouteGraph();
   wireUI();

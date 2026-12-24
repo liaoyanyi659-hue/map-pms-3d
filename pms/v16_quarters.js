@@ -4,7 +4,7 @@
 // Layout and roof shapes are read off the satellite picture; floor counts are estimates (from the length of the shadows).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
-import { kerbLine, mergeInto } from 'pms/v16_carpark.js';
+import { kerbLine } from 'pms/v16_carpark.js';
 
 const RAD = Math.PI / 180, EAVE = 0.85, B = 'BLD_Building_';
 export const frame = (cx, cz, t) => {
@@ -81,7 +81,7 @@ export function shiftLane(x, z) {
   return x;
 }
 
-export function buildQuarters(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool }) {
+export function buildQuarters(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool }) {
   const wallMat = {};
   for (const k of KEYS) root.getObjectByName(k)?.traverse((o) => {
     if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat[k] ??= m;
@@ -104,7 +104,7 @@ export function buildQuarters(root, M, patch, K, { makeBatch, makeCarPalette, ad
     kit.B.flush(g, k, [M.roofUnder, M.screed, M.concrete]);
     node.add(g);
   }
-  buildSouthGrounds(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool });
+  buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
 }
 
 // walls along a closed outline given in the building's own axes
@@ -394,7 +394,7 @@ function moveFence(root, M, makeBatch) {
 
 // Sports fields south of Kompleks Sukan, SE outdoor courts, SE utility/STP compound, SW Building_44 equipment yard,
 // far-south monsoon drain canal, Kompleks Sukan north parking forecourt and the NW track chute (all from satellite).
-function buildSouthGrounds(root, M, patch, K, { makeBatch, makeCarPalette, addParkedCar, addGlowPool }) {
+function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool }) {
   root.updateMatrixWorld(true);
   // Remove bogus U-loop & north spur north of Kompleks Sukan and open road kerbs where east field parking & south apron join
   const onULoop = (x, z) => (x > -246 && x < -215 && z > 261 && z < 285.5) || (x > -226 && x < -215.5 && z > 270 && z < 323.5) || (x > -286 && x < -240 && z > 274 && z < 282);
@@ -474,12 +474,12 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, makeCarPalette, addPa
   const eastLot = [[-120, 418], [-104.2, 418], [-104.2, 514.5], [-162, 514.5], [-162, 510], [-186, 510], [-186, 493], [-120, 493]];
   poly(M.asphalt, eastLot, 0.22, 0.16);
   kerbLine(B, M, [[-104.2, 418], [-120, 418], [-120, 493], [-186, 493], [-186, 510], [-162, 510], [-162, 514.5]], 0.34);
-  const temp = new THREE.Group(), cars = makeCarPalette(patch, K);
+  const temp = new THREE.Group();
   temp.position.y = 0.09;
   for (let i = 0; i <= 26; i++) {
     const z = 422 + i * 2.7;
     B.box(M.canvas, 4.8, 0.02, 0.1, -116.8, 0.226, z);
-    if (i < 26 && [1, 3, 4, 8, 11, 14, 15, 19, 22, 24].includes(i)) addParkedCar(temp, -116.8, -(z + 1.35), (i % 3 ? 0 : Math.PI), i + 3, M, cars);
+    if (i < 26 && [1, 3, 4, 8, 11, 14, 15, 19, 22, 24].includes(i)) addParkedCar(temp, -116.8, -(z + 1.35), (i % 3 ? 0 : Math.PI), i + 3);
   }
 
   // --- 2. Southeast outdoor sports courts (south of Building_43): weathered concrete court + green/blue basketball/futsal
@@ -576,10 +576,9 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, makeCarPalette, addPa
   for (let i = 0; i <= 7; i++) {
     const z = 265.2 + i * 2.7;
     B.box(M.canvas, 4.8, 0.02, 0.1, -212.5, 0.228, z);
-    if (i < 7 && [0, 1, 3, 5, 6].includes(i)) addParkedCar(temp, -212.5, -(z + 1.35), Math.PI, i + 9, M, cars);
+    if (i < 7 && [0, 1, 3, 5, 6].includes(i)) addParkedCar(temp, -212.5, -(z + 1.35), Math.PI, i + 9);
   }
   addGlowPool(g, -226, 276, 15, M, 0.24);
-  mergeInto(B, temp);
 
   // Running track NW straight chute extension (satellite shows a straight run-up protruding NNW from the NW curve)
   const tartan = std(0x9b4538, 0.86);
