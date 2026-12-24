@@ -356,3 +356,74 @@ export function createTurf({ THREE, material }) {
   }
   return { mesh, update };
 }
+
+// Students walking their rounds along the covered walkways and paths (closed lines x, y, z, ... in data/scene.json).
+// Only those near the camera are drawn, the closest ones in full detail. A soft dark spot stands in for their shadow.
+export function createWalkers({ THREE, rounds, models, count, colours, near, far }) {
+  const group = new THREE.Group(); group.name = 'Walkers';
+  const rnd = (i, k) => { const v = Math.sin(i * 91.7 + k * 37.3 + 4.1) * 43758.5453; return v - Math.floor(v); };
+  const lines = rounds.map((r) => {
+    const n = r.length / 3, at = [0];
+    for (let i = 1; i < n; i++) at.push(at[i - 1] + Math.hypot(r[i * 3] - r[i * 3 - 3], r[i * 3 + 2] - r[i * 3 - 1]));
+    return { r, at, len: at[n - 1] };
+  });
+  const people = Array.from({ length: count }, (_, i) => {
+    const line = lines[i % lines.length];
+    return { line, s: line.len * ((Math.floor(i / lines.length) + 0.15 + 0.7 * rnd(i, 1)) / Math.ceil(count / lines.length)), k: 0, v: 1.0 + 0.4 * rnd(i, 2), size: 0.95 + 0.09 * rnd(i, 3), sex: rnd(i, 4) < 0.5 ? 0 : 1, step: rnd(i, 6) * 6.28, yaw: null,
+      col: new THREE.Color(...colours[Math.floor(rnd(i, 5) * colours.length)]), x: 0, y: 0, z: 0 };
+  });
+  const sets = models.map((m) => [m.near, m.far].map((g) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(g.index); for (const [k, a] of Object.entries(g.attributes)) geo.setAttribute(k, a);
+    const step = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); step.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aStep', step);
+    const im = new THREE.InstancedMesh(geo, m.mat, count);
+    im.setColorAt(0, new THREE.Color(1, 1, 1)); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.add(im);
+    return { im, step };
+  }));
+  const px = new Uint8Array(32 * 32 * 4);
+  for (let i = 0; i < 1024; i++) { const d = Math.hypot(i % 32 - 15.5, (i >> 5) - 15.5) / 15.5; px[i * 4 + 3] = 255 * Math.max(0, 1 - d) ** 1.4; }
+  const tex = new THREE.DataTexture(px, 32, 32); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  const spots = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), count);
+  spots.count = 0; spots.frustumCulled = false; group.add(spots);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(new THREE.Vector3(), 1.4);
+  const place = (w, s) => {                            // point on the line; w.k remembers the piece
+    const { r, at, len } = w.line; s = ((s % len) + len) % len;
+    let k = w.k; if (s < at[k]) k = 0; while (k < at.length - 2 && s > at[k + 1]) k++;
+    const t = (s - at[k]) / (at[k + 1] - at[k] || 1), o = k * 3; w.k = k;
+    return [r[o] + (r[o + 3] - r[o]) * t, r[o + 1] + (r[o + 4] - r[o + 1]) * t, r[o + 2] + (r[o + 5] - r[o + 2]) * t];
+  };
+  let last = 0;
+  const api = { group, people, seen: false, update };
+  function update(now, camera, move, walking) {
+    const dt = move && last ? Math.min(Math.max(now - last, 0) / 1000, 0.15) : 0, c = camera.position, first = !last;
+    last = now; api.seen = false;
+    if (!group.visible) return;
+    frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const n = [[0, 0], [0, 0]]; let spot = 0;
+    for (const w of people) {
+      if (dt || first) {
+        let d = w.v * dt;
+        // the visitor stands in the way: wait
+        if (walking && w.yaw !== null) { const dx = c.x - w.x, dz = c.z - w.z, D = Math.hypot(dx, dz); if (D < 1.3 && dx * Math.sin(w.yaw) + dz * Math.cos(w.yaw) > 0.2 * D) d = 0; }
+        w.s += d; w.step += d / (models[w.sex].stride * w.size) * 6.2832;
+        const a = place(w, w.s + 0.45), b = place(w, w.s), yaw = Math.atan2(a[0] - b[0], a[2] - b[2]);
+        [w.x, w.y, w.z] = b;
+        if (w.yaw === null) w.yaw = yaw;
+        const turn = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)); w.yaw += turn * (1 - Math.exp(-dt * 5));
+      }
+      const D = Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z);
+      if (D > far) continue;
+      ball.center.set(w.x, w.y + 0.9, w.z);
+      if (!frustum.intersectsSphere(ball)) continue;
+      const lod = D < near ? 0 : 1, { im, step } = sets[w.sex][lod], i = n[w.sex][lod]++;
+      m4.compose(p.set(w.x, w.y, w.z), q.setFromAxisAngle(up, w.yaw), sc.setScalar(w.size));
+      im.setMatrixAt(i, m4); im.setColorAt(i, w.col); step.array[i] = w.step % 6.2832;
+      m4.setPosition(w.x, w.y + 0.012, w.z); spots.setMatrixAt(spot++, m4);
+      if (move) api.seen = true;
+    }
+    sets.forEach((s, a) => s.forEach(({ im, step }, b) => { im.count = n[a][b]; im.visible = im.count > 0; if (im.count) im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = step.needsUpdate = true; }));
+    spots.count = spot; spots.visible = spot > 0; if (spot) spots.instanceMatrix.needsUpdate = true;
+  }
+  return api;
+}

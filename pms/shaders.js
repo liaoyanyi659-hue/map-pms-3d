@@ -119,6 +119,29 @@ normal = normalize(vNormal);
 nonPerturbedNormal = normal;`;
 export const FRAG_LEAF_MATT = /* glsl */`      // no sheen where the rounded normal turns away from the eye
 material.specularColor = vec3(0.); material.specularColorBlended = vec3(0.); material.specularF90 = 0.;`;
+// walking students: legs, arms and skirt swing by aStep; uWalk = swing, height of the hip, of the shoulder, bend of the knee
+export const VERT_STEP_DECL = /* glsl */`
+attribute float aStep; uniform vec4 uWalk; vec3 wP, wN;
+void pmsSwing(float top, float a, float knee, float len) {
+  float d = top - wP.y, k = knee * smoothstep(len - .05, len + .05, d);
+  a *= smoothstep(-.02, .12, d);
+  float c = cos(k), s = sin(k), e = d - len, z = wP.z;
+  if (e > 0.) { wP.z = z * c - e * s; d = len + e * c + z * s; z = wP.z; }
+  float t = a - k, nz = wN.z, nd = -wN.y;
+  wN.z = nz * cos(t) + nd * sin(t); wN.y = nz * sin(t) - nd * cos(t);
+  c = cos(a); s = sin(a);
+  wP.z = z * c + d * s; wP.y = top - d * c + z * s;
+}`;
+export const VERT_STEP = /* glsl */`
+wP = position; wN = objectNormal;
+{
+  float limb = 1. - uv.y, sw = sin(aStep), side = position.x < 0. ? -1. : 1., go = cos(aStep) * side;
+  if (limb > .65) wP.z += max(.60 - wP.y, 0.) * .37 * sw * clamp(wP.x / .08, -1., 1.);
+  else if (limb > .4) pmsSwing(uWalk.z, -.85 * uWalk.x * sw * side, 0., 2.);
+  else if (limb > .15) pmsSwing(uWalk.y, uWalk.x * sw * side, uWalk.w * max(go, 0.), uWalk.y * .47);
+  wP.y -= uWalk.y * (1. - cos(uWalk.x * sw)) * .95;
+  objectNormal = wN;
+}`;
 export const FRAG_COLOR = /* glsl */`
 float pWetF = uWet * smoothstep(.35, .85, pN.y);
 float pAge = .35 + .65 * pmsH(vec2(uSeed * 7.13 + 1.7, 4.1));

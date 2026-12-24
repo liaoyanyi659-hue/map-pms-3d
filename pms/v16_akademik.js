@@ -70,6 +70,7 @@ export function buildAkademik(root, M, patch, K, H) {
   buildShell(B, M, kit);
   buildStalls(B, M, kit, H.makeCanvasTex);
   furnish(B, M, kit);
+  H.sitDown(g, kit.seats, 44);
   B.flush(g, '', [M.concreteLight, kit.redTop, kit.blueTop, kit.plastic, kit.steel, kit.frame, kit.footMat, kit.fanMat, kit.pillarMat]);
   g.traverse((o) => { if (o.isMesh) o.userData.key = KEY; });
   for (const [a, r, size] of [[295, 110, 18], [306, 112, 18], [314, 112, 18]]) { const p = xz(a, r); addGlowPool(g, ...p, size, M, FY + 0.04); }
@@ -290,10 +291,12 @@ function furnish(B, M, kit) {
     const r = 114.9;
     if (Math.abs(a - 311.3) < 1 || !free(a, r, 1.9)) continue;
     box(a, r, 0, 0, 0.85, 0.04, 0.85, 0.72);
+    const group = kit.seats.length, turn = B.turn(a), [cx, cz] = xz(a, r);
     for (const u of [-0.36, 0.36]) for (const v of [-0.36, 0.36]) box(a, r, u, v, 0.05, 0.7, 0.05, 0.35);
     for (const [du, dv] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
       const u = du * 0.8, v = dv * 0.8;
       box(a, r, u, v, 0.42, 0.04, 0.42, 0.44);
+      kit.seats.push([cx + u * Math.cos(turn) + v * Math.sin(turn), FY - 0.015, cz - u * Math.sin(turn) + v * Math.cos(turn), turn + Math.atan2(-du, -dv), group]);
       box(a, r, u + du * 0.21, v + dv * 0.21, du ? 0.04 : 0.42, 0.42, du ? 0.42 : 0.04, 0.68);
       for (const p of [-0.18, 0.18]) for (const q of [-0.18, 0.18]) box(a, r, u + p, v + q, 0.04, 0.44, 0.04, 0.22);
     }

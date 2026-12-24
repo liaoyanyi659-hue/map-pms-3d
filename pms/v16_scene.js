@@ -1021,26 +1021,35 @@ function fixJPH(root, M, patch, K) {
   jph.add(g);
 }
 
+// Students at the canteen tables: some tables stay empty, at the others about half of the seats are taken (estimates).
+const seated = [];
+function sitDown(parent, seats, most) {
+  const rnd = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+  const share = Math.min(0.5, most / (seats.length * 0.55));      // spread over the whole hall
+  seats.forEach(([x, y, z, ry, table], i) => { if (rnd(table + 0.5) < share && rnd(i * 1.7 + 3) < 0.55) { seated.push({ parent, at: new THREE.Vector3(x, y, z), ry, kind: rnd(i * 2.3) < 0.55 ? 'PROTO_seated_female' : 'PROTO_seated_male' }); } });
+}
 // Cars in the car parks. They are only written down here; patchInstancesBuffer puts them with the other cars, so that they share
 // the models made in Blender (data/protos.glb) and turn into simple ones far away. `parent` gives the height of the ground.
 const parked = [];
 function addParkedCar(parent, bx, by, ry, seed) { parked.push({ parent, at: b2t(bx, by, 0.13), ry: ry + Math.PI * 0.5, seed }); }
-function placeParkedCars(S, buf) {
-  const st = S.stride, m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  for (const kind of ['PROTO_car_hatchback', 'PROTO_car_mpv']) {
-    const list = parked.filter((c) => (c.seed % 3 === 0) === (kind === 'PROTO_car_mpv')), info = S.instances[kind], base = buf.length;
-    const out = new Float32Array(base + (info.count + list.length) * st);
-    out.set(buf); out.set(buf.subarray(info.offset, info.offset + info.count * st), base);
-    list.forEach((c, i) => {
-      c.parent.updateWorldMatrix(true, false);
-      m.compose(c.at, q.setFromAxisAngle(up, c.ry), s.setScalar(1)).premultiply(c.parent.matrixWorld).decompose(p, q, s);
-      out.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 1], base + (info.count + i) * st);
-    });
-    S.instances[kind] = { ...info, offset: base, count: info.count + list.length };
-    buf = out;
-  }
-  parked.length = 0;
+function placeCarsAndPeople(S, buf) {
+  buf = placeList(S, buf, 'PROTO_car_hatchback', parked.filter((c) => c.seed % 3));
+  buf = placeList(S, buf, 'PROTO_car_mpv', parked.filter((c) => c.seed % 3 === 0));
+  for (const kind of ['PROTO_seated_male', 'PROTO_seated_female']) buf = placeList(S, buf, kind, seated.filter((p) => p.kind === kind));
+  parked.length = seated.length = 0;
   return buf;
+}
+function placeList(S, buf, kind, list) {
+  const st = S.stride, m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const info = S.instances[kind] || { offset: 0, count: 0 }, base = buf.length, out = new Float32Array(base + (info.count + list.length) * st);
+  out.set(buf); out.set(buf.subarray(info.offset, info.offset + info.count * st), base);
+  list.forEach((c, i) => {
+    c.parent.updateWorldMatrix(true, false);
+    m.compose(c.at, q.setFromAxisAngle(up, c.ry), s.setScalar(1)).premultiply(c.parent.matrixWorld).decompose(p, q, s);
+    out.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 1], base + (info.count + i) * st);
+  });
+  S.instances[kind] = { ...info, offset: base, count: info.count + list.length };
+  return out;
 }
 
 // Materials, stall-front painters, wall fans and the table unit that the cafeteria and Cafe Akademik have in common
@@ -1137,7 +1146,9 @@ function makeCafeKit(patch, K, atas = false) {
     }
   };
   // two joined tops, eight round stools on one steel frame; `ry` turns its long side
+  const seats = [];                                   // x, floor, z, turn, table: see sitDown
   const unit = (B, x, floorY, z, ry, mat) => {
+    const group = seats.length;
     const co = Math.cos(ry), si = Math.sin(ry), at = (u, v) => [x + u * co + v * si, z - u * si + v * co];
     const bx = (m, lu, h, lv, u, y, v) => { const [a, b] = at(u, v); B.box(m, lu, h, lv, a, floorY + y, b, 0, ry); };
     for (const u of [-0.63, 0.63]) {
@@ -1149,9 +1160,10 @@ function makeCafeKit(patch, K, atas = false) {
       const [a, b] = at(u, s * 0.71);
       B.put(mat, new THREE.CylinderGeometry(0.17, 0.16, 0.05, 9), B.at(a, floorY + 0.45, b));
       bx(frame, 0.05, 0.43, 0.05, u, 0.215, s * 0.71);
+      seats.push([a, floorY, b, ry + (s > 0 ? Math.PI : 0), group]);
     }
   };
-  return { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, plastic, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit };
+  return { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, plastic, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats };
 }
 
 // 1-storey open-air pillared cafeteria hall with a clerestory louver monitor roof (beside Pusat Islam)
@@ -1161,7 +1173,7 @@ const CAFE = { x: 122.6, z: 89.3, ry: 97 * Math.PI / 180 };
 const cafePt = (x, z) => { const c = Math.cos(CAFE.ry), s = Math.sin(CAFE.ry); return [CAFE.x + x * c + z * s, CAFE.z - x * s + z * c]; };
 function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
   const B = makeBatch(), stall = 1;
-  const { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit } = makeCafeKit(patch, K);
+  const { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats } = makeCafeKit(patch, K);
   const eaveH = 4.05, floorY = 0.28;
   const EX = 17.8, EZ = 22.35, HX = 16.4, HZ = 20.95;   // eaves, floor
   const ax = 7.2, z0 = -10.1, z1 = 12.8;              // walls of the raised middle part
@@ -1424,6 +1436,7 @@ function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
   for (const [cols, mat] of [[[2.9, 5.5, 9.3, 11.9], redTop], [[-5.5, -9.3, -11.9], blueTop]]) for (const x of cols) for (let z = Math.abs(x) > 7 ? -15.4 : -7.9; z < 11; z += 2.35) {
     if (clear(x, z, 1.75) && offLanes(x, z)) unit(B, x, floorY, z, 0, mat);
   }
+  sitDown(g, seats, 60);
 
   B.flush(g, '', [M.concreteLight, redTop, blueTop, steel, frame, wood, white, footMat, fanMat, pillarMat]);
   addGlowPool(g, 0, 0, 20, M, floorY + 0.04);
@@ -2999,7 +3012,7 @@ export function patchInstancesBuffer(S, buf) {
   }
   placeKamsisProps(S, buf);
   placeJRKVProps(S, buf);
-  return placeParkedCars(S, placeJPHProps(S, buf));
+  return placeCarsAndPeople(S, placeJPHProps(S, buf));
 }
 
 // Generic porches and walkway posts of the base model that run into halls you can now enter: take out the triangles
@@ -3044,7 +3057,7 @@ export function applyV16CampusFixes(root, patch, K) {
   // 15-Photo & Satellite 8-12 Campus Landmark Remakes & Full Car Parks
   upgradeMainGateAndEntryLawn(root, M, patch, K);
   buildDewan(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, roomMat, computeOBB, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
-  buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
+  buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, sitDown, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
   remakeHEPandCentralHub(root, M);
   buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
   replaceKamsisCourtWithSeatingLawn(root, M);

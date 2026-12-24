@@ -7,7 +7,7 @@ import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, set
 import {upgradeAllCampusPrototypes} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, SEARCH_ALIASES, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {tr, allNames} from 'pms/i18n_text.js';
-import {createWalkController, createTurf} from 'pms/walk.js';
+import {createWalkController, createTurf, createWalkers} from 'pms/walk.js';
 // PMS 3D 校园地图 — web viewer for the Blender campus model (v11: photo colours, floors and uses,
 // tree LOD by map cell, route drawn dashed where buildings hide it).
 // Data comes from scripts/export_web.py (data/*.glb, instances.bin, scene.json) and
@@ -38,7 +38,7 @@ const NIGHT_SHARE = { hostel: 0.75, food: 0.6, coopmall: 0.55, mosque: 0.6, spor
 const ICON_ID = { library: '📚', parcel: '📦', bizz_mall: '🛍️', dobi_bizz: '🧺', dobi_kamsis: '🧺', track: '🏃', pool: '🏊',
   tasik: '🌊', hep: '🗂️', kamsis: '🛏️', cafe_siber: '☕', cafe_koi: '☕', pusat_islam: '🕌', jps: '🛠️' };
 const ICON_FN = { academic: '🎓', admin: '🏢', food: '🍽️', coopmall: '🛒', hostel: '🛏️', mosque: '🕌', sports: '🏟️', lake: '🌊' };
-const LIFE = ['PROTO_car_hatchback', 'PROTO_car_mpv', 'PROTO_bus', 'PROTO_student_male', 'PROTO_student_female',
+const LIFE = ['PROTO_car_hatchback', 'PROTO_car_mpv', 'PROTO_bus', 'PROTO_student_male', 'PROTO_student_female', 'PROTO_seated_male', 'PROTO_seated_female',
   'PROTO_motorcycle', 'PROTO_coconut_palm'];
 const TREES = ['TREE_Broadleaf', 'TREE_Palm', 'PROTO_shrub'];
 const QUALITY = {
@@ -70,7 +70,7 @@ const LADDER = (() => {
   }
   return out;
 })();
-const TINY = ['PROTO_student_male', 'PROTO_student_female', 'PROTO_motorcycle', 'PROTO_ac_unit', 'PROTO_bench', 'PROTO_bin',
+const TINY = ['PROTO_student_male', 'PROTO_student_female', 'PROTO_seated_male', 'PROTO_seated_female', 'PROTO_motorcycle', 'PROTO_ac_unit', 'PROTO_bench', 'PROTO_bin',
   'PROTO_riprap_rock', 'PROTO_lake_lamp_post'];
 const SMALL = ['PROTO_bus', 'PROTO_bus_shelter', 'PROTO_wakaf_gazebo', 'SM_StreetLamp'];
 const CAR_PAINT = [0xe4e8ec, 0xf2f4f6, 0x6c747e, 0x263b58, 0x86262a, 0x383f45, 0xbec5cc], BIKE_PAINT = [0xa8161c, 0x1c3c86, 0x1a1c20, 0xd6d9dc, 0x86262a, 0x62686f, 0x1d5c48, 0xb8541c];
@@ -129,7 +129,7 @@ if (!QUALITY_MODES[state.quality]) state.quality = 'auto';
 if (!STR[state.lang]) state.lang = 'zh';
 const t = (k) => STR[state.lang][k] ?? STR.zh[k] ?? k;
 const tx = (zh, ...a) => tr(zh, state.lang, ...a);          // any Chinese text of the page or scene.json in the chosen language
-let walk = null, turf = null;
+let walk = null, turf = null, walkers = null;
 // v16: what happened when the browser threw the picture away (see watchContext); lives as long as the tab
 function lostInfo() { try { return JSON.parse(sessionStorage.getItem('pms3d.lost')) || {}; } catch { return {}; } }
 const auto = {
@@ -263,12 +263,17 @@ function prepMaterial(m, instanced) {
     if (m.map) m.map.anisotropy = 4;
   }
   patch(m, spec, { instanced });
-  if (m.name === 'MAT_People' || m.name === 'MAT_Vehicle') {   // made in Blender: one material, colours in the corners; shirt or paint (uv.x = 1) takes the instance's own colour
-    const base = m.onBeforeCompile, car = m.name === 'MAT_Vehicle';
+  if (/^MAT_(People|Vehicle|Walker)$/.test(m.name)) {   // made in Blender: one material, colours in the corners; shirt or paint (uv.x = 1) takes the instance's own colour
+    const base = m.onBeforeCompile, car = m.name === 'MAT_Vehicle', step = m.userData.step;
     if (car) m.roughness = 0.9;
     m.onBeforeCompile = (sh) => {
       base(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(1.);\n#ifdef USE_COLOR_ALPHA\nvColor *= color;\n#elif defined(USE_COLOR)\nvColor.rgb *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));\n#endif' + (car ? '\nvGloss = 1. - uv.y;' : ''));
+      if (step) {                             // uv.y tells the limb; it swings by the walker's own step (walk.js createWalkers)
+        sh.uniforms.uWalk = step;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + SH.VERT_STEP_DECL)
+          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + SH.VERT_STEP).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = wP;');
+      }
       if (!car) return;                       // 1 - uv.y (glTF turns v round): how glossy, from rubber (0) to glass (1)
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vGloss;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGloss;')
@@ -277,7 +282,7 @@ function prepMaterial(m, instanced) {
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended += vec3(.07 * smoothstep(.6, 1., vGloss));')   // clear coat and glass show the sky
         .replace('1. - pmsShade()', '1. - .35 * pmsShade()');            // the car itself is in the shade map: do not let it darken its own paint
     };
-    m.customProgramCacheKey = () => (car ? 'pmsVehicle' : 'pmsPeople');
+    m.customProgramCacheKey = () => (car ? 'pmsVehicle' : step ? 'pmsWalker' : 'pmsPeople');
   }
 }
 
@@ -721,7 +726,7 @@ function applyPalette() {
 // also get a low-poly stand-in (a smooth blob per crown, a 4-sided post per trunk) that the cells
 // farther than QUALITY.near draw instead; cells beyond QUALITY.far are not drawn (the haze hides them).
 const CELL = 300;
-const LOD_KINDS = new Set(['TREE_Palm', 'TREE_Broadleaf', 'PROTO_coconut_palm', 'PROTO_shrub', 'PROTO_student_male', 'PROTO_student_female', 'PROTO_car_hatchback', 'PROTO_car_mpv', 'PROTO_motorcycle']);
+const LOD_KINDS = new Set(['TREE_Palm', 'TREE_Broadleaf', 'PROTO_coconut_palm', 'PROTO_shrub', 'PROTO_student_male', 'PROTO_student_female', 'PROTO_seated_male', 'PROTO_seated_female', 'PROTO_car_hatchback', 'PROTO_car_mpv', 'PROTO_motorcycle']);
 const lod = { cells: [], at: new THREE.Vector3(1e9, 0, 0) };
 
 // v12: the leaf cards (separate quads) in random order, so that a draw range thins every crown evenly;
@@ -778,7 +783,7 @@ function standIn(geo, grow = 1) {
   return g;
 }
 
-const PEOPLE = /^PROTO_student/, VEHICLES = /^PROTO_(car|motorcycle)/;
+const PEOPLE = /^PROTO_(student|seated)/, VEHICLES = /^PROTO_(car|motorcycle)/;
 const STUDENT_SHIRTS = [[.20,.46,.62],[.78,.84,.88],[.18,.48,.42],[.68,.36,.38],[.36,.44,.58],[.82,.74,.56],[.54,.44,.64],[.30,.46,.32]];
 function setupInstances(protoRoot, buf) {
   buf = patchInstancesBuffer(S, buf);
@@ -806,14 +811,14 @@ function setupInstances(protoRoot, buf) {
     if (shapes.length) for (const s of shapes) { if (name !== 'PROTO_coconut_palm' && !PEOPLE.test(name) && !VEHICLES.test(name)) shuffleCards(s.geo); }
     else if (useLod) for (const p of parts) p.far = standIn(p.geo);
     const rnd = (i, k) => hashStr(name + ':' + i + ':' + k);
-    const shapeOf = (i) => { const r = rnd(i, 'shape'); if (PEOPLE.test(name)) return buf[info.offset + i * S.stride + 1] > 0.15 || r < 0.5 ? 0 : 1;      // indoors all stand
+    const shapeOf = (i) => { const r = rnd(i, 'shape'); if (PEOPLE.test(name)) return (name.startsWith('PROTO_student') && buf[info.offset + i * S.stride + 1] > 0.15) || r < 0.5 ? 0 : 1;      // indoors all stand
       if (VEHICLES.test(name)) return r < 0.62 ? 0 : 1;
       return shapes.length < 3 ? 0 : r < 0.45 ? 0 : r < 0.75 ? 1 : 2; };   // which tree stands where is an estimate
     // instances by cell, in hashed order so a cell thinned by the quality setting stays even
     const cells = new Map();
     for (let i = 0; i < info.count; i++) {
       const o = info.offset + i * S.stride;
-      const size = VEHICLES.test(name) ? 100 : CELL;
+      const size = VEHICLES.test(name) || PEOPLE.test(name) ? 100 : CELL;
       const ck = useLod ? Math.floor(buf[o] / size) + ',' + Math.floor(buf[o + 2] / size) + ',' + shapeOf(i) : 'all';
       if (!cells.has(ck)) cells.set(ck, []);
       cells.get(ck).push(i);
@@ -842,7 +847,7 @@ function setupInstances(protoRoot, buf) {
             } else if (VEHICLES.test(name)) {
               const c = name === 'PROTO_motorcycle' ? BIKE_PAINT : CAR_PAINT;
               col.setHex(c[Math.floor(rnd(i, 'c') * c.length)]);
-            } else if (name.startsWith('PROTO_student')) {
+            } else if (PEOPLE.test(name)) {
               const c = STUDENT_SHIRTS[Math.floor(rnd(i, 's') * STUDENT_SHIRTS.length)];
               col.setRGB(c[0], c[1], c[2]);
             } else if (name.startsWith('TREE') || name === 'PROTO_coconut_palm' || name === 'PROTO_shrub') {
@@ -878,9 +883,28 @@ function setupInstances(protoRoot, buf) {
       }
     }
   }
+  makeWalkers(protoRoot);
   if (lampHeads.length) lampFx.build(lampHeads);
   collectV16NightMaterials(scene);
   updateLod(true);
+}
+
+// students on the walkways; their rounds are in data/scene.json (made with blender/tools/walkers_build.js)
+function makeWalkers(protoRoot) {
+  const models = [];
+  for (const [name, step] of [['male', [0.44, 0.89, 1.37, 0.95]], ['female', [0.30, 0.80, 1.236, 0.5]]]) {
+    const geo = {};
+    let mat = null;
+    protoRoot.getObjectByName('P_PROTO_walker_' + name)?.traverse((o) => { if (o.isMesh) { geo[/_FAR/.test(o.name) ? 'far' : 'near'] = o.geometry; mat = o.material; } });
+    if (!geo.near || !geo.far) return;
+    const m = new THREE.MeshStandardMaterial({ name: 'MAT_Walker', vertexColors: true, roughness: mat.roughness });
+    m.userData.step = { value: new THREE.Vector4(...step) };      // swing of the legs, height of the hip and of the shoulder, bend of the knee
+    prepMaterial(m, true);
+    models.push({ ...geo, mat: m, stride: 4 * step[1] * Math.sin(step[0]) });
+  }
+  if (!S.walkers?.length) return;
+  walkers = createWalkers({ THREE, rounds: S.walkers, models, count: IS_MOBILE ? 28 : 56, colours: STUDENT_SHIRTS, near: IS_MOBILE ? 18 : 40, far: IS_MOBILE ? 90 : 140 });
+  scene.add(walkers.group);
 }
 
 function carBoxes() {
@@ -901,7 +925,7 @@ function updateLod(force) {
   for (const c of lod.cells) {
     if (!c.far) { for (const im of c.near) im.visible = !c.off; continue; }
     const d = Math.max(0, Math.hypot(c.x - p.x, c.z - p.z, p.y) - c.r * 0.7);
-    const near = d < (PEOPLE.test(c.name) ? Math.min(q.near, 55) : VEHICLES.test(c.name) ? Math.min(q.near, 60) : q.near);
+    const near = d < (PEOPLE.test(c.name) ? (IS_MOBILE ? 25 : 45) : VEHICLES.test(c.name) ? Math.min(q.near, 60) : q.near);
     const show = d < q.far && !c.off;
     for (const im of c.near) im.visible = show && near;
     for (const im of c.far) im.visible = show && !near;
@@ -1042,6 +1066,7 @@ function autoStep(dt, now) {
 
 function applyToggles() {
   for (const n of LIFE) if (inst[n]) inst[n].visible = state.life;
+  if (walkers) walkers.group.visible = state.life;
   for (const n of TREES) if (inst[n]) inst[n].visible = state.trees;
   $('#labels').style.display = state.labels ? '' : 'none';
   $('#tLife').checked = state.life; $('#tTrees').checked = state.trees; $('#tLabels').checked = state.labels;
@@ -2099,7 +2124,7 @@ function renderMirror() {
   _m.q.set((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
   c.multiplyScalar(2 / c.dot(_m.q));
   e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w;
-  const hide = [...mirror.water, turf?.mesh, routeFx.group, rain.mesh, meMarker, ...[...TINY, ...SMALL].map((n) => inst[n])]
+  const hide = [...mirror.water, turf?.mesh, walkers?.group, routeFx.group, rain.mesh, meMarker, ...[...TINY, ...SMALL].map((n) => inst[n])]
     .filter((o) => o && o.visible);
   for (const o of hide) o.visible = false;
   const skyAt = sky.position.clone(), shadowFlag = renderer.shadowMap.needsUpdate;
@@ -2179,7 +2204,7 @@ function frame(now) {
   // v13: draw every frame while something moves; otherwise 30 fps if something animates
   // (rain, route arrows, the selection glow), else 8 fps (water and clouds drift slowly)
   const active = now - wakeT < 700;
-  const animated = rain.mesh.visible || routeFx.group.children.length > 0 || !!state.sel || !!state.selPlace;
+  const animated = rain.mesh.visible || routeFx.group.children.length > 0 || !!state.sel || !!state.selPlace || !!walkers?.seen;
   if (!active && now - lastDraw < (animated ? 33 : 125)) { lastActive = false; return; }
   if (Q.shadow && !plain && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > 2 * texel
       || Math.abs(t.y - shadowAt.y) > 2 * texel || Math.abs(t.z - shadowAt.z) > 2 * texel)) {
@@ -2187,6 +2212,8 @@ function frame(now) {
     shadowAt.set(t.x, t.y, t.z, half);
     shadowDirty = false;
   }
+  // the students stand still when nobody has touched the map for a while (battery), or when the device asks for less movement
+  if (walkers) walkers.update(now, camera, !reduce() && now - wakeT < (IS_MOBILE ? 45000 : 180000), walking);
   renderMirror();
   renderer.render(scene, camera);
   if (shaderErrors.length && !plain) { goPlain(); return; }
@@ -2336,7 +2363,7 @@ async function main() {
     lost.told = true; try { sessionStorage.setItem('pms3d.lost', JSON.stringify(lost)); } catch { /* told again */ }
   }
   setTimeout(() => walk.prepare(), 1800);
-  window.__pms = { THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk, turf };
+  window.__pms = { get walkers() { return walkers; }, THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk, turf };
 }
 
 main().catch((e) => {
