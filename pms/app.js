@@ -199,6 +199,7 @@ function patch(mat, spec, o = {}) {
   MAT_U.set(mat, U);
   const surf = surfOf(mat, spec, o);
   mat.defines = Object.assign({}, mat.defines, { PMS_KIND: spec.kind, PMS_SURF: surf ? 1 : 0 });
+  if (IS_MOBILE && (spec.kind === 5 || spec.kind === 9)) mat.defines.PMS_LIGHT_GROUND = 1;
   const mirrored = mat.name === 'MAT_Water', leafy = mat.name === 'MAT_TreeCards';
   if (!leafy && spec.kind !== K.WATER) mat.defines.PMS_SHADE = 1;
   if (mirrored) { mat.defines.PMS_MIRROR = 1; Object.assign(U, mirror.U); }
@@ -381,11 +382,13 @@ const skyU = {
 function skyMaterial(env) {
   return new THREE.ShaderMaterial({
     uniforms: { ...skyU, uEnv: { value: env ? 1 : 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uEnvK: { value: 1 } },
+    defines: { PMS_CLOUD_LAYERS: IS_MOBILE ? 4 : 6 },
     vertexShader: SH.SKY_VERT, fragmentShader: SH.SKY_FRAG, side: THREE.BackSide, depthWrite: false,
   });
 }
 const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), skyMaterial(false));
-sky.renderOrder = -10; sky.frustumCulled = false;
+// Draw behind opaque geometry after its depth is known, before transparencies.
+sky.renderOrder = 1000; sky.frustumCulled = false;
 scene.add(sky);
 const envScene = new THREE.Scene();
 const envSky = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), skyMaterial(true));
@@ -402,7 +405,8 @@ const greyC = (c, t, k = 0.82) => {
 const lumA = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 const PRESET_HOURS = { MORNING: 8.5, NOON: 13.0, DUSK: 18.8, NIGHT: 21.0 };
-const TIME_STOPS = [[6.0, 'MORNING'], [8.5, 'MORNING'], [13.0, 'NOON'], [18.8, 'DUSK'], [21.0, 'NIGHT'], [23.5, 'NIGHT']];
+// Approximate local twilight, with full night by 20:00.
+const TIME_STOPS = [[6.0, 'MORNING'], [8.5, 'MORNING'], [13.0, 'NOON'], [18.8, 'DUSK'], [20.0, 'NIGHT'], [23.5, 'NIGHT']];
 const lerpArr = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 function sampleTimePreset(P, hour) {
   let i = 0;
@@ -421,7 +425,7 @@ function sampleTimePreset(P, hour) {
     T: { sun, sky, hdri, windows: A.windows + (B.windows - A.windows) * f, lamps: A.lamps + (B.lamps - A.lamps) * f,
       exposure: A.exposure + (B.exposure - A.exposure) * f },
     clouds,
-    isNight: hour >= 19.6,
+    nightMix: THREE.MathUtils.smoothstep(hour, 19.25, 20),
   };
 }
 let _pmremT = 0;
@@ -437,35 +441,44 @@ function applyLook(skipPmrem = false) {
 function setLook(skipPmrem) {
   const P = S.presets;
   const W = P.weather[state.weather];
-  let T, lit, shade, isNight;
+  let T, lit, shade, nightMix;
   if (state.sunHour !== null) {
     const s = sampleTimePreset(P, state.sunHour);
-    T = s.T; [lit, shade] = s.clouds; isNight = s.isNight;
+    T = s.T; [lit, shade] = s.clouds; nightMix = s.nightMix;
   } else {
-    T = P.times[state.time]; [lit, shade] = P.clouds[state.time]; isNight = state.time === 'NIGHT';
+    T = P.times[state.time]; [lit, shade] = P.clouds[state.time]; nightMix = state.time === 'NIGHT' ? 1 : 0;
   }
   const [az, el, energy, scol, ang] = T.sun;
   const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
   sunDir.set(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a));
-  sun.intensity = energy * W.sun;
+  const daylight = clamp((energy - .18) / 2.8, 0, 1);
+  const clear = daylight * W.sun;
+  sun.intensity = energy * W.sun * (1 + .08 * clear);
   sun.color.setRGB(...(W.grey ? greyC(scol, W.grey, 1) : scol));
-  sun.shadow.radius = clamp(1 + ang * W.soft * 0.6, 1, 10);
+  sun.shadow.radius = clamp(1 + ang * W.soft * .82, 1, 10);
   const skyc = T.sky.map((c) => (W.grey ? greyC(c, W.grey) : c));
+  const sunset = clamp((22 - el) / 16, 0, 1) * W.sun;
+  skyc[0] = lerpArr(skyc[0], [.65, .78, .93], clear * .48);
+  skyc[1] = lerpArr(skyc[1], [.26, .47, .78], clear * .58);
+  skyc[1] = lerpArr(skyc[1], [.19, .29, .48], sunset * .80);
+  skyc[2] = lerpArr(skyc[2], [.08, .23, .53], clear * .55);
   skyU.uHor.value.setRGB(...skyc[0]); skyU.uMid.value.setRGB(...skyc[1]); skyU.uZen.value.setRGB(...skyc[2]);
-  const gl = lumA(skyc[0]) * 0.25;
+  const gl = lumA(skyc[0]) * (.25 + .09 * daylight);
   skyU.uGround.value.setRGB(gl * 0.97, gl, gl * 0.86);   // v16: less green under the eaves
   skyU.uSunCol.value.copy(sun.color).multiplyScalar(energy * W.sun / 3.6);
   skyU.uCloudLit.value.setRGB(...greyC(lit, W.grey * 0.8, 0.75));
   skyU.uCloudShade.value.setRGB(...greyC(shade, W.grey, 0.8));
-  skyU.uCover.value = W.cover;
-  skyU.uStars.value = isNight ? 1 - W.grey : 0;
+  skyU.uCloudLit.value.multiplyScalar(1 + .26 * clear + .34 * sunset);
+  skyU.uCover.value = W.cover - .045 * clear;
+  skyU.uNoiseK.value = 2.2 - .68 * daylight;
+  skyU.uStars.value = nightMix * (1 - W.grey);
   // environment light: the Blender HDRI (mean 0.294) x strength x tint; here the sky itself, normalised
   const avg = 0.4 * lumA(skyc[0]) + 0.35 * lumA(skyc[1]) + 0.25 * lumA(skyc[2]);
   const tint = W.grey ? greyC(T.hdri[1], W.grey, 1) : T.hdri[1];
   envSky.material.uniforms.uTint.value.setRGB(...tint);
   envSky.material.uniforms.uEnvK.value = 0.294 / Math.max(avg, 1e-4);
-  scene.environmentIntensity = T.hdri[0] * W.hdri * (isNight ? 2.35 : 1.16);
-  if(isNight)sun.intensity=Math.max(.095,sun.intensity);
+  scene.environmentIntensity = T.hdri[0] * W.hdri * THREE.MathUtils.lerp(1.16 + .17 * daylight, 2.35, nightMix);
+  sun.intensity = Math.max(.095 * nightMix, sun.intensity);
   const _now = performance.now();
   if (!skipPmrem || !envRT || _now - _pmremT > 95) {
     if (envRT) envRT.dispose();
@@ -479,7 +492,7 @@ function setLook(skipPmrem) {
   SHARED.uLamp.value = T.lamps;
   SHARED.uMist.value = W.mist;
   SHARED.uWet.value = W.wet;
-  renderer.toneMappingExposure = 2 ** (T.exposure + W.exposure);
+  renderer.toneMappingExposure = 2 ** (T.exposure + W.exposure + .12 * clear);
   rain.mesh.visible = !!W.rain;
   rain.mat.uniforms.uCol.value.setRGB(...skyc[0]).multiplyScalar(1.25);
   lampFx.set(T.lamps);
@@ -690,6 +703,13 @@ function setupCampus(root) {
     if(desc.range)fineFacades.push({meshes,box:pick.boxes.get(key),range:desc.range,on:true});
   }
   scene.add(root);
+  // The campus geometry is fixed in world space. Walkers, weather and routes live outside it.
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh) return;
+    o.matrixAutoUpdate = false;
+    o.matrixWorldAutoUpdate = false;
+  });
   collectV16NightMaterials(scene);
   applyPalette();
 }
@@ -1490,6 +1510,7 @@ function updateWeather(){
 const mini=$('#mini'), mw=mini.width, mh=mini.height, ms=mh/1400;
 const mapX=x=>mw/2+x*ms,mapY=z=>mh/2+z*ms;
 const plan=document.createElement('canvas');plan.width=mw;plan.height=mh;
+let lastMini = null;
 function buildMini(){
   if(!atlas.image){if(!atlas.userData.failed)setTimeout(buildMini,250);return}
   const ctx=plan.getContext('2d');
@@ -1511,6 +1532,7 @@ function buildMini(){
     ctx.beginPath();ctx.moveTo(mapX(x),mapY(-y));ctx.lineTo(mapX(a),mapY(-b));
     ctx.lineWidth=k==='road:trunk'?4:2;ctx.strokeStyle='#9aada7';ctx.stroke();
   }
+  lastMini=null;
   mini.onclick=e=>{
     stopRide();const r=mini.getBoundingClientRect();
     const x=((e.clientX-r.left)/r.width-.5)*mw/ms,z=((e.clientY-r.top)/r.height-.5)*mh/ms;
@@ -1522,12 +1544,15 @@ function buildMini(){
 function drawMini(){
   if(!mini.offsetWidth)return;
   const ctx=mini.getContext('2d'),p=walk?.active?walk.pos:controls.target,x=mapX(p.x),y=mapY(p.z);
+  const heading=walk?.active?walk.yaw:controls.getAzimuthalAngle();
+  if(lastMini && lastMini.trip===trip && Math.abs(x-lastMini.x)<.2 &&
+    Math.abs(y-lastMini.y)<.2 && Math.abs(heading-lastMini.heading)<.002) return;
+  lastMini={trip,x,y,heading};
   ctx.drawImage(plan,0,0);
   if(trip){
     ctx.beginPath();for(const v of trip.points)ctx.lineTo(mapX(v.x),mapY(v.z));
     ctx.strokeStyle='#1971ed';ctx.lineWidth=5;ctx.stroke();
   }
-  const heading=walk?.active?walk.yaw:controls.getAzimuthalAngle();
   ctx.save();ctx.translate(x,y);ctx.rotate(-heading);
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-45,-80);ctx.lineTo(45,-80);ctx.closePath();
   const grad=ctx.createLinearGradient(0,0,0,-80);
@@ -2102,9 +2127,11 @@ function renderMirror() {
   camera.updateMatrixWorld();
   const key = camera.matrixWorld.elements.join() + camera.projectionMatrix.elements[0] + camera.projectionMatrix.elements[8];
   const still = key === mirror.key;
-  if (still && performance.now() - wakeT > 1500) return;     // idle and nothing moved: keep the last reflection
+  // A stationary camera can reuse the reflection even while UI events keep the page awake.
+  if (still && (performance.now() - wakeT > 1500 || performance.now() - mirror.lastRender < 100)) return;
   if (!still && mirror.every > 1 && (mirror.tick++ % mirror.every)) return;   // mid: every 2nd moving frame
   mirror.key = key;
+  mirror.lastRender = performance.now();
   const cam = mirror.cam, y = mirror.y;
   camera.updateMatrixWorld();
   cam.position.copy(camera.position); cam.position.y = 2 * y - camera.position.y;
@@ -2206,8 +2233,11 @@ function frame(now) {
   const active = now - wakeT < 700;
   const animated = rain.mesh.visible || routeFx.group.children.length > 0 || !!state.sel || !!state.selPlace || !!walkers?.seen;
   if (!active && now - lastDraw < (animated ? 33 : 125)) { lastActive = false; return; }
-  if (Q.shadow && !plain && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > 2 * texel
-      || Math.abs(t.y - shadowAt.y) > 2 * texel || Math.abs(t.z - shadowAt.z) > 2 * texel)) {
+  // Reuse the fixed sun projection within the central 5% of the shadow box.
+  // Bound the drift at 8 m. Lighting, quality and zoom changes still invalidate immediately.
+  const slack = Math.max(2 * texel, Math.min(8, half * .05));
+  if (Q.shadow && !plain && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > slack
+      || Math.abs(t.y - shadowAt.y) > slack || Math.abs(t.z - shadowAt.z) > slack)) {
     renderer.shadowMap.needsUpdate = true;
     shadowAt.set(t.x, t.y, t.z, half);
     shadowDirty = false;

@@ -34,6 +34,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - **Far north water tower & open clearing** (`pms/v16_north.js`, `pms/v16_jkm.js`): circular elevated water tower at the north tip and small red-roofed shed beside the cleared north-west lawn, plus tree clearing north-west of JKM, from the satellite picture; tower height, column structure and shed height are estimates.
   - **Central ring walkways, Main Gate & small sheds** (`pms/v16_ring.js`, `pms/v16_scene.js`): 11:00 covered walkway linking Admin arcade to Building 07, extended 9:30 west arrival canopy, divided landscaped median at the Main Gate entry forecourt, two small red-roofed sheds along the east edge of the JPH/Pusat Islam car park, and removal of unverified gazebos and the circular patio south-west of Bizz Mall, from the satellite picture; shed heights and uses are estimates.
   - **Cafeteria** (`populateCafeteriaHall` in `pms/v16_scene.js`): outline, west porch facing Pusat Islam and raised roof placed by the satellite picture; pink front pillars, grooved ramp, kiosk, drinks machine, red and blue tables and the stalls on the far east wall follow the site photos. Heights and table counts are estimates.
+  - **Entrance details**: JPH planters, landing rails and paired outdoor AC units follow jph-building.jpg. Cafe Koi door, grille, sign and display rack follow cafe-koi.jpg. Dimensions, shop bay and interior arrangement are estimates. Small notices are intentionally unreadable. Blender sources are local only.
   - **JPH front**: vaulted drive-through porch, forecourt with planted island, and the straight barrel-roofed walkway over the road to the JP / Cafe Koi blocks, from satellite imagery and site photos (heights, column spacing and the covered stretch between the two blocks are estimates).
   - Staff quarters, the far south blocks and the small campus buildings follow the straight wings and hipped roofs seen on public satellite imagery; their floor counts and heights are estimates.
   - Unified Malaysian Colorbond standing-seam metal roof shaders with slope-aligned corrugations and sky Fresnel sheen.
@@ -47,6 +48,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 - **Three languages（三语界面）**
   - 中文 / English / Bahasa Melayu for the whole interface, including place cards, route list, messages and the About page.
 - **Dynamic Day / Dusk / Night & Weather（昼夜光影、天气与夜景氛围）**
+  - Phase 1 uses the campus lake day and sunset photos as colour references. Sky, light, surface colours and wind ripples are visual estimates. Phones use sky reflections only. Desktop planar reflections depend on quality.
   - Continuous 06:00–23:00 sun slider + live Malaysia Time (`UTC+8`) sync, Clear / Cloudy / Rain weather modes, planar lake reflections on **Tasik PMS**, warm courtyard & lakeside pier lanterns, and glowing architectural signage at night.
 - **Full Trilingual UI & Search（中 / EN / BM 全三语支持）**
   - Instant switching between **中文 / English / Bahasa Melayu** across all menus, 3D floating pins, photo tour cards, and walk HUD, plus multilingual search aliases and live Malaysia open-hours badges.
@@ -101,3 +103,9 @@ Then open `http://localhost:8000/` in Chrome, Edge, or Safari.
 - Playing fields south of Kompleks Sukan: position of the concrete courts, footpath, drains and worn patches fitted on a satellite picture (about 3-5 m); use and markings of the courts are not known and not drawn.
 - Close-up concrete, cement, asphalt and metal surfaces (`data/surf_*.jpg`) are packed from ambientCG materials; plaster relief from Poly Haven.
 - Building heights, interior paths, weather, and operating hours are for reference only — always follow on-site campus signage.
+
+## Phase 2 第二批
+
+按 3-teaching-jp-jpa、6-behind-male-hostels、v16-cafeteria-hall 补充细节。JP 雨棚、支撑和门口铺地尺寸估算。宿舍窗夹及楼牌参照 B 座，十栋共用。档口菜单只示意布局，餐盘、瓶罐和饮料桶数量及位置为估计。未改变路线或碰撞范围。
+用 Blender 运行 blender/scripts/porch_details.py 后运行 batch2_details.py，生成工作目录 batch2.json，替换 pms/v16_ring.js 中 porchColors 和 porchMeshes 的联合赋值数据。网站不依赖原始照片或 Blender 文件。
+高画质保留阴影分辨率，小幅平移复用阴影贴图，更新距离随阴影范围调整，最多 8 米。小地图静止时跳过重复绘制。餐盘和饮料桶在约 44 米外隐藏，雨棚约 145 米。

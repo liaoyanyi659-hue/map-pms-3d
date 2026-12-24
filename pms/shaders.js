@@ -79,7 +79,16 @@ float pmsN(vec2 p) {
   vec2 i = floor(p), f = fract(p); vec2 w = f * f * (3. - 2. * f);
   return mix(mix(pmsH(i), pmsH(i + vec2(1, 0)), w.x), mix(pmsH(i + vec2(0, 1)), pmsH(i + vec2(1, 1)), w.x), w.y);
 }
-float pmsF(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * pmsN(p); p = p * 2.03 + 7.7; a *= .5; } return s / .9375; }
+float pmsF(vec2 p) {
+#ifdef PMS_LIGHT_GROUND
+  // Keep the two broadest bands. The close-up texture supplies fine grain.
+  return (2. * pmsN(p) + pmsN(p * 2.03 + 7.7)) / 3.;
+#else
+  float s = 0., a = .5;
+  for (int i = 0; i < 4; i++) { s += a * pmsN(p); p = p * 2.03 + 7.7; a *= .5; }
+  return s / .9375;
+#endif
+}
 // 0..1 inside [lo, hi], antialiased with the pixel footprint
 float pmsBand(float x, float lo, float hi) { float w = max(fwidth(x), 1e-5); return clamp((x - lo) / w + .5, 0., 1.) * clamp((hi - x) / w + .5, 0., 1.); }
 // the same with a given pixel footprint: for fract() values, whose own derivative jumps where they wrap
@@ -312,9 +321,9 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   float lane = abs(fract(v * 2.) - .5);
   float wheel = clamp(1. - abs(lane - .24) * 9., 0., 1.);
   c = mix(c, dark * .7, wheel * .35);
-  c = mix(c, dark * .6, smoothstep(.66, .68, pmsN(pW.xz * .06)) * .6);
+  c = mix(c, dark * .72, smoothstep(.52, .79, pmsN(pW.xz * .06)) * .48);
   float side = min(v, 1. - v);
-  c = mix(c, vec3(.22, .19, .14), smoothstep(.1, 0., side) * pmsN(pW.xz * .8) * .55);
+  c = mix(c, vec3(.22, .19, .14), (1. - smoothstep(0., .12, side)) * pmsN(pW.xz * .8) * .45);
   // v16: sun-bleached grey with hairline cracks and tar-filled joints
   c = mix(c, vec3(dot(c, vec3(.333))) * 1.22 + .008, .55);
   float ck = abs(pmsN(pW.xz * .42 + 2.2 * pmsN(pW.xz * .9)) - .5) + abs(pmsN(pW.zx * 2.6 + 9.) - .5) * .05;
@@ -379,12 +388,12 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   pRough = .95;
   if (uP.y > .5) {
     vec2 mk = texture2D(uLawn, (b - uLawnBox.xy) / uLawnBox.zw).rg;
-    c = mix(c, vec3(.028, .07, .013), mk.r * .85);
+    c = mix(c * vec3(1.04, 1.12, .98), vec3(.036, .092, .019), mk.r * .78);
     c = mix(c, vec3(.15, .115, .07), smoothstep(.22, .6, mk.g * (.55 + .9 * pmsF(b * .9))) * .9);
     c *= 1. + .05 * step(.5, fract(b.y / 3.2)) * clamp(1. - fwidth(b.y) * .3, 0., 1.);
   }
   if (uP.z > .5) {
-    float wet = 1. - smoothstep(uP.w + .02, uP.w + .18, pW.y);
+    float wet = 1. - smoothstep(uP.w + .015, uP.w + .26, pW.y);
     c = mix(c, vec3(.035, .028, .018), wet); pRough = mix(.95, .4, wet);
   }
   diffuseColor.rgb = c;
@@ -435,8 +444,16 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
 }
 #elif PMS_KIND == 14
 { // lake and pool water
-  diffuseColor.rgb *= .85 + .3 * pmsN(pW.xz * .05);
-  pRough = .06; pWetF = 0.; pPud = 0.;
+  float patchTone = pmsN(pW.xz * .05);
+  if (uP.x < .5) {
+    // Muted olive-grey lake bed. The existing sky reflection supplies the blue.
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.061,.081,.065), .76) * (.75 + .5 * patchTone);
+    pRough = .105 + .085 * uWet;
+  } else {
+    diffuseColor.rgb *= .85 + .3 * patchTone;
+    pRough = .06;
+  }
+  pWetF = 0.; pPud = 0.;
 }
 #elif PMS_KIND == 15
   pEmit += vec3(1., .88, .70) * uLamp * 6.;
@@ -469,7 +486,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   // Rainwater runoff streaks down slope + gentle macro weathering
   float streak = smoothstep(.38, .76, pmsF(vec2(uAcross * 1.6 + uSeed * 5., vDown * .22)));
   float macroVar = pmsF(pW.xz * .045 + uSeed * 2.7);
-  vec3 c = base * (.92 + .15 * shHash) * (.94 + .12 * macroVar);
+  vec3 c = base * (.94 + .11 * shHash) * mix(vec3(.85,.89,.93), vec3(1.15,1.20,1.17), macroVar);
   c *= mix(1., .86 + .20 * crest - .12 * trough, ribAA);
   c *= 1. - .18 * lapLine;
   c = mix(c, vec3(.14, .06, .04), streak * .24 * pAge);
@@ -582,6 +599,12 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
     diffuseColor.rgb *= mix(1., .93 + .14 * pmsH(floor(q) + 3.), fa);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.50, .47, .42), joint);
     pRough = mix(.36, .85, joint);
+  }
+  // Local porch lighting reuses the sampled albedo, including grout and vertex colours.
+  if (uP.x < 0.) {
+    float facing = .48 + .52 * max(pN.y,0.);
+    float spill = mix(uCA.r, -uP.x, uLamp);
+    pEmit += diffuseColor.rgb * vec3(1.,.77,.52) * facing * spill;
   }
   if (uP.w > .5) diffuseColor.rgb *= .9 + .2 * pmsN(pW.xz * .4 + pW.y * .4);
 #endif
@@ -696,12 +719,17 @@ if (uP.z + uP.x > 0.) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
 #if PMS_KIND == 14
 if (pN.y > .5) {
   vec2 b = pW.xz; float t = uTime;
-  vec2 o1 = vec2(t * .35, t * .2), o2 = vec2(-t * .5, t * .3);
-  float h0 = pmsN(b * .9 + o1) + .5 * pmsN(b * 2.3 + o2);
-  float hx = pmsN((b + vec2(.3, 0.)) * .9 + o1) + .5 * pmsN((b + vec2(.3, 0.)) * 2.3 + o2);
-  float hz = pmsN((b + vec2(0., .3)) * .9 + o1) + .5 * pmsN((b + vec2(0., .3)) * 2.3 + o2);
-  float amp = uP.x * .25 * clamp(1. - fwidth(b.x) * .5, 0., 1.);
-  vec3 nw = normalize(vec3(-(hx - h0) / .3 * amp, 1., -(hz - h0) / .3 * amp));
+  // Filter the short wind ripples before the broader swells at a distance.
+  vec2 footprint = fwidth(b);
+  float span = max(footprint.x, footprint.y);
+  vec2 wind = vec2(.8*b.x + .6*b.y, -.6*b.x + .8*b.y);
+  vec2 q = wind * vec2(.39,1.18) + t * vec2(.06,.29);
+  vec2 r = b * vec2(2.4,1.35) + t * vec2(-.48,.24);
+  float swell = (pmsN(q)-.5) * (1.-smoothstep(.25,1.65,span));
+  float chop = (pmsN(r)-.5) * (1.-smoothstep(.06,.48,span));
+  vec2 slope = vec2(-.6,.8)*swell + vec2(.87,.5)*chop*.78;
+  slope *= (uP.x < .5 ? .19 : .46) * (1. + .55*uWet);
+  vec3 nw = normalize(vec3(slope.x, 1., slope.y));
   pWaterN = nw;
   normal = normalize((viewMatrix * vec4(nw, 0.)).xyz);
 }
@@ -738,8 +766,8 @@ if (uMirrorOn > .001 && pN.y > .5) {
 export const FRAG_HAZE = /* glsl */`
 {
   float pd = distance(pW, cameraPosition);
-  float beyond=max(pd-max(330.,cameraPosition.y*1.42),0.);
-  float hz = min(1.-exp(-beyond*.00016 - pow(beyond*.00053,2.)),.96);
+  float beyond=max(pd-max(245.,cameraPosition.y*1.26),0.);
+  float hz = min(1.-exp(-beyond*(.000105 + beyond*.00000033)),.96);
   float mi = uMist * (1. - exp(-pd / 650.));
   outgoingLight = mix(outgoingLight, uFogCol * vec3(.84,.95,1.05), max(hz, mi));
 }
@@ -764,12 +792,12 @@ float sN(vec2 p) {
   vec2 i = floor(p), f = fract(p); vec2 w = f * f * (3. - 2. * f);
   return mix(mix(sH(i), sH(i + vec2(1, 0)), w.x), mix(sH(i + vec2(0, 1)), sH(i + vec2(1, 1)), w.x), w.y);
 }
-float sF(vec2 p) { float s = 0., a = .5, n = 0.; for (int i = 0; i < 6; i++) { s += a * sN(p); n += a; p = p * 2. + vec2(1.7, 9.2); a *= .62; } return s / n; }
+float sF(vec2 p) { float s = 0., a = .5, n = 0.; for (int i = 0; i < PMS_CLOUD_LAYERS; i++) { s += a * sN(p); n += a; p = p * 2. + vec2(1.7, 9.2); a *= .62; } return s / n; }
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
-  vec3 col = h < .10 ? mix(uHor, uMid, smoothstep(0., .10, h)) : mix(uMid, uZen, smoothstep(.10, .55, h));
-  if (h < 0.) col = mix(uHor, uGround, smoothstep(0., -.06, h));
+  vec3 col = h < .18 ? mix(uHor, uMid, smoothstep(0., .18, h)) : mix(uMid, uZen, smoothstep(.18, .78, h));
+  if (h < 0.) col = mix(uHor, uGround, smoothstep(0., .06, -h));
   float cs = dot(d, uSunDir);
   float amt = 0.;
   if (h > .004) {
@@ -777,10 +805,10 @@ void main() {
     vec2 q = vec2(d.x, -d.z) / h;
     q = q * vec2(1., 1.3) + vec2(3.7, -1.3) + uTime * vec2(.006, .002);
     float n = (sF(q * .7) - .5) * uNoiseK + .5;
-    amt = smoothstep(uCover, uCover + .14, n) * smoothstep(.012, .12, h);
-    float shade = smoothstep(uCover + .04, uCover + .32, n);
+    amt = smoothstep(uCover, uCover + .18, n) * smoothstep(.025, .16, h);
+    float shade = smoothstep(uCover + .07, uCover + .36, n);
     vec3 cc = mix(uCloudLit, uCloudShade, shade);
-    cc += uSunCol * pow(max(cs, 0.), 12.) * .25 * (1. - shade) * (1. - uEnv);
+    cc += uSunCol * pow(max(cs, 0.), 10.) * .68 * (1. - shade) * (1. - uEnv);
     col = mix(col, cc, amt);
   }
   if (uEnv < .5) {

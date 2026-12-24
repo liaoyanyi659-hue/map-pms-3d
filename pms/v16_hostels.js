@@ -224,6 +224,13 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
       g.fillStyle = lit ? `rgb(${205 * k | 0},${178 * k | 0},${138 * k | 0})` : `rgb(${52 * k | 0},${66 * k | 0},${73 * k | 0})`; g.fillRect(x, y, w / 4, s);
       g.fillStyle = lit ? 'rgba(20,14,8,0.6)' : `rgba(196,208,210,${0.25 + 0.3 * rnd()})`; g.fillRect(x, y, w / 4, s * 0.24);
       g.fillStyle = 'rgba(4,7,9,0.6)'; g.fillRect(x, y + s * 0.84, w / 4, s * 0.16);
+      const sky = g.createLinearGradient(x,y,x+s*.45,y+s);
+      sky.addColorStop(0,'rgba(202,233,243,.23)'); sky.addColorStop(.65,'rgba(46,68,75,.04)');
+      sky.addColorStop(1,'rgba(7,11,19,.38)');
+      g.fillStyle = sky; g.fillRect(x,y,w/4,s);
+      g.fillStyle = lit ? '#29201a' : '#c8c7bb';
+      g.fillRect(x,y,3,s); g.fillRect(x+3,y+4,4,9); g.fillRect(x+w/4-5,y+4,5,9);
+      g.fillStyle = lit ? '#55352a' : '#92a9ac'; g.fillRect(x+6,y+s*.77,w/4-12,1.5);
     }
   };
   const map = makeCanvasTex(256, 256, draw(false)), glow = makeCanvasTex(256, 256, draw(true));
@@ -286,7 +293,13 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
   const plates = new THREE.MeshStandardMaterial({ roughness: 0.6, map: makeCanvasTex(1280, 128, (g) => {
     g.textAlign = 'center';
     HOSTELS.forEach(({ n }, i) => {
-      g.fillStyle = '#e0b21e'; g.fillRect(i * 128, 0, 128, 128); g.strokeStyle = '#2b2620'; g.lineWidth = 4; g.strokeRect(i * 128 + 6, 6, 116, 116);
+      const enamel = g.createLinearGradient(0,0,0,128);
+      enamel.addColorStop(0,'#ffda53'); enamel.addColorStop(1,'#e5a723');
+      g.fillStyle = enamel; g.fillRect(i * 128, 0, 128, 128); g.strokeStyle = '#2b2620'; g.lineWidth = 4; g.strokeRect(i * 128 + 6, 6, 116, 116);
+      for (const dx of [13,115]) for (const dy of [13,115]) {
+        g.fillStyle = '#67563a'; g.fillRect(128*i+dx-2,dy-2,4,4);
+        g.fillStyle = '#eee1be'; g.fillRect(128*i+dx-2,dy-2,3,2);
+      }
       g.fillStyle = '#1f1b16'; g.font = 'bold 28px Arial, sans-serif'; g.fillText('BLOK', i * 128 + 64, 42); g.font = 'bold 68px Arial, sans-serif'; g.fillText(n, i * 128 + 64, 108);
     });
   }) });

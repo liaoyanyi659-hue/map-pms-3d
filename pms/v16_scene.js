@@ -2,7 +2,7 @@
 // Applied cleanly onto decoded campus.glb + instances.bin in Three.js Y-up metre space.
 // Blender ground (bx, by) <-> Three.js (x = bx, z = -by, y = height).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
-import { buildTeachingRing, insideTeachingRing, onOldTeachingBlock, placeRingProps, HUB } from 'pms/v16_ring.js';
+import { porchDetails, buildTeachingRing, insideTeachingRing, onOldTeachingBlock, placeRingProps, HUB } from 'pms/v16_ring.js';
 import { buildQuarters, placeQuartersProps, eachTriangle } from 'pms/v16_quarters.js';
 import { buildPool, placePoolProps } from 'pms/v16_pool.js';
 import { buildJPHFront, placeJPHProps } from 'pms/v16_jph.js';
@@ -1129,10 +1129,22 @@ function makeCafeKit(patch, K, atas = false) {
   const door = (c, x, h, w = 86, col = '#4a4744') => { c.fillStyle = col; c.fillRect(x, h - 190, w, 190); c.strokeStyle = '#2f2d2b'; c.lineWidth = 6; c.strokeRect(x, h - 190, w, 190); };
   const counterIn = (c, x, y, w, h, back) => {               // an open serving hatch: shelves, bottles, tiled back wall
     c.fillStyle = back; c.fillRect(x, y, w, h);
-    c.fillStyle = '#cfd6d6'; c.fillRect(x, y + h * 0.45, w, h * 0.55);
-    c.fillStyle = '#5a5653'; c.fillRect(x, y + h * 0.36, w, 5);
-    for (let i = x + 14; i < x + w - 14; i += 17) { c.fillStyle = ['#6b3c2a', '#c9a24a', '#3d5a44', '#8d2f2a', '#d9d4c8'][((i / 17) | 0) % 5]; c.fillRect(i, y + h * 0.36 - 24, 9, 24); }
-    c.fillStyle = '#8d9396'; for (let i = x + 8; i < x + w - 50; i += 62) c.fillRect(i, y + h * 0.86, 52, h * 0.1);
+    c.save(); c.beginPath(); c.rect(x,y,w,h); c.clip();
+    const shelf = y+h*.39;
+    c.fillStyle = '#b0b7b5'; c.fillRect(x,shelf,w,h);
+    for(let a=x;a<x+w;a+=20) for(let b=shelf;b<y+h;b+=20) {
+      c.fillStyle = b===shelf ? '#bfc6c4' : '#e0e2d9'; c.fillRect(a,b,19,19);
+    }
+    for(let i=0;i<w/16-1;i++){
+      const a=x+9+16*i, b=shelf-21-(i*17%13);
+      c.fillStyle = ['#7e2320','#e2a442','#306f44','#a72017','#eee4c4'][i%5];
+      c.fillRect(a,b,11,shelf-b); c.fillRect(a+3,b-7,5,8);
+      c.fillStyle = i%2 ? '#f7edd8' : '#ed5731'; c.fillRect(a+2,b-9,7,4);
+      c.fillStyle = '#efe0b9'; c.fillRect(a+1,b+7,9,9);
+      c.fillStyle = '#ffffff77'; c.fillRect(a+2,b,2,shelf-b);
+    }
+    c.fillStyle = '#424947'; c.fillRect(x,shelf,w,7);
+    c.fillStyle = '#cbd4d0'; c.fillRect(x,shelf,w,2); c.restore();
   };
   const tx = (c, s, x, y, font, col) => { c.font = font; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y); };
   // one wall fan on each side (ux, uz) of a pillar at height y
@@ -1351,7 +1363,19 @@ function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
       counterIn(c, 40, h - 246, w - 80, 166, '#7c1a1d');
       c.fillStyle = '#5b1417'; c.fillRect(34, h - 402, w - 68, 142);
       tx(c, 'Renjis Cafe & Catering', w / 2, h - 382, 'italic bold 28px Georgia, serif', '#ecdca6');
-      for (let i = 0; i < 6; i++) board(c, 48 + i * ((w - 96) / 6), h - 362, (w - 96) / 6 - 8, 94, '#6f5a2e');
+      // The photographs resolve columns but not individual dishes or prices.
+      const gold = c.createLinearGradient(0,h-362,0,h-268);
+      gold.addColorStop(0,'#d54a29'); gold.addColorStop(.42,'#ffc142'); gold.addColorStop(1,'#ffda72');
+      for(let i=0;i<6;i++){
+        const d=(w-96)/6, x=48+i*d, y=h-362;
+        c.fillStyle=gold; c.fillRect(x,y,d-5,94);
+        c.fillStyle='#fff0b2'; c.fillRect(x+d*.21,y+7,d*.53,5);
+        c.fillStyle='#793523';
+        for(let j=0;j<7;j++){
+          c.fillRect(x+6,y+24+j*9,d*(.33+.06*((i+j*3)%5)),2);
+          c.fillRect(x+d*.74,y+24+j*9,d*.12,2);
+        }
+      }
     }),
     seg(3.0, (c, w, h) => { c.fillStyle = '#d9b48c'; c.fillRect(0, 0, w, h); door(c, w / 2 - 50, h, 100, '#77726c'); c.fillStyle = '#7d9a4a'; c.fillRect(w / 2 - 64, h - 214, 128, 18); }),
   ];
@@ -1379,7 +1403,11 @@ function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
   };
   table(4.2, zf - 2.3, 2.0, 0.75); table(6.4, zf - 2.3, 2.0, 0.75);              // steel tables of the first stall
   for (const a of [21.8, 24.0, 26.2]) table(a, zf - 0.95, 2.1, 0.72);            // food trays of Renjis
-  for (let a = 21.95; a < 28; a += 0.62) blk(a, a + 0.5, zf - 0.86, zf - 0.34, floorY + 0.86, 0.09, a % 1.24 < 0.62 ? frame : white);
+  const serving = [];
+  for (const a of [21.8,24,26.2]) for (const offset of [.36,1.05,1.74])
+    serving.push(['Tray',X(a+offset),-Z(zf-.59),floorY+.86]);
+  for (const a of [8.42,9.08]) serving.push(['Cooler',X(a),-Z(zf-.29),floorY+.94]);
+  porchDetails(g,'BLD_roof_019_cafeteria',(u,v)=>[u,-v],serving,44);
   blk(16.4, 17.7, zf - 1.5, zf - 0.85, floorY, 1.0, wood);                       // pine counter
   blk(16.34, 17.76, zf - 1.56, zf - 0.79, floorY + 1.0, 0.04, wood);
   blk(1.0, 2.7, zf - 2.9, zf - 2.2, floorY, 0.86, white);                        // ice-cream freezer + drinks fridge

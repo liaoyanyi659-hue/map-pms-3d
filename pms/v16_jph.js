@@ -5,7 +5,7 @@
 // Axes: u along the front (0 = middle of the porch, + = south-east), v away from the wall towards the road; metres.
 // Heights, column spacing and what stands inside the gap between the two blocks are estimates.
 import * as THREE from 'pms/vendor/three/build/three.module.js';
-import { makeKit, RING } from 'pms/v16_ring.js';
+import { makeKit, RING, porchDetails, entranceLight } from 'pms/v16_ring.js';
 import { eachTriangle } from 'pms/v16_quarters.js';
 
 const RAD = Math.PI / 180;
@@ -56,17 +56,32 @@ export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roo
     fn(tools(kit), g, kit);
     g.name = name;
     kit.B.flush(g, key, noCast);
+    g.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false;});
     node.add(g);
     return g;
   };
   make('V16_JPH_Body', 'BLD_roof_027_jph', [M.roofUnder], (t, g, kit) => body(kit, M, deck), jph);
-  make('V16_JPH_Porch', 'BLD_roof_027_jph', [own.ceil, own.sign, M.screed, M.tileFloor], (t, g) => {
+  const porchGroup = make('V16_JPH_Porch', 'BLD_roof_027_jph', [own.ceil, own.sign, M.screed, M.tileFloor], (t, g) => {
     entrance(t, M, own);
+    // jph-building.jpg: dark planters and the two condensers under the right windows.
+    const parts = [['Condenser',-6.2,.35,2.62],['Condenser',-7.23,.35,2.62]];
+    for (const s of [-1,1]) {
+      parts.push(['Planter',s*3.03,2.86,FLOOR,1.05,s*.67],['Planter',s*1.68,.96,FLOOR,.76,s*1.5],
+        ['Planter',s*1.18,.77,FLOOR,.43,s*.42]);
+    }
+    porchDetails(g,'BLD_roof_027_jph',P,parts);
     ramp(t, M);
     porch(t, M, own);
     const [x, z] = P(0, 7.4);
     addGlowPool(g, x, z, 8.5, M, 0.26);
   }, jph);
+  // Tint only the local batches. Other buildings share the original materials.
+  for (const mesh of porchGroup.children) {
+    const m = mesh.material;
+    if (m === M.tileFloor || m === M.creamWall || m === M.steelPost) {
+      mesh.material = entranceLight(m.clone(), m === M.tileFloor ? .115 : .09, .024);
+    }
+  }
   make('V16_JPH_Link', '', [M.asphalt, M.turf, M.screed, M.roofUnder, M.concreteLight], (t, g, kit) => {
     forecourt(t, M);
     link(tools(kit, WAY), M);
@@ -206,18 +221,32 @@ function tools(kit, F = FRONT) {
 
 function signMat(patch, K, makeCanvasTex) {
   const map = makeCanvasTex(512, 224, (c, w, h) => {
+    c.save(); c.scale(1,.5);
     c.fillStyle = '#e4d9c3'; c.fillRect(0, 0, w, h);
     c.fillStyle = '#d4a328'; c.fillRect(0, 0, w, h * 0.72);
     c.strokeStyle = '#997014'; c.lineWidth = 7; c.strokeRect(4, 4, w - 8, h * 0.72 - 8);
     c.fillStyle = '#2d261a'; c.font = 'bold 72px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText('IVORY INN', w / 2, h * 0.38);
     c.fillStyle = '#256947'; c.fillRect(w * 0.1, h * 0.77, w * 0.8, h * 0.21);
-    c.fillStyle = '#eff5f0'; c.font = 'bold 25px system-ui, sans-serif';
-    c.fillText('JABATAN PELANCONGAN & HOSPITALITI', w / 2, h * 0.88, w * 0.76);
+
+    // Bottom half of the same atlas: cool sky on the sidelights and the warmer shaded lobby.
+    c.restore();
+    const gl = c.createLinearGradient(0,112,0,224);
+    for(const [v,col] of [[0,'#25201c'],[.37,'#554941'],[.54,'#889999'],[.9,'#465951'],[1,'#222522']]) gl.addColorStop(v,col);
+    c.fillStyle=gl; c.fillRect(0,112,512,112);
+    c.fillStyle='rgba(33,23,22,.76)'; c.fillRect(88,112,336,112);
+    c.fillStyle='rgba(207,231,228,.32)';
+    for (const x of [18,60,118,385,428,487]) c.fillRect(x,159,4,65);
+    c.fillStyle='rgba(194,219,215,.22)';
+    c.fillRect(0,158,150,6); c.fillRect(362,158,150,6);
+    c.fillStyle='rgba(220,237,229,.13)';
+    for(const x of [-10,357]) {
+      c.beginPath(); c.moveTo(x,201);c.lineTo(x+93,116);c.lineTo(x+132,116);c.lineTo(x+29,201);c.fill();
+    }
   });
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5 });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.28 });
   patch(m, { kind: K.GENERIC });
-  return m;
+  return entranceLight(m,.26,.09);
 }
 
 // Front of the building behind the porch: half-sunk lower floor, glass doors at the top of the stairs, the sign above
@@ -230,19 +259,19 @@ function entrance(t, M, own) {
     wall(M.creamWall, a, b, 0, 0.3); wall(M.creamWall, a, b, 1.85, 3.0); wall(M.creamWall, a, b, 5.5, 5.95);
     wall(M.peachWall, a, b, 5.95, top, 0.3, V + 0.16); flat(M.peachWall, a, b, -1.2, V + 0.16, top + 0.01);
     for (const [y0, y1] of [[0.3, 1.85], [3.0, 5.5]]) {
-      front(M.glass, a, b, y0, y1, V - 0.1);
+      front(own.sign, a, b, y0, y1, V - 0.1, [[1,.01],[0,.01],[0,.49],[1,.49]]);
       for (let i = 0; i <= 4; i++) box(i % 4 ? M.whiteWall : M.creamWall, i % 4 ? 0.07 : 0.3, y1 - y0, 0.1, a + (b - a) * i / 4 + (i ? i === 4 ? -0.15 : 0 : 0.15), (y0 + y1) / 2, V - 0.05);
       if (y0 > 2) box(M.whiteWall, b - a - 0.3, 0.06, 0.08, (a + b) / 2, 4.65, V - 0.05);
     }
     box(M.creamWall, 0.4, top, 0.34, s * 3.3, top / 2, V + 0.05);                 // piers either side of the doors
   }
   // doors: four leaves between fixed panes
-  front(M.glass, -3.1, 3.1, FLOOR, 4.9, V - 0.08);
+  front(own.sign, -3.1, 3.1, FLOOR, 4.9, V - 0.08, [[1,.01],[0,.01],[0,.49],[1,.49]]);
   for (let i = 0; i <= 6; i++) box(M.steelPost, i % 6 ? 0.06 : 0.1, 4.9 - FLOOR, 0.08, -3.1 + i * 6.2 / 6, (4.9 + FLOOR) / 2, V - 0.04);
   for (const y of [FLOOR + 0.05, 4.55, 4.88]) box(M.steelPost, 6.2, 0.07, 0.09, 0, y, V - 0.04);
   for (const u of [-0.16, 0.16]) rod(M.steelPost, [u, V + 0.07, FLOOR + 0.6], [u, V + 0.07, FLOOR + 1.7], 0.022);
   wall(M.creamWall, -3.1, 3.1, 4.9, top);
-  front(own.sign, -1.35, 1.35, 5.02, 6.2, V + 0.03, [[1, 0], [0, 0], [0, 1], [1, 1]]);   // u runs to the left for someone facing the door
+  front(own.sign, -.78, .78, 4.99, 5.94, V + 0.03, [[1, .51], [0, .51], [0, 1], [1, 1]]);   // u runs to the left for someone facing the door
 
   // entrance floor and stairs
   box(M.concreteLight, 2 * W - 0.2, 0.32, 3.2, 0, FLOOR - 0.17, V + 1.6);
@@ -251,23 +280,18 @@ function entrance(t, M, own) {
   for (let i = 0; i < n; i++) { const h = FLOOR - (i / n) * (FLOOR - 0.12); if (i) box(M.tileFloor, 4.8, h, tread + 0.02, 0, h / 2, v0 + (i - 0.5) * tread); }
   box(M.tileFloor, 12.2, 0.2, 2.6, 0, 0.12, 6.95);                                // tiled strip the drive runs past
   for (const s of [-1, 1]) {
-    rail([s * 2.45, v0, FLOOR], [s * 2.45, v0 + 11 * tread, 0.24]);
-    rail([s * 2.45, V + 3.12, FLOOR], [s * (W - 0.18), V + 3.12, FLOOR]);
-    for (const u of [2.95, 3.75, 4.5]) plant(t, M, s * u, V + 2.75);
+    rail([s * 2.45, v0, FLOOR], [s * 2.45, v0 + 11 * tread, 0.24], .238);
+    rail([s * 2.45, V + 3.12, FLOOR], [s * (W - 0.18), V + 3.12, FLOOR], .249);
+    // Door stickers and the diamond inserts at the landing, batched with existing trim.
+    front(M.whiteWall, s*.51-.105, s*.51+.105, 4.08, 4.17, .285);
+    front(M.whiteWall, s*.83-.055, s*.83+.055, 3.53, 3.66, .285);
+    for (let j=0;j<4;j++) {
+      const u=s*(3.24+j*1.49), v=V+3.153;
+      const q=[[u-.22,v,2.78],[u,v,3.07],[u+.22,v,2.78],[u,v,2.49]];
+      for(let k=0;k<4;k++) rod(M.brownRail,q[k],q[(k+1)%4],.017,4);
+    }
   }
-  rail([-W + 0.18, V + 0.1, FLOOR], [-W + 0.18, V + 3.12, FLOOR]);
-}
-
-function plant({ quad, pt, B }, M, u, v) {
-  const [x, z] = P(u, v);
-  B.put(M.terracottaWall, new THREE.CylinderGeometry(0.2, 0.14, 0.34, 10), B.at(x, FLOOR + 0.17, z));
-  for (let i = 0; i < 11; i++) {
-    const a = i * 2.4 + u, e = 0.5 + 0.75 * ((i * 7) % 11) / 11, L = 0.62 + 0.2 * Math.sin(i * 3.1), c = Math.cos(a), s = Math.sin(a), w = 0.045;
-    const at = (d, h, o) => [x + c * d - s * o, FLOOR + 0.3 + h, z + s * d + c * o], m = L * 0.55;
-    const q = [at(0.03, 0, -w), at(0.03, 0, w), at(m * Math.cos(e), m * Math.sin(e) + 0.08, w), at(m * Math.cos(e), m * Math.sin(e) + 0.08, -w)];
-    const r = [q[3], q[2], at(L * Math.cos(e), L * Math.sin(e) - 0.05, 0.004), at(L * Math.cos(e), L * Math.sin(e) - 0.05, -0.004)];
-    for (const k of [q, r]) for (const d of [1, -1]) quad(M.foliage, k, [0, d, 0]);
-  }
+  rail([-W + 0.18, V + 0.1, FLOOR], [-W + 0.18, V + 3.12, FLOOR], .249);
 }
 
 // Ramp beside the stairs: two flights with a landing at the far end
