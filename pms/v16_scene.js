@@ -1070,11 +1070,11 @@ function makeCafeKit(patch, K, atas = false) {
     let k = 5;
     const r = () => ((k = (k * 16807) % 2147483647) / 2147483647);
     const tile = (i, j, col) => { c.fillStyle = col; c.fillRect(i * P + 1, j * P + 1, P - 2, P - 2); };
-    c.fillStyle = '#8f8672'; c.fillRect(0, 0, w, h);
+    c.fillStyle = atas ? '#b5a98f' : '#8f8672'; c.fillRect(0, 0, w, h);
     for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) tile(i, j, `hsl(38,26%,${68 + r() * 5}%)`);
     const grey = '#5d6063', maroon = '#7b4d47', blue = '#8b9698';
     if (atas) {
-      for (const [i, j, n, col] of [[1, 3, 3, grey], [5, 3, 3, blue], [12, 5, 3, grey], [8, 9, 3, grey], [12, 9, 4, blue], [3, 13, 4, grey], [15, 14, 3, blue], [9, 17, 3, grey]]) {
+      for (const [i, j, n, col] of [2, 12].flatMap((j) => [[1, j, 2, grey], [3, j, 1, blue], [4, j, 2, grey], [10, j + 5, 3, blue], [13, j + 5, 1, grey], [14, j + 5, 3, blue]])) {
         for (let n2 = 0; n2 < n; n2++) tile(i + n2, j, col);
       }
     } else {

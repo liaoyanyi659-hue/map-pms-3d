@@ -1,6 +1,6 @@
 import { createWalkWorld } from 'pms/collide.js';
 // v16.1: solid walls, lake, trees and cars; eye level follows the floor (see collide.js)
-// v16 | First-Person Ground Walk Mode (1.75 m eye level, WASD/Arrows, drag-to-look, mobile D-pad, 9 landmark presets)
+// v16 | First-Person Ground Walk Mode (1.75 m eye level, WASD/Arrows, drag-to-look, on-screen stick for touch and D-pad for the mouse, 9 landmark presets)
 export const WALK_SPOT_IDS = ['gate', 'ring', 'jetty', 'pi', 'cafe', 'atas', 'jrkv', 'dewan', 'hall'];
 
 function defaultSpots(anchors = {}) {
@@ -53,6 +53,7 @@ export function createWalkController({
   let drag = null;
   let currentSpot = 'gate';
   let savedFov = 42;
+  let thumb = null;                                                      // finger on the on-screen stick
 
   // Collision world: built in short slices once the page is idle, or finished at once when a walk starts earlier
   let world = null, builder = null;
@@ -135,7 +136,7 @@ export function createWalkController({
     if (!active) return;
     active = false;
     keys.clear();
-    pad.fwd = pad.back = pad.left = pad.right = 0;
+    letGo();
     sprintToggle = false;
     drag = null;
     document.getElementById('walkSprintBtn')?.classList.remove('on');
@@ -225,9 +226,10 @@ export function createWalkController({
     const exitBtn = document.getElementById('walkExitBtn');
     if (exitBtn) exitBtn.textContent = L.walkExit;
     const hint = document.getElementById('walkHint');
-    if (hint) hint.textContent = window.innerWidth < 900 ? L.walkHintMobile : L.walkHint;
+    if (hint) hint.textContent = matchMedia('(max-width:899px),(pointer:coarse)').matches ? L.walkHintMobile : L.walkHint;
     const spBtn = document.getElementById('walkSprintBtn');
     if (spBtn) spBtn.title = spBtn.ariaLabel = L.walkSprint;
+    if (stick) stick.ariaLabel = L.walkStick;
     const btnWalk = document.getElementById('btnWalk');
     if (btnWalk) btnWalk.title = btnWalk.ariaLabel = L.walkTitle;
     const host = document.getElementById('walkSpots');
@@ -241,6 +243,37 @@ export function createWalkController({
     }
   }
 
+  // On-screen stick (touch): its ring jumps to where the thumb lands; the further it is pushed, the faster the walk
+  const stick = document.getElementById('walkStick'), REACH = 46, REST = 0.14;
+  function letGo() {
+    thumb = null;
+    pad.fwd = pad.back = pad.left = pad.right = 0;
+    stick?.classList.remove('on');
+    stick?.removeAttribute('style');
+  }
+  function push(e) {
+    const dx = e.clientX - thumb.x, dy = e.clientY - thumb.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / REACH);
+    const v = Math.max(0, k - REST) / (1 - REST) / d;
+    pad.fwd = -dy * v; pad.right = dx * v;                 // negative = back / left
+    stick.style.setProperty('--kx', `${dx / d * k * REACH}px`);
+    stick.style.setProperty('--ky', `${dy / d * k * REACH}px`);
+    wake();
+  }
+  stick?.addEventListener('pointerdown', (e) => {
+    if (!active || thumb || e.button !== 0) return;
+    e.preventDefault();
+    const r = stick.getBoundingClientRect(), half = 56;
+    thumb = { id: e.pointerId, x: clamp(e.clientX, r.left + half, r.right - half), y: clamp(e.clientY, r.top + half, r.bottom - half) };
+    stick.style.setProperty('--bx', `${thumb.x - r.left}px`);
+    stick.style.setProperty('--by', `${thumb.y - r.top}px`);
+    stick.classList.add('on');
+    try { stick.setPointerCapture(e.pointerId); } catch {}
+    push(e);
+  });
+  stick?.addEventListener('pointermove', (e) => { if (thumb && e.pointerId === thumb.id) push(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stick?.addEventListener(t, (e) => { if (thumb && e.pointerId === thumb.id) letGo(); });
+  stick?.addEventListener('contextmenu', (e) => e.preventDefault());
+
   // Keyboard movement (only while Walk Mode is active & no input focused)
   window.addEventListener('keydown', (e) => {
     if (!active) return;
@@ -253,7 +286,7 @@ export function createWalkController({
     }
   });
   window.addEventListener('keyup', (e) => { keys.delete(e.code); });
-  window.addEventListener('blur', () => { keys.clear(); drag = null; pad.fwd = pad.back = pad.left = pad.right = 0; });
+  window.addEventListener('blur', () => { keys.clear(); drag = null; letGo(); });
 
   // Canvas drag-to-look (smooth natural drag without pointer-lock traps)
   canvas.addEventListener('pointerdown', (e) => {

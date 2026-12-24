@@ -14,7 +14,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - **Swimming pool** laid out from satellite imagery and two site photos: 25 × 12 m basin, L-shaped building with curved roof, arched entrance canopy, baluster wall and fan palms (heights and rooms are estimates).
   - **Admin office (Pejabat Admin)**: one curved roof, the covered walk along the outside, and the west front with its round-headed window and porch, from satellite imagery and the aerial photo of the main entrance (heights and window sizes are estimates). A wide passage through the ground floor joins the round walkway to the covered walk of the hall, as told by the owner (position from the two walks; about 7 m wide and 2.95 m high, finishes and lamps are estimates).
   - **Dewan Besar** at its real size: roof about 74 × 36 m, arched along the hall, with the south porch and oval drop-off lane, from satellite imagery and the main gate photos (heights, the east side and the north end are estimates; the lane is shorter than the real one because the admin block stands closer in this model).
-  - **Cafe Akademik** as the fan-shaped hall seen on satellite imagery, with its split gable roof, the covered passage from the round walkway to JKM, and the forecourt with parking on the campus road (about 49 m deep; heights, the west part and the outer side are estimates).
+  - **Cafe Akademik** as the fan-shaped hall seen on satellite imagery, with its split gable roof, the covered passage from the round walkway to JKM, and the forecourt with parking on the campus road (about 49 m deep). The hall was rebuilt in Blender (part of `data/hep.glb`) after an on-site video of December 2026: open towards the lawn and at both ends, wash basins between the end columns, stalls on the JKM side left and right of the passage, and the covered walk from its east corner to JRKV. Heights, column spacing, kitchens, the outer wall and the number of tables and basins are estimates; the boards of the east stalls could not be read and are blank.
   - **Main gate car parks** laid out from satellite imagery: a long one between the highway and the campus fence, and a small one with a red-roofed car shed behind the gate wall (ways in, bay count, lamps and cars are estimates).
   - **JKM**: the L-shaped main block under a wide vault, the long hall with two small courts, the north workshop, the covered spine through to the north road, the middle and east halls with the parking alley between them, the 94 m wing on the campus road and the car parks on both sides, at their real size from satellite imagery and an aerial photo (heights, doors and parking bays are estimates).
   - **Student hostels** (men A-D, women 1-6): one design with two light wells, a higher pyramid roof, gabled window bays, an open staircase, sunshade hoods, block plates and covered walks from door to door; plan and roofs from satellite imagery, walls from the photos of Blok A, Blok B and Blok 1 (the other blocks and the entrance side are assumed to match)
@@ -39,7 +39,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - Staff quarters, the far south blocks and the small campus buildings follow the straight wings and hipped roofs seen on public satellite imagery; their floor counts and heights are estimates.
   - Unified Malaysian Colorbond standing-seam metal roof shaders with slope-aligned corrugations and sky Fresnel sheen.
 - **First-Person Ground Walk Mode（第一人称地面漫游）**
-  - Switch into `1.75 m` eye-level ground exploration (`WASD` / Arrow keys + `Shift` sprint, drag to look 360°, touch D-pad on mobile).
+  - Switch into `1.75 m` eye-level ground exploration (`WASD` / Arrow keys + `Shift` sprint, drag to look 360°, on touch screens a stick on the left to walk, faster the further it is pushed, and drag anywhere else to look).
   - Solid walls, trees, vehicles and lake (slide along obstacles instead of walking through); eye level follows kerbs, walkways and the jetty deck.
   - Walk-in interiors: **Cafeteria**, **Cafe Akademik** and **Dewan Besar** (lobby, badminton courts, stage), modelled from on-site photos; hall dimensions and furniture counts are estimates.
   - Includes **9 instant landmark teleport presets** (Main Gate, Central Ring, JPH Lake Jetty, Pusat Islam Courtyard, Cafeteria, Cafe Akademik, JRKV Rotunda, Dewan Besar plaza, Dewan Besar hall) and live mini-map teleport.
@@ -63,7 +63,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 | --- | --- | --- |
 | **3D Orbit** | Pan / Rotate / Zoom | Left-drag / Right-drag / Scroll (Touch: 1-finger drag, 2-finger pinch & rotate) |
 | **Quick Search** | Open campus search | Press `/` |
-| **Ground Walk** | Move / Sprint | `WASD` or Arrow keys (`Shift` to sprint; mobile on-screen D-pad) |
+| **Ground Walk** | Move / Sprint | `WASD` or Arrow keys (`Shift` to sprint; touch: stick on the left) |
 | **Ground Walk** | Look around 360° | Click & drag anywhere on canvas |
 | **Ground Walk** | Exit back to 3D orbit | Press `Esc` or click **Exit Walk** |
 

@@ -65,6 +65,7 @@ const WALKS = (() => {
     [[67.4, -118.3], at(120, 68), { width: 2.5 }], [at(120, 68), at(120.2, 92), { width: 2.4 }],                         // south-west through the gap between JP and Cafe Koi
     ...round.slice(1).map((q, i) => [round[i], q]),                                                                      // from the walk outside the admin office round the lawn to JP
     [[59.1, -207.2], [51.5, -229.0], { width: 2.6 }],                                                                     // 11:00 north-west link from Admin arcade gap to Building_07 shelter
+    [[152.2, -217.1], [161, -205.8], { width: 2.6 }],                                                                    // from the east corner of Cafe Akademik to JRKV (owner's video)
     [[112.4, -209.3], [116, -209.6]],                                                                                    // and its east end to the north-east walk
   ];
 })();
@@ -174,7 +175,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   const seg = (p, q, o = {}) => addWalkwaySegment(walks, p[0], -p[1], q[0], -q[1], M, { arched: true, bright: true, plinth, ...o });
   // no plinth where one walk runs into another or a route passes between two posts
   const near = (x, z, [p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - p[0] - t * dx, z - p[1] - t * dz); };
-  const ways = [[[50.5, -198.44], [54.27, -201.64]], [[35.3, -183.2], [29.2, -173.8]]];
+  const ways = [[[50.5, -198.44], [54.27, -201.64]], [[35.3, -183.2], [29.2, -173.8]], [[161.8, -220.6], [157, -211.3]]];
   for (const w of WALKS) { const [p, q, o] = w; seg(p, q, { ...o, free: (x, z) => WALKS.every((k) => k === w || near(x, z, k) > 0.9) && ways.every((k) => near(x, z, k) > 0.7) }); }
   root.add(walks);
 

@@ -5,6 +5,10 @@
 // ceiling, tall orange pillars with wall fans, stalls behind roller shutters, a gabled end wall with an opening beside them.
 // Its curved sides follow circles round MID, a little north of the round walkway; the fan is about 49 m deep.
 // Heights, the west part and the outer side are estimates.
+// The hall itself comes from Blender (CAFE_Hall in data/hep.glb, made by blender/scripts/hep_build.py after the owner's video of
+// 24 Dec 2026): open on the side of the lawn and at both ends, stalls on the side of JKM, left and right of the passage. Here it
+// gets its materials, the stall fronts, fans, lamps and tables. buildShell / buildStalls / furnish are the older hall, only
+// drawn when that file is missing (?hep=old).
 // Axes: a = degrees clockwise from east on the map, r = metres, both from MID.
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 
@@ -67,16 +71,24 @@ export function buildAkademik(root, M, patch, K, H) {
   g.position.set(MID.x, 0, MID.z);
   const kit = makeCafeKit(patch, K, true);
   const B = polarBatch(makeBatch());
-  buildShell(B, M, kit);
-  buildStalls(B, M, kit, H.makeCanvasTex);
-  furnish(B, M, kit);
+  const hall = root.userData.v16Hep?.getObjectByName('CAFE_Hall');
+  if (hall) {
+    kit.pillarMat.color.set(0xc79a84); kit.pillarMat.emissive.set(0xc79a84); kit.floorMat.userData.v16Lit = 0.22; kit.ceilMat.userData.v16Lit = 0.46; kit.wallMat.userData.v16Lit = 0.32;
+    placeHall(B, hall, M, kit);
+    fitHall(B, M, kit, H.makeCanvasTex);
+  } else {
+    buildShell(B, M, kit);
+    buildStalls(B, M, kit, H.makeCanvasTex);
+    furnish(B, M, kit);
+  }
   H.sitDown(g, kit.seats, 44);
   B.flush(g, '', [M.concreteLight, kit.redTop, kit.blueTop, kit.plastic, kit.steel, kit.frame, kit.footMat, kit.fanMat, kit.pillarMat]);
   g.traverse((o) => { if (o.isMesh) o.userData.key = KEY; });
   for (const [a, r, size] of [[295, 110, 18], [306, 112, 18], [314, 112, 18]]) { const p = xz(a, r); addGlowPool(g, ...p, size, M, FY + 0.04); }
   const l = xz(309, 107);
   addNightLight(g, l[0], 5.4, l[1], 26, 46, 0xffe2b4);
-  addWalkAnchor('atas', g, ...xz(303.6, 116), ...xz(312, 96), FY);
+  if (hall) addWalkAnchor('atas', g, ...xz(301.4, 92), ...xz(303.4, 118), FY);
+  else addWalkAnchor('atas', g, ...xz(303.6, 116), ...xz(312, 96), FY);
   b.add(g);
 
   const lot = new THREE.Group();
@@ -92,6 +104,10 @@ export function buildAkademik(root, M, patch, K, H) {
   // covered way from the passage (the one from the round walkway is in v16_ring.js) on over the campus road to the JKM spine
   const W = (a, r) => { const p = xz(a, r); return [MID.x + p[0], -(MID.z + p[1])]; }, way = { bright: true, width: 3 };
   const e = fromJkm(-4, 39.8);
+  // concrete path along the end wall of JRKV's north wing, between the walk from the hall's east corner and the round court (video)
+  const path = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.16, 17), M.screed);
+  path.position.set(166.8, 0.08, -198.45); path.rotation.y = Math.atan2(0.599, 0.8007); path.receiveShadow = true;
+  lot.add(path);
   addWalkwaySegment(root, ...W(AXIS, R1 + 1.6), e[0], -e[1], M, { bright: true, overhead: true, width: 3.6 });
 }
 
@@ -138,6 +154,78 @@ function polarBatch(B) {
   };
   const face = (mat, a, r, w, h, y, inward, ry = turn(a)) => { const [x, z] = xz(a, r); B.plane(mat, w, h, x, y, z, ry + (inward ? 0 : Math.PI)); };
   return { ...B, turn, along, pbox: box, arc, ray, gable, sheet, face };
+}
+
+// ---- the hall made in Blender: its parts go into the same batches as the rest, so they share materials and draw calls
+const FRONT = 122.82, LINES = [294.6, 298.9, 303.9, 309.1, 314.3], DEPTHS = [93.5, 101, 108.5, 116];   // stall fronts, columns: as in hep_build.py
+const ceiling = (a, r) => roofY('west', a, r) - SOFFIT;
+function placeHall(B, hall, M, kit) {
+  const mats = {
+    Roof: M.brightRedRoof, RoofUnder: M.roofUnder, Fascia: M.redFascia, Ceil: kit.ceilMat, Tiles: kit.floorMat, Screed: M.screed, Pillar: kit.pillarMat, Beam: kit.beamMat, Wall: kit.wallMat,
+    Cream: M.creamWall, Terracotta: M.terracottaWall, Concrete: M.concreteLight, White: M.whiteWall, Dark: M.steelDark, Pipe: M.redFascia, Door: kit.steel,
+  }, scale = { Roof: 0.5, RoofUnder: 0.5, Ceil: 0.4, Tiles: 1 / 6.2, Screed: 0.3 };
+  hall.removeFromParent();
+  hall.traverse((o) => {
+    if (!o.isMesh) return;
+    const name = o.material.name.replace('CAFE_', ''), src = o.geometry.toNonIndexed(), pos = src.attributes.position, geo = new THREE.BufferGeometry(), uv = [], k = scale[name] || 0.4;
+    const P = new Float32Array(pos.count * 3), N = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).toArray(P, i * 3); v.fromBufferAttribute(src.attributes.normal, i).toArray(N, i * 3);
+      const x = P[i * 3], z = P[i * 3 + 2], r = Math.hypot(x, z), along = Math.atan2(z, x) * 107;     // along the curve, and outwards or up
+      uv.push(along * k, (Math.abs(N[i * 3 + 1]) > 0.5 ? r : P[i * 3 + 1]) * k);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    B.put(mats[name] || M.concreteLight, geo);
+  });
+}
+
+// Stall fronts, fans, lamps and tables. Order of the fronts from the video and an older photo; the boards of the east stalls
+// cannot be read there and stay blank. Widths, number of tables and lamps are estimates.
+function fitHall(B, M, kit, makeCanvasTex) {
+  const { room, shutter, door, tx, unit, redTop, blueTop } = kit, PX = 80, cream = '#e2cda6';
+  const board = (c, x, y, w, label) => {
+    c.fillStyle = '#d9a91f'; c.fillRect(x, y, w, 44);
+    if (label) tx(c, label, x + w / 2, y + 23, 'bold 24px system-ui, sans-serif', '#4a3310'); else { c.fillStyle = '#7d5a1a'; c.fillRect(x + w * 0.25, y + 17, w * 0.5, 9); }
+  };
+  const doors = { w: 3.1, paint: (c, w, h) => { door(c, w / 2 - 96, h, 80, '#94928c'); door(c, w / 2 + 16, h, 80, '#94928c'); } };
+  const hatches = (...names) => ({ w: 3.2 * names.length, paint: (c, w, h) => names.forEach((n, i) => {
+    const p = w / names.length;
+    shutter(c, i * p + 8, h - 236, p - 16, 160); c.fillStyle = '#b9b4a8'; c.fillRect(i * p, h - 76, p, 10);
+    if (n !== null) board(c, i * p + 26, h - 296, p - 52, n);
+  }) });
+  const single = { w: 1.9, paint: (c, w, h) => door(c, w / 2 - 40, h, 80, '#7f6a55') };
+  const kitchen = { w: 6.4, paint: (c, w, h) => {
+    c.fillStyle = '#2b2724'; c.fillRect(10, h - 236, w - 20, 236); c.fillStyle = '#4a433c'; c.fillRect(10, h - 84, w - 20, 84); c.fillStyle = '#8d887d'; c.fillRect(10, h - 90, w - 20, 9);
+    for (let i = 0; i < 3; i++) { const x = 14 + i * (w - 28) / 3, q = (w - 28) / 3 - 6; c.fillStyle = '#191817'; c.fillRect(x, h - 318, q, 76); c.fillStyle = 'rgba(232,226,212,.6)'; for (let y = 0; y < 5; y++) c.fillRect(x + 10, h - 308 + y * 12, q * (0.5 + 0.12 * (y * 7 % 3)), 3); }
+  } };
+  const shop = { w: 4.4, paint: (c, w, h) => {
+    c.fillStyle = '#5c4b78'; c.fillRect(8, h - 268, w - 16, 268); c.fillStyle = '#e9e6ec'; c.fillRect(8, h - 268, w - 16, 58);
+    c.fillStyle = '#c9c4d2'; c.fillRect(w * 0.42, h - 196, w * 0.24, 196); c.fillStyle = '#3a3546'; c.fillRect(w * 0.44, h - 188, w * 0.2, 180); c.fillStyle = '#8d86a0'; c.fillRect(24, h - 180, w * 0.32, 90);
+  } };
+  const wall = (w) => ({ w, paint: () => {} });
+  const rowOf = (a0, a1, segs) => {
+    const total = segs.reduce((s, q) => s + q.w, 0), k = (a1 - a0) / total;
+    let a = a0;
+    for (const { w, paint } of segs) {
+      const m = a + w * k / 2, real = w * k * RAD * FRONT, h = ceiling(m, FRONT) - FY - 0.03;
+      const map = makeCanvasTex(Math.round(w * PX), Math.round(h * PX), (c, cw, ch) => { c.fillStyle = cream; c.fillRect(0, 0, cw, ch); c.fillStyle = '#b9ada0'; c.fillRect(0, ch - 9, cw, 9); paint(c, cw, ch); });
+      B.face(room(map, { day: 0.26, lit: 0.42 }), m, FRONT, real + 0.02, h, FY + h / 2, true);
+      a += w * k;
+    }
+  };
+  rowOf(290.65, 299.3, [doors, hatches('PENGAKAP KELANA'), single, hatches('PISPA', 'KAFE'), shop]);
+  rowOf(303.5, 319.35, [wall(1.6), hatches('', ''), single, wall(1.2), kitchen, wall(2.2), hatches(null, null), wall(2.6), doors, wall(1.4)]);
+
+  LINES.forEach((a, i) => DEPTHS.forEach((r, j) => kit.fans(B, ...xz(a, r), [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]].slice(0, (i * 4 + j) % 4 === 2 ? 3 : 4), B.turn(a))));
+  for (let a = 291.6; a < 319.4; a += 2.45) for (const r of [90.5, 97.2, 104.8, 112.4, 119.2]) {
+    if (r < inner(a) + 5) continue;
+    B.pbox(M.lampTube, a, r, 1.2, 0.05, 0.4, ceiling(a, r) - 0.03, Math.atan(RISE / (R1 - ridge(a))) * (r < ridge(a) ? 1 : -1));
+  }
+  // red tables in front of the stalls, some at the two ends; the middle of the hall is empty
+  const free = (a, r) => LINES.every((p) => DEPTHS.every((q) => { const [x, z] = xz(a, r), [u, v] = xz(p, q); return Math.hypot(x - u, z - v) > 1.75; }));
+  const row = (r, a0, a1, mat) => { for (let a = a0; a < a1; a += deg(3.3, r)) if (free(a, r)) { const [x, z] = xz(a, r); unit(B, x, FY, z, B.turn(a), mat); } };
+  for (const r of [120.1, 117.4]) { row(r, 291.9, 298.4, redTop); row(r, 304.7, 318.7, redTop); }
+  row(113, 291.9, 294, redTop); row(113, 310.4, 318.7, redTop); row(110.2, 315.6, 318.7, blueTop); row(110.2, 291.9, 293.4, blueTop);
 }
 
 const PILLARS = { east: [303.2, 306.9, 310.6, 314.3, 317.6], west: [293.6, 296.8] }, ROWS = [102, 110.6, 119.2];

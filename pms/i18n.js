@@ -36,7 +36,8 @@ export const STR = {
     walkTitle: '第一人称地面漫游',
     walkExit: '退出漫游',
     walkHint: 'WASD / 方向键移动 · 拖拽环视 · Shift 加速 · 点小地图瞬移 · Esc 退出',
-    walkHintMobile: '拖动画面环视 · 方向键行走 · 点击下方地标瞬移',
+    walkHintMobile: '左边摇杆走路 · 拖动画面看四周',
+    walkStick: '步行摇杆',
     walkSprint: '加速',
     walkEnterToast: '已进入地面漫游模式（1.75 m 视线）',
     walkSpots: {
@@ -96,7 +97,8 @@ export const STR = {
     walkTitle: 'First-Person Ground Walk',
     walkExit: 'Exit Walk',
     walkHint: 'WASD / Arrows to walk · Drag to look · Shift sprint · Click minimap · Esc exit',
-    walkHintMobile: 'Drag to look around · Hold arrows to walk · Tap spots below',
+    walkHintMobile: 'Left stick to walk · Drag to look',
+    walkStick: 'Walk joystick',
     walkSprint: 'Sprint',
     walkEnterToast: 'Entered Ground Walk Mode (1.75 m eye level)',
     walkSpots: {
@@ -156,7 +158,8 @@ export const STR = {
     walkTitle: 'Mod Jalan Kaki Aras Tanah',
     walkExit: 'Keluar Mod Jalan',
     walkHint: 'WASD / Anak panah jalan · Seret lihat · Shift laju · Klik peta mini · Esc keluar',
-    walkHintMobile: 'Seret untuk lihat · Tekan anak panah jalan · Ketik lokasi di bawah',
+    walkHintMobile: 'Kayu ria kiri: jalan · Seret: lihat',
+    walkStick: 'Kayu ria berjalan',
     walkSprint: 'Laju',
     walkEnterToast: 'Mod Jalan Kaki diaktifkan (paras mata 1.75 m)',
     walkSpots: {
