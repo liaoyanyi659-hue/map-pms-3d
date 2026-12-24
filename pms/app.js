@@ -2177,7 +2177,7 @@ function onResize() {
 addEventListener('resize', onResize);
 
 let frames = 0, fpsT = performance.now(), lastDraw = 0, lastActive = false;
-const shadowAt = new THREE.Vector4(1e9, 0, 0, 0);
+const shadowAt = new THREE.Vector4(1e9, 0, 0, 0), shadowMid = new THREE.Vector3(1e9, 0, 0);
 controls.addEventListener('change', wake);
 function frame(now) {
   if (preparing || renderer.getContext().isContextLost()) return;
@@ -2206,8 +2206,14 @@ function frame(now) {
   // sun + shadow box follow the view
   // shadow box in 3 % steps, so zooming does not redraw the shadow map every frame
   const half = clamp(80 * 1.03 ** Math.round(Math.log(Math.max(dist * 0.75, 80) / 80) / Math.log(1.03)), 80, 1300);
-  sun.position.copy(t).addScaledVector(sunDir, 3000);
-  sun.target.position.copy(t);
+  // on foot the shadow box follows the walker, not the view: looking round must not draw the shadow map again
+  const mid = walking ? shadowMid : t;
+  if (walking && (shadowDirty || Math.hypot(camera.position.x - mid.x, camera.position.z - mid.z) > 9 || Math.abs(t.y - mid.y) > 3)) {
+    const ahead = 8 / (Math.hypot(t.x - camera.position.x, t.z - camera.position.z) || 1);
+    mid.set(camera.position.x + (t.x - camera.position.x) * ahead, t.y, camera.position.z + (t.z - camera.position.z) * ahead);
+  }
+  sun.position.copy(mid).addScaledVector(sunDir, 3000);
+  sun.target.position.copy(mid);
   const sc = sun.shadow.camera;
   if (sc.right !== half) {
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 100; sc.far = 6000;
@@ -2236,10 +2242,10 @@ function frame(now) {
   // Reuse the fixed sun projection within the central 5% of the shadow box.
   // Bound the drift at 8 m. Lighting, quality and zoom changes still invalidate immediately.
   const slack = Math.max(2 * texel, Math.min(8, half * .05));
-  if (Q.shadow && !plain && (shadowDirty || half !== shadowAt.w || Math.abs(t.x - shadowAt.x) > slack
-      || Math.abs(t.y - shadowAt.y) > slack || Math.abs(t.z - shadowAt.z) > slack)) {
+  if (Q.shadow && !plain && (shadowDirty || half !== shadowAt.w || (walking ? mid.x !== shadowAt.x || mid.y !== shadowAt.y || mid.z !== shadowAt.z
+      : Math.abs(t.x - shadowAt.x) > slack || Math.abs(t.y - shadowAt.y) > slack || Math.abs(t.z - shadowAt.z) > slack))) {
     renderer.shadowMap.needsUpdate = true;
-    shadowAt.set(t.x, t.y, t.z, half);
+    shadowAt.set(mid.x, mid.y, mid.z, half);
     shadowDirty = false;
   }
   // the students stand still when nobody has touched the map for a while (battery), or when the device asks for less movement

@@ -10,7 +10,11 @@ const RAD = Math.PI / 180;
 const ADMIN = { key: 'BLD_roof_050_admin', c: [93.33, -160.2], shift: [-2, 6], r: [41.2, 58.76], eave: 5.6, parts: [
   { a: [231.5, 280.8], lo: 5.72, hi: 7.6, ends: [0, 0.75] }, { a: [223.15, 231.5], lo: 7.05, hi: 8.7, ends: [0.75, 0.35] }], dormer: 227.3 };
 // roof edges and the posts left out where other covered ways come in: [angle, half width]
-const ARCADE = { a: [230.7, 289.6], r: [58.8, 61.75], eave: 2.72, rise: 0.72, gaps: [[238.6, 1.7], [265.6, 2.2]] }, FLOOR = 0.21;
+const ARCADE = { a: [230.7, 289.6], r: [58.8, 61.75], eave: 2.72, rise: 0.72, gaps: [[238.6, 1.7], [265.6, 3.3]] }, FLOOR = 0.21;
+// Wide way through the ground floor, from the covered walk of the round walkway to the one of the hall (the owner says it is there
+// and large; width, height and finishes are estimates). s = metres to the east of the line between both walks, l = metres along
+// it; s and l of the opening follow the window bays: two on the inside, three on the outside.
+const PASS = { from: [86.4, -200.4], to: [88.58, -218.8], inn: [[-2.44, -0.47], [4.2, 1.32]], out: [[-3.78, 17.69], [3.49, 19.11]], top: 2.95 };
 const PORCH = { half: 3.05, len: 5.6, eave: 2.85, rise: 1.3 };
 
 export function buildAdmin(root, M, patch, K, { makeBatch, addGlowPool }) {
@@ -35,6 +39,7 @@ export function buildAdmin(root, M, patch, K, { makeBatch, addGlowPool }) {
     }
     if (keep.length < ix.length) { o.geometry = o.geometry.clone(); o.geometry.setIndex(keep); }
   });
+  openPassage(node);
   const red = new THREE.MeshStandardMaterial({ color: 0xa83426, roughness: 0.42, metalness: 0.14, side: THREE.DoubleSide });
   patch(red, { kind: K.METAL_DECK, p: [1, cx, cz, 0] });                         // sheets point at the centre of the circle
   const kit = makeKit(makeBatch(), M, wall, red), { quad } = kit;
@@ -75,11 +80,93 @@ export function buildAdmin(root, M, patch, K, { makeBatch, addGlowPool }) {
   const g = new THREE.Group();
   g.name = 'V16_Admin';
   arcade(kit, g, { P, dir, red, plain, wall, addGlowPool });
+  passage(kit, g, { patch, K, addGlowPool });
   westFront(kit, g, { patch, K, P, dir, round, plain, wall, addGlowPool });
   kit.B.flush(g, ADMIN.key, [M.roofUnder, M.screed]);
   node.add(g);
   // walls and roof were traced a little too far north of the round walkway: the finished block moves as a whole
   for (const o of [node, root.getObjectByName('Life_Sign_roof_050')]) if (o) { o.position.x += ADMIN.shift[0]; o.position.z += ADMIN.shift[1]; }
+}
+
+const passLine = () => {
+  const { from: [ax, az], to: [bx, bz] } = PASS, L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+  return { dx, dz, at: (s, l) => [ax + dx * l - dz * s, az + dz * l + dx * s], inv: (x, z) => [(x - ax) * -dz + (z - az) * dx, (x - ax) * dx + (z - az) * dz] };
+};
+
+// takes the ground-floor bays of both long walls out; what reaches above the opening is cut off at its top edge
+function openPassage(node) {
+  const { inv } = passLine(), { inn, out, top } = PASS, v = new THREE.Vector3();
+  node.traverse((o) => {
+    if (!o.isMesh || !o.geometry.index || !o.material.name?.startsWith('MAT_BLD_')) return;
+    const geo = o.geometry, ix = geo.index.array, ps = geo.attributes.position, keep = [], names = Object.keys(geo.attributes), add = names.map(() => []);
+    let next = ps.count;
+    for (let t = 0; t < ix.length; t += 3) {
+      const tri = [0, 1, 2].map((k) => { v.fromBufferAttribute(ps, ix[t + k]).applyMatrix4(o.matrixWorld); return { i: ix[t + k], p: inv(v.x, v.z), y: v.y }; });
+      const s = (tri[0].p[0] + tri[1].p[0] + tri[2].p[0]) / 3, l = (tri[0].p[1] + tri[1].p[1] + tri[2].p[1]) / 3, e = l < 9 ? inn : out;
+      if (l < -6 || l > 24 || s < e[0][0] || s > e[1][0] || Math.min(...tri.map((c) => c.y)) > top - 0.01) { keep.push(ix[t], ix[t + 1], ix[t + 2]); continue; }
+      const poly = [];
+      tri.forEach((a, k) => {
+        const b = tri[(k + 1) % 3];
+        if (a.y >= top) poly.push([a.i, a.i, 0]);
+        if (a.y >= top !== b.y >= top) poly.push([a.i, b.i, (top - a.y) / (b.y - a.y)]);
+      });
+      if (poly.length < 3) continue;
+      for (const [a, b, f] of poly) names.forEach((n, j) => { const q = geo.attributes[n]; for (let c = 0; c < q.itemSize; c++) add[j].push(q.getComponent(a, c) * (1 - f) + q.getComponent(b, c) * f); });
+      for (let k = 2; k < poly.length; k++) keep.push(next, next + k - 1, next + k);
+      next += poly.length;
+    }
+    if (keep.length === ix.length && next === ps.count) return;
+    const g = new THREE.BufferGeometry();
+    names.forEach((n, j) => {
+      const q = geo.attributes[n], arr = new Float32Array(next * q.itemSize);
+      for (let i = 0; i < q.count; i++) for (let c = 0; c < q.itemSize; c++) arr[i * q.itemSize + c] = q.getComponent(i, c);
+      arr.set(add[j], q.count * q.itemSize);
+      g.setAttribute(n, new THREE.BufferAttribute(arr, q.itemSize));
+    });
+    g.setIndex(keep);
+    o.geometry = g;
+  });
+}
+
+function passage(kit, g, { patch, K, addGlowPool }) {
+  // walls and ceiling take the warm light of the lamps after dark, without a light source of their own
+  const room = (hex) => {
+    const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.84, emissive: new THREE.Color(hex).multiply(new THREE.Color(0xffd8a0)), emissiveIntensity: 0.05 });
+    Object.assign(m.userData, { v16Night: 'room', v16Day: 0.05, v16Lit: 0.09 });
+    patch(m, { kind: K.GENERIC });
+    return m;
+  };
+  const cream = room(0xe4d9c3), clay = room(0xb97c5e), white = room(0xedeae2);
+  const { M, B, quad } = kit, { at, dx, dz } = passLine(), { inn, out, top } = PASS, ry = Math.atan2(dx, dz);
+  const W = [0, 1].map((k) => (f) => at(inn[k][0] + (out[k][0] - inn[k][0]) * f, inn[k][1] + (out[k][1] - inn[k][1]) * f));       // west and east side, f = 0 inside .. 1 outside
+  const strip = (mat, p, q, y0, y1, n) => quad(mat, [[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]], n);
+  const flat = (mat, c, y, up) => quad(mat, c.map(([x, z]) => [x, y, z]), [0, up, 0], c.map(([x, z]) => [x * 0.25, z * 0.25]));
+  const ring = [W[0](0), W[1](0), W[1](1), W[0](1)];
+  flat(M.screed, ring, FLOOR, 1); flat(white, ring, top, -1);
+  for (const [k, s] of [[0, 1], [1, -1]]) {
+    const n = [-dz * s, 0, dx * s], p = W[k](0), q = W[k](1);
+    strip(clay, p, q, 0, 1.15, n); strip(cream, p, q, 1.15, top, n);
+  }
+  // floor edges and white frames of both openings
+  for (const [f, s] of [[0, -1], [1, 1]]) {
+    const p = W[0](f), q = W[1](f), len = Math.hypot(q[0] - p[0], q[1] - p[1]), turn = -Math.atan2(q[1] - p[1], q[0] - p[0]);
+    strip(M.concreteLight, p, q, 0, FLOOR, [dx * s, 0, dz * s]);
+    B.box(white, len + 0.4, 0.34, 0.34, (p[0] + q[0]) / 2, top, (p[1] + q[1]) / 2, 0, turn);
+    for (const c of [p, q]) B.box(white, 0.4, top, 0.4, c[0], top / 2, c[1], 0, turn);
+  }
+  // beams on flat pillars, a lamp in every field
+  const N = 5;
+  for (let i = 0; i <= N; i++) {
+    if (i && i < N) {
+      const p = W[0](i / N), q = W[1](i / N), turn = -Math.atan2(q[1] - p[1], q[0] - p[0]);
+      B.box(white, Math.hypot(q[0] - p[0], q[1] - p[1]), 0.26, 0.24, (p[0] + q[0]) / 2, top - 0.13, (p[1] + q[1]) / 2, 0, turn);
+      for (const c of [p, q]) B.box(white, 0.24, top, 0.36, c[0], top / 2, c[1], 0, turn);
+    }
+    if (i === N) continue;
+    const p = W[0]((i + 0.5) / N), q = W[1]((i + 0.5) / N);
+    for (const t of [0.28, 0.72]) B.box(M.lampTube, 0.14, 0.05, 1.25, p[0] + (q[0] - p[0]) * t, top - 0.04, p[1] + (q[1] - p[1]) * t, 0, ry);
+    addGlowPool(g, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 4.4, M, FLOOR + 0.03);
+  }
 }
 
 // covered walk along the outside: a low vault on one row of posts, held by the wall on the other side; it runs past the
