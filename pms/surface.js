@@ -28,10 +28,12 @@ export function surfaceUniforms(kind, surf) {
 }
 // v16 soft shade: the finished campus is drawn once from straight above, height as colour, and blurred twice.
 // box = x0, z0, width, depth in metres; the shader (pmsShade) turns the heights into missing sky light
-export function bakeShade(renderer, root, box, pxPerM, ring = 6) {
+// lamps = [x, z, height] of the lamps under the covered walks: their light on the ground goes into the free fourth channel (FRAG_LAMPS)
+export function bakeShade(renderer, root, box, pxPerM, ring = 6, lamps = []) {
   const w = Math.round(box.z * pxPerM), h = Math.round(box.w * pxPerM), hidden = [];
-  const target = () => new T.WebGLRenderTarget(w, h, {depthBuffer:true, magFilter:T.LinearFilter, minFilter:T.LinearFilter, generateMipmaps:false});
-  const raw = target(), out = target(), scene = new T.Scene(), parent = root.parent;
+  const target = (samples = 0) => new T.WebGLRenderTarget(w, h, {samples, depthBuffer:true, magFilter:T.LinearFilter, minFilter:T.LinearFilter, generateMipmaps:false});
+  // the heights are drawn with smooth edges: a stepped roof edge showed as tall dark teeth on every wall that runs at an angle to the picture
+  const raw = target(ring > 4 ? 4 : 2), out = target(), scene = new T.Scene(), parent = root.parent;
   const cam = new T.OrthographicCamera(-box.z / 2, box.z / 2, box.w / 2, -box.w / 2, 1, 200);
   cam.position.set(box.x + box.z / 2, 100, box.y + box.w / 2);
   cam.up.set(0, 0, -1); cam.lookAt(cam.position.x, 0, cam.position.z);
@@ -55,10 +57,22 @@ export function bakeShade(renderer, root, box, pxPerM, ring = 6) {
       float mean(float R) { float s = 0., n = 0.;
         for (int i = -${ring}; i <= ${ring}; i++) for (int j = -${ring}; j <= ${ring}; j++) { vec2 d = vec2(i, j) / ${ring}.; float k = max(0., 1.1 - dot(d, d)); s += k * texture2D(tH, u + d * R * px).r; n += k; }
         return s / n; }
-      void main(){ gl_FragColor = vec4(mean(.7), mean(2.5), mean(9.), 1.); }`}));
+      void main(){ gl_FragColor = vec4(mean(.7), mean(2.5), mean(9.), 0.); }`}));
   quad.frustumCulled = false;
   const pass = new T.Scene(); pass.add(quad);
   renderer.setRenderTarget(out); renderer.clear(); renderer.render(pass, cam);
+  if (lamps.length) {
+    const R = 7, spot = new T.InstancedMesh(new T.PlaneGeometry(2 * R, 2 * R).rotateX(-Math.PI / 2), new T.ShaderMaterial({depthTest:false, depthWrite:false, transparent:true,
+      blending:T.CustomBlending, blendSrc:T.ZeroFactor, blendDst:T.OneFactor, blendSrcAlpha:T.OneFactor, blendDstAlpha:T.OneFactor,
+      vertexShader:'varying vec3 p; void main(){ p = vec3(position.x, instanceMatrix[1][1], position.z); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }',
+      fragmentShader:`varying vec3 p; void main(){ float r = dot(p.xz, p.xz), h = p.y * p.y, c = h / (h + r);
+        gl_FragColor = vec4(0., 0., 0., .6 * c * c * c * 7.8 / h * (1. - smoothstep(${R * .45}, ${R}., sqrt(r)))); }`}), lamps.length), m = new T.Matrix4();
+    lamps.forEach(([x, z, h], i) => spot.setMatrixAt(i, m.makeScale(1, h, 1).setPosition(x, 0, z)));
+    spot.frustumCulled = false;
+    const lit = new T.Scene(), clear = renderer.autoClear; lit.add(spot);
+    renderer.autoClear = false; renderer.render(lit, cam); renderer.autoClear = clear;
+    spot.geometry.dispose(); spot.material.dispose(); spot.dispose();
+  }
   renderer.setRenderTarget(old); renderer.setClearColor(color, alpha); renderer.shadowMap.needsUpdate = auto;
   for (const o of hidden) o.visible = true;
   parent ? parent.add(root) : scene.remove(root);

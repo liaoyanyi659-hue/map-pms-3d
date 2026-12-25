@@ -242,7 +242,7 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
       m.color.set({ Glass: 0xffffff, GlassDark: 0xb4bcc0, GlassCurtain: 0xe0a49c }[n]); m.map = map; m.roughness = 0.4; m.metalness = 0.05;
       if (n !== 'GlassDark') { m.emissive.set(0xffd9a0); m.emissiveMap = glow; m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }
       patch(m, { kind: K.GENERIC });
-    } else if (n === 'Cream' || n === 'Salmon') patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.13 : 0.1, 0, 0, 0], s: 'plaster' });      // rain streaks
+    } else if (n === 'Cream' || n === 'Salmon') { if (n === 'Salmon') m.color.set(0xdeb3a1); patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.13 : 0.1, 0, 0, 0], s: 'plaster' }); }      // rain streaks; the pink measured in three site photos
     else if (n === 'RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; patch(m, { kind: K.METAL_DECK }); }
     else if (n === 'Brick') patch(m, { kind: K.PAVING, p: [1, 0.33, 0, 0], a: [0.3, 0.105, 0.08], b: [0.27, 0.25, 0.22] });
     else if (n === 'Chain') {                                                        // wire netting

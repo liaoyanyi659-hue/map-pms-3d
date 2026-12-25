@@ -85,7 +85,7 @@ export function buildDewan(root, M, patch, K, H) {
   lane.name = 'V16_DewanLane';
   lane.position.copy(g.position); lane.rotation.copy(g.rotation);
   buildLoop(B, M);
-  B.flush(lane, '', [M.asphalt, M.screed, M.canvas]);
+  B.flush(lane, '', [M.asphalt, M.screed, M.canvas, M.paint]);
   root.add(lane);
   buildInterior(g, M, patch, K, H, tileTex);
   g.traverse((o) => { if (o.isMesh) o.userData.key = KEY; });
@@ -260,7 +260,7 @@ function buildLoop(B, M) {
   const i0 = cu - ai, i1 = cu + ai, o1 = cu + a, o0 = cu - a;
   B.box(M.screed, i1 - i0 + 0.1, 0.18, 3, cu, 0.09, 0);
   B.box(M.screed, HL + 25.6 - o1, 0.2, 3, (HL + 25.6 + o1) / 2, 0.1, 0);
-  for (const [p, q] of [[o0 + 0.5, i0], [i1, o1]]) for (let u = p + 0.35; u < q - 0.2; u += 0.95) B.box(M.canvas, 0.5, 0.02, 3, u, TAR + 0.006, 0);
+  for (const [p, q] of [[o0 + 0.5, i0], [i1, o1]]) for (let u = p + 0.35; u < q - 0.2; u += 0.95) B.box(M.paint, 0.5, 0.02, 3, u, TAR + 0.006, 0);
 }
 
 function buildInterior(g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkAnchor }, tileTex) {

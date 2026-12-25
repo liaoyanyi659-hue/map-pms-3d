@@ -409,7 +409,7 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
   const canalWater = std(0x1f2d2a, 0.25, { metalness: 0.12 }), tankWater = std(0x27403e, 0.28, { metalness: 0.1 });
   canalWater.name = 'MAT_Canal';                                                 // walk mode: nobody walks on it (collide.js)
   const greyRoof = std(0x9aa09f, 0.55, { metalness: 0.15 }), fenceWire = new THREE.MeshStandardMaterial({ color: 0x353f3a, roughness: 0.7, transparent: true, opacity: 0.36, side: THREE.DoubleSide });
-  const noCast = [M.asphalt, M.concrete, M.concreteLight, M.concreteDark, M.canvas, M.screed, sandPad, courtGrey, courtRed, courtGreen, courtBlue, canalWater, tankWater, fenceWire, M.lampTube];
+  const noCast = [M.asphalt, M.concrete, M.concreteLight, M.concreteDark, M.canvas, M.paint, M.screed, sandPad, courtGrey, courtRed, courtGreen, courtBlue, canalWater, tankWater, fenceWire, M.lampTube];
   const poly = (mat, pts, y, h = 0.12) => {
     const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: h, bevelEnabled: false });
     geo.rotateX(-Math.PI / 2); B.put(mat, geo, B.at(0, y - h, 0));
@@ -431,8 +431,8 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
     });
   };
   const rectLines = (cx, cz, w, d, y, lw = 0.16) => {
-    B.box(M.canvas, w, 0.02, lw, cx, y, cz - d / 2); B.box(M.canvas, w, 0.02, lw, cx, y, cz + d / 2);
-    B.box(M.canvas, lw, 0.02, d, cx - w / 2, y, cz); B.box(M.canvas, lw, 0.02, d, cx + w / 2, y, cz);
+    B.box(M.paint, w, 0.02, lw, cx, y, cz - d / 2); B.box(M.paint, w, 0.02, lw, cx, y, cz + d / 2);
+    B.box(M.paint, lw, 0.02, d, cx - w / 2, y, cz); B.box(M.paint, lw, 0.02, d, cx + w / 2, y, cz);
   };
 
   // --- 1. Open playing fields south of Kompleks Sukan, fitted on the satellite picture (3-5 m): plain grass with worn and dry
@@ -478,14 +478,14 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
   temp.position.y = 0.09;
   for (let i = 0; i <= 26; i++) {
     const z = 422 + i * 2.7;
-    B.box(M.canvas, 4.8, 0.02, 0.1, -116.8, 0.226, z);
+    B.box(M.paint, 4.8, 0.02, 0.1, -116.8, 0.226, z);
     if (i < 26 && [1, 3, 4, 8, 11, 14, 15, 19, 22, 24].includes(i)) addParkedCar(temp, -116.8, -(z + 1.35), (i % 3 ? 0 : Math.PI), i + 3);
   }
 
   // --- 2. Southeast outdoor sports courts (south of Building_43): weathered concrete court + green/blue basketball/futsal
   B.box(M.concreteLight, 68, 0.12, 34, -56, 0.11, 469);
   B.box(courtGrey, 62, 0.04, 28, -56, 0.175, 469);
-  for (const cx of [-71, -41]) { rectLines(cx, 469, 23.8, 11, 0.2, 0.12); B.box(M.canvas, 0.12, 0.02, 11, cx, 0.2, 469); }
+  for (const cx of [-71, -41]) { rectLines(cx, 469, 23.8, 11, 0.2, 0.12); B.box(M.paint, 0.12, 0.02, 11, cx, 0.2, 469); }
   fenceBox(-90, -22, 452, 486, 3.1, { side: 3, a: 14, b: 18 });
 
   B.box(M.concreteLight, 68, 0.12, 34, -56, 0.11, 505);
@@ -501,9 +501,9 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
     B.rod(M.whiteWall, [gx, 2.2, 503.5], [gx, 2.2, 506.5], 0.04, 6);
   }
   rectLines(-56, 505, 40, 20, 0.22, 0.14);
-  B.box(M.canvas, 0.14, 0.02, 20, -56, 0.22, 505);
+  B.box(M.paint, 0.14, 0.02, 20, -56, 0.22, 505);
   const ringGeo = new THREE.RingGeometry(3.05, 3.2, 24); ringGeo.rotateX(-Math.PI / 2);
-  B.put(M.canvas, ringGeo, B.at(-56, 0.225, 505));
+  B.put(M.paint, ringGeo, B.at(-56, 0.225, 505));
   fenceBox(-90, -22, 488, 522, 3.2, { side: 3, a: 15, b: 19 });
   for (const [lx, lz] of [[-89, 489], [-23, 489], [-89, 521], [-23, 521]]) {
     B.rod(M.steelDark, [lx, 0.1, lz], [lx, 8.2, lz], 0.08, 6); B.box(M.lampTube, 0.6, 0.14, 0.35, lx, 8.15, lz);
@@ -575,7 +575,7 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
   kerbLine(B, M, [[-284, 284], [-284, 263], [-208, 263], [-208, 288.5], [-217, 288.5]], 0.34);
   for (let i = 0; i <= 7; i++) {
     const z = 265.2 + i * 2.7;
-    B.box(M.canvas, 4.8, 0.02, 0.1, -212.5, 0.228, z);
+    B.box(M.paint, 4.8, 0.02, 0.1, -212.5, 0.228, z);
     if (i < 7 && [0, 1, 3, 5, 6].includes(i)) addParkedCar(temp, -212.5, -(z + 1.35), Math.PI, i + 9);
   }
   addGlowPool(g, -226, 276, 15, M, 0.24);
@@ -584,7 +584,7 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
   const tartan = std(0x9b4538, 0.86);
   noCast.push(tartan);
   B.box(tartan, 9.4, 0.04, 34, -197.4, 0.302, 166);
-  for (let i = 0; i <= 6; i++) B.box(M.canvas, 0.06, 0.02, 33, -201.6 + i * 1.4, 0.326, 166);
+  for (let i = 0; i <= 6; i++) B.box(M.paint, 0.06, 0.02, 33, -201.6 + i * 1.4, 0.326, 166);
 
   kKit.B.flush(g, '', noCast);
   root.add(g);

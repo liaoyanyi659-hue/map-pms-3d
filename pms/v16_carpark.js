@@ -102,7 +102,7 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, a
   kerb([[-33.5, roadEdge(-33.5)], [-32.8, roadEdge(-32.8)]], 0.4);
 
   // bays, some of them free
-  const line = (u, v, w, d) => B.box(M.canvas, w, 0.02, d, u, TOP + 0.006, v);
+  const line = (u, v, w, d) => B.box(M.paint, w, 0.02, d, u, TOP + 0.006, v);
   const temp = new THREE.Group(); g.add(temp);          // the cars' places are in the lot's own axes
   const car = (u, v, ry, n) => addParkedCar(temp, u, -v, ry, n);
   let n = 5;
@@ -121,7 +121,7 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, a
   // arrows: in and out, traffic keeps left
   for (const [u, v, s] of [[-17, 28.6, -1], [-17, 24.2, 1]]) {
     line(u - s * 0.4, v, 1.7, 0.16);
-    for (const e of [-1, 1]) B.box(M.canvas, 0.95, 0.02, 0.16, u + s * 0.75, TOP + 0.006, v + e * 0.3, 0, s * e * 0.7);
+    for (const e of [-1, 1]) B.box(M.paint, 0.95, 0.02, 0.16, u + s * 0.75, TOP + 0.006, v + e * 0.3, 0, s * e * 0.7);
   }
 
   for (const [u, v] of [[-82, 31.9], [-57, 31.9], [-32, 31.9], [-57.8, 44.5]]) {
@@ -131,7 +131,7 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, a
     addGlowPool(g, u, v, 12, M, 0.18);
     for (const r of [17, 9]) addGlowPool(g, u, v < 40 ? 24.5 : 43, r, M, 0.17);           // the light falls on the lanes
   }
-  B.flush(g, '', [M.asphalt, M.canvas, M.lampTube]);
+  B.flush(g, '', [M.asphalt, M.canvas, M.paint, M.lampTube]);
   root.add(g);
 }
 
@@ -566,7 +566,7 @@ export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlo
   kerbLine(B, M, GLOT.slice(2, 8), 0.36);
   const ry = Math.atan2(D[0], D[1]), temp = new THREE.Group();
   temp.position.y = TOP - 0.13;
-  for (let i = 0; i <= 13; i++) { const [x, z] = along(6.4 + i * 2.6, 2.6); B.box(M.canvas, 4.7, 0.02, 0.1, x, TOP + 0.006, z, 0, ry); }
+  for (let i = 0; i <= 13; i++) { const [x, z] = along(6.4 + i * 2.6, 2.6); B.box(M.paint, 4.7, 0.02, 0.1, x, TOP + 0.006, z, 0, ry); }
   for (const [i, n] of [[1, 5], [2, 14], [6, 9], [10, 22]]) { const [x, z] = along(7.7 + i * 2.6, 2.6); addParkedCar(temp, x, -z, ry + (n % 2 ? Math.PI : 0), n); }
 
   // the kerb of the road again, now with the ways in
@@ -595,7 +595,7 @@ export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlo
   const [sx0, sz0, sx1, sz1] = [58.0, 131.0, 74.8, 138.2], sL = Math.hypot(sx1 - sx0, sz1 - sz0), sux = (sx1 - sx0) / sL, suz = (sz1 - sz0) / sL, snx = suz, snz = -sux, sRy = Math.atan2(-suz, sux);
   for (let i = 0; i <= 6; i++) {
     const t = i * 2.75, lx = sx0 + sux * t + snx * 2.4, lz = sz0 + suz * t + snz * 2.4;
-    B.box(M.canvas, 0.1, 0.02, 4.7, lx, 0.136, lz, 0, sRy);
+    B.box(M.paint, 0.1, 0.02, 4.7, lx, 0.136, lz, 0, sRy);
     if (i < 6 && [0, 1, 3, 4, 5].includes(i)) {
       const cx = sx0 + sux * (t + 1.37) + snx * 2.4, cz = sz0 + suz * (t + 1.37) + snz * 2.4;
       addParkedCar(piCars, cx, -cz, sRy + (i % 2 ? Math.PI / 2 : -Math.PI / 2), [3, 6, 0, 10, 1, 14][i]);
@@ -604,7 +604,7 @@ export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlo
   // North row: 4 bays along z = 117.6..122.3 (clear of walk route 707<->394)
   for (let i = 0; i <= 4; i++) {
     const bx = 70.0 + i * 2.65;
-    B.box(M.canvas, 0.1, 0.02, 4.7, bx, 0.136, 120.0);
+    B.box(M.paint, 0.1, 0.02, 4.7, bx, 0.136, 120.0);
     if (i < 4 && [0, 2, 3].includes(i)) addParkedCar(piCars, bx + 1.32, -120.0, i % 2 ? Math.PI / 2 : -Math.PI / 2, [2, 0, 8, 13][i]);
   }
   B.rod(M.steelDark, [75.8, 0, 139.6], [75.8, 6.2, 139.6], 0.09, 8);
@@ -613,6 +613,6 @@ export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlo
   addGlowPool(g, 74, 131, 14, M, 0.18);
 
   for (const [x, z, r] of [...HUTS, PI_WAKAF]) addWakafGazebo(g, x, -z, M, r, r > 2.2 ? 2.55 : 2.35);
-  B.flush(g, '', [M.asphalt, M.canvas, M.lampTube, M.concreteLight, M.steelDark, paving, soil]);
+  B.flush(g, '', [M.asphalt, M.canvas, M.paint, M.lampTube, M.concreteLight, M.steelDark, paving, soil]);
   root.add(g);
 }

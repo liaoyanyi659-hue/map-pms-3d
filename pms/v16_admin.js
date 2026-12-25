@@ -17,7 +17,7 @@ const ARCADE = { a: [230.7, 289.6], r: [58.8, 61.75], eave: 2.72, rise: 0.72, ga
 const PASS = { from: [86.4, -200.4], to: [88.58, -218.8], inn: [[-2.44, -0.47], [4.2, 1.32]], out: [[-3.78, 17.69], [3.49, 19.11]], top: 2.95 };
 const PORCH = { half: 3.05, len: 5.6, eave: 2.85, rise: 1.3 };
 
-export function buildAdmin(root, M, patch, K, { makeBatch, addGlowPool }) {
+export function buildAdmin(root, M, patch, K, { makeBatch, addWalkLamp, addGlowPool }) {
   const node = root.getObjectByName(ADMIN.key), { c: [cx, cz], r: [r0, r1], eave } = ADMIN;
   if (!node) return;
   let wall = null;
@@ -79,10 +79,10 @@ export function buildAdmin(root, M, patch, K, { makeBatch, addGlowPool }) {
   }
   const g = new THREE.Group();
   g.name = 'V16_Admin';
-  arcade(kit, g, { P, dir, red, plain, wall, addGlowPool });
+  arcade(kit, g, { P, dir, red, plain, wall, addWalkLamp });
   passage(kit, g, { patch, K, addGlowPool });
   westFront(kit, g, { patch, K, P, dir, round, plain, wall, addGlowPool });
-  kit.B.flush(g, ADMIN.key, [M.roofUnder, M.screed]);
+  kit.B.flush(g, ADMIN.key, [M.roofUnder, M.walkUnder, M.screed]);
   node.add(g);
   // walls and roof were traced a little too far north of the round walkway: the finished block moves as a whole
   for (const o of [node, root.getObjectByName('Life_Sign_roof_050')]) if (o) { o.position.x += ADMIN.shift[0]; o.position.z += ADMIN.shift[1]; }
@@ -171,7 +171,7 @@ function passage(kit, g, { patch, K, addGlowPool }) {
 
 // covered walk along the outside: a low vault on one row of posts, held by the wall on the other side; it runs past the
 // east end of the block to the covered way that leads to JKM
-function arcade(kit, g, { P, dir, red, addGlowPool }) {
+function arcade(kit, g, { P, dir, red, addWalkLamp }) {
   const { M, B, quad } = kit, { a: [a0, a1], r: [i0, i1], eave, rise } = ARCADE, rm = (i0 + i1) / 2, hw = (i1 - i0) / 2, N = 8, n = Math.ceil((a1 - a0) / 2);
   const Y = (r) => eave + rise * (1 - ((r - rm) / hw) ** 2), nrm = (a, r) => { const k = 2 * rise * (r - rm) / (hw * hw), l = Math.hypot(k, 1); return [k * Math.cos(a * RAD) / l, 1 / l, k * Math.sin(a * RAD) / l]; };
   for (let i = 0; i < n; i++) {
@@ -179,7 +179,7 @@ function arcade(kit, g, { P, dir, red, addGlowPool }) {
     for (let j = 0; j < N; j++) {
       const u = i0 + (i1 - i0) * j / N, v = i0 + (i1 - i0) * (j + 1) / N, k = [[p, u], [q, u], [q, v], [p, v]], uv = k.map(([a, r]) => [a * RAD * 60 * 0.25, r * 0.25]);
       quad(red, k.map(([a, r]) => P(a, r, Y(r) + 0.06)), [0, 1, 0], uv, k.map(([a, r]) => nrm(a, r)));
-      quad(M.roofUnder, k.map(([a, r]) => P(a, r, Y(r))), [0, -1, 0], uv);
+      quad(M.walkUnder, k.map(([a, r]) => P(a, r, Y(r))), [0, -1, 0], uv);
     }
     for (const r of [59.05, 61.4]) for (const s of [1, -1]) quad(M.steelDark, [P(p, r, eave - 0.1), P(q, r, eave - 0.1), P(q, r, Y(r)), P(p, r, Y(r))], dir(m, s));
     quad(M.screed, [P(p, 58.7, FLOOR), P(q, 58.7, FLOOR), P(q, 61.6, FLOOR), P(p, 61.6, FLOOR)], [0, 1, 0]);
@@ -202,7 +202,7 @@ function arcade(kit, g, { P, dir, red, addGlowPool }) {
     if (a > 281.3 && a < a1 - 1.5) { const [x, , z] = P(a, 59.05, 0); B.rod(M.walkPost, [x, FLOOR, z], [x, eave, z], 0.062, 8); }
     const [x, , z] = P(a, 60.22, 0);
     B.box(M.steelDark, 2.4, 0.08, 0.08, x, eave - 0.05, z, 0, ry);
-    if (i < count) { const b = a + (a1 - a0) / count / 2, [lx, , lz] = P(b, rm, 0); B.box(M.lampTube, 0.11, 0.05, 1.25, lx, eave + 0.06, lz, 0, -b * RAD); if (i % 3 === 1) addGlowPool(g, lx, lz, 4.5, M, 0.16); }
+    if (i < count) { const b = a + (a1 - a0) / count / 2, [lx, , lz] = P(b, rm, 0); B.box(M.lampTube, 0.11, 0.05, 1.25, lx, eave + 0.06, lz, 0, -b * RAD); addWalkLamp(g, lx, eave + 0.03, lz); }
   }
 }
 

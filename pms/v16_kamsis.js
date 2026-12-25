@@ -332,7 +332,8 @@ function buildMall(M, W, wall, S, post, makeBatch, hall) {
   parcelHall(kit, M, hall);
   shutter(11.4, 0.14, 2.8);
   shutter(16, 0.14, 2.8);                                                        // the real laundry (Coop Dobi) stands on the SW edge of the car park
-  for (const v of [-9, 0, 9, 16]) B.box(M.lampTube, 0.12, 0.05, 1.2, 15.2, E - 0.16, v);
+  for (const u of [15.2, -15.2]) for (const v of [-9, 0, 9, 16]) B.box(M.lampTube, 0.12, 0.05, 1.2, u, E - 0.16, v);
+  for (const v of [19.7, -19.7]) for (const u of [-8, 0, 8]) B.box(M.lampTube, 1.2, 0.05, 0.12, u, E - 0.16, v);
   return kit;
 }
 
@@ -345,7 +346,7 @@ const addParts = (g, parts, key) => {                                           
 };
 
 const nearShedLot = (x, z) => [...SHEDLOT, FORE].some((p) => inPoly(p, x, z)) || (([u, v]) => u > -44 && u < 43 && Math.abs(v) < 4.4 && (v > 0 || (u > -1.5 && u < 13)) && Math.abs(v) > 2)(SIDE.inv(x, z));
-export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addGlowPool, addNightLight }) {
+export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool, addNightLight }) {
   const S = signs(makeCanvasTex), post = new THREE.MeshStandardMaterial({ map: S.map, roughness: 0.6 });
   patch(post, { kind: K.GENERIC });
   for (const b of [...BLOCKS, BIZZ]) {
@@ -404,7 +405,7 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
   // bays along a line a -> b; the cars stand to the left of it (seen from above), nose or tail first
   const row = (a, b, depth, full) => {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, nx = dz, nz = -dx, m = Math.floor(L / 2.6), ry = Math.atan2(nx, nz) - Math.PI / 2, t0 = (L - m * 2.6) / 2;
-    for (let i = 0; i <= m; i++) { const t = t0 + i * 2.6; B.box(M.canvas, 0.1, 0.02, depth, a[0] + dx * t + nx * depth / 2, TOP + 0.006, a[1] + dz * t + nz * depth / 2, 0, Math.atan2(nx, nz)); }
+    for (let i = 0; i <= m; i++) { const t = t0 + i * 2.6; B.box(M.paint, 0.1, 0.02, depth, a[0] + dx * t + nx * depth / 2, TOP + 0.006, a[1] + dz * t + nz * depth / 2, 0, Math.atan2(nx, nz)); }
     for (let i = 0; i < m; i++) {
       n = (n * 13 + 7) % 101;
       const t = t0 + (i + 0.5) * 2.6, o = depth / 2 + (n % 3 - 1) * 0.1;
@@ -504,8 +505,10 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
     const [gx, gz] = FD.P(-0.05, -0.9);
     addGlowPool(g, gx, gz, 6.2, M, F0 + 0.04);
   }
-  B.flush(g, '', [M.asphalt, M.canvas, post, M.concreteLight, M.screed, M.lampTube]);
-  for (const [x, z] of [WEST.P(MOUTH[0], -7), WEST.P(MOUTH[0], 6), EAST.P(MOUTH[0], -7), EAST.P(MOUTH[0], 6), MALL.P(15.4, 14), MALL.P(15.4, 0), MALL.P(-1, -25)]) addGlowPool(g, x, z, 5.5, M);
+  B.flush(g, '', [M.asphalt, M.canvas, M.paint, post, M.concreteLight, M.screed, M.lampTube]);
+  for (const F of [WEST, EAST]) for (const s of [-1, 1]) { const [x, z] = F.P((PASS[0] + PASS[1]) / 2, s * 4.6); addWalkLamp(g, x, 2.93, z); }      // passages through Coop Mart and its twin
+  for (const [u, v] of [15.2, -15.2].flatMap((u) => [-9, 0, 9, 16].map((v) => [u, v])).concat([19.7, -19.7].flatMap((v) => [-8, 0, 8].map((u) => [u, v])))) { const [x, z] = MALL.P(u, v); addWalkLamp(g, x, 3.2, z); }      // the porch round Bizz Mall (lamps on three of the four sides are estimates)
+  { const [x, z] = MALL.P(-1, -25); addGlowPool(g, x, z, 5.5, M); }
   for (const [x, z] of [[137.2, -22.3], [110, -5], [92.3, -2.4], [125.5, -2], [182, 48.5], [210.5, 27.6], [250, -22], [168.3, 55], [168, -102.8], [180, -97.7], [206, -85], SIDE.P(-14, 12), SIDE.P(3, 12)]) addGlowPool(g, x, z, 5, M);
   root.add(g);
 }

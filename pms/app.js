@@ -3,7 +3,7 @@
 import {asset, atlas, surfaceUniforms, loadDetail, bakeShade, compactGeometry} from 'pms/surface.js';
 import {icon, badge} from 'pms/icons.js';
 import {findPath} from 'pms/path.js';
-import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS} from 'pms/v16_scene.js';
+import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS} from 'pms/v16_scene.js';
 import {upgradeAllCampusPrototypes} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, SEARCH_ALIASES, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {tr, allNames} from 'pms/i18n_text.js';
@@ -89,9 +89,9 @@ const FLAT = /^(Ground|Ground_Far|Campus_Area|Campus_Boundary|Roads_.*|Pond_.*|Z
 const K = SH.KIND;
 const SPEC = {
   MAT_Awning: { kind: K.AWNING }, MAT_Roof: { kind: K.ROOF }, MAT_RoofTrim: { kind: K.TRIM },
-  MAT_Road_Asphalt: { kind: K.ASPHALT, p: [0.03, 0.02, 6, 0], a: [0.085, 0.085, 0.087], s: 'aggregate' },
-  MAT_Road_Trunk: { kind: K.ASPHALT, p: [0.025, 0.012, 12, 0], a: [0.055, 0.055, 0.058], s: 'aggregate' },
-  MAT_CarPark: { kind: K.ASPHALT, p: [0, 0, 1, 0], a: [0.065, 0.065, 0.067], s: 'aggregate' },
+  MAT_Road_Asphalt: { kind: K.ASPHALT, p: [0.03, 0.02, 6, 0], c: [0.24, 0.23, 0.21], a: [0.135, 0.13, 0.121], s: 'aggregate' },   // old and pale (site photos of December 2026)
+  MAT_Road_Trunk: { kind: K.ASPHALT, p: [0.025, 0.012, 12, 0], c: [0.18, 0.175, 0.165], a: [0.10, 0.099, 0.096], s: 'aggregate' },
+  MAT_CarPark: { kind: K.ASPHALT, p: [0, 0, 1, 1], c: [0.225, 0.215, 0.197], a: [0.125, 0.121, 0.113], s: 'aggregate' },
   MAT_Kerb: { kind: K.BLOCKS, p: [1, 1, 0, 0], a: [0.70, 0.70, 0.66], b: [0.025, 0.025, 0.025], s: 'concrete' },
   MAT_SpeedBump: { kind: K.BLOCKS, p: [0.5, 0, 0, 0], a: [0.78, 0.52, 0.02], b: [0.025, 0.025, 0.025] },
   MAT_Boom: { kind: K.BLOCKS, p: [0.5, 0, 0, 0], a: [0.80, 0.80, 0.78], b: [0.60, 0.02, 0.02] },
@@ -104,7 +104,7 @@ const SPEC = {
   MAT_WalkwayFloor: { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' },   // v16: cement screed (photos 13 and block34)
   MAT_Drain: { kind: K.GENERIC, s: 'concrete' }, MAT_LifePad: { kind: K.GENERIC, s: 'screed' }, MAT_PorchWhite: { kind: K.GENERIC, s: 'plaster' },
   MAT_WalkwaySteel: { kind: K.GENERIC, s: 'metal' }, MAT_Riprap: { kind: K.GENERIC, s: 'concrete' },
-  MAT_Ground: { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.03, 0.065, 0.014], b: [0.085, 0.11, 0.04] },
+  MAT_Ground: { kind: K.GRASS, p: [0.03, 0, 0, -9], a: [0.03, 0.065, 0.014], b: [0.085, 0.11, 0.04] },
   MAT_FarEstate: { kind: K.GRASS, p: [0.004, 0, 0, 0], a: [0.035, 0.063, 0.018], b: [0.06, 0.11, 0.03] },
   MAT_PoolTiles: { kind: K.POOL_TILES }, MAT_PoolDeck: { kind: K.POOL_DECK }, MAT_LaneRope: { kind: K.LANE_ROPE },
   MAT_Roster: { kind: K.ROSTER },
@@ -159,7 +159,7 @@ const SHARED = {
   uLawn: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) },
   uLawnBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   // v16 soft shade in corners and under roofs: heights of the campus seen from above (surface.js bakeShade)
-  uShade: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }, uShadeBox: { value: new THREE.Vector4(-400, -700, 800, 1400) }, uShadeOn: { value: 1 },
+  uShade: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) }, uShadeBox: { value: new THREE.Vector4(-400, -700, 800, 1400) }, uShadeOn: { value: 1 },
 };
 SHARED.uShade.value.needsUpdate = true;
 SHARED.uLawn.value.needsUpdate = true;
@@ -197,6 +197,7 @@ function patch(mat, spec, o = {}) {
   };
   if (spec.kind === K.GENERIC && !mat.map && !o.instanced) U.uP.value.w = 1;   // mottle plain static surfaces
   mat.userData.pmsSpec = spec;
+  if (spec.c) mat.color.setRGB(...spec.c);
   MAT_U.set(mat, U);
   const surf = surfOf(mat, spec, o);
   mat.defines = Object.assign({}, mat.defines, { PMS_KIND: spec.kind, PMS_SURF: surf ? 1 : 0 });
@@ -2354,7 +2355,7 @@ async function main() {
   { const geos = new Set(); scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) geos.add(o.geometry); }); for (const g of geos) compactGeometry(g, THREE); }
   const under = carBoxes();               // the ground is a little darker below and beside the parked cars
   campusRoot.add(under);
-  SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6, IS_MOBILE ? 4 : 6);
+  SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6, IS_MOBILE ? 4 : 6, V16_WALK_LAMPS);
   campusRoot.remove(under); under.geometry.dispose();
   buildLabels();
   buildRouteGraph();

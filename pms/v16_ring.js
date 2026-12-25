@@ -243,10 +243,11 @@ function placeHepModel(root, model, patch, K, M, addGlowPool) {
       if (n === 'HEP_RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; }
       patch(m, { kind: K.METAL_DECK, p: [1, HEP_MID.x, HEP_MID.z, 0] });
     } else {
+      if (n === 'HEP_Terracotta') m.color.set(0xbe8169);                     // as on the other blocks: faded (site photos)
       if (n === 'HEP_Glass') { m.emissive.set(0xffcf87); m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }
       const room = { HEP_Ceil: [0.2, 0.15], HEP_Inner: [0.12, 0.07], HEP_Blue: [0.12, 0.1], HEP_Hall: [0.1, 0.04], HEP_Lamp: [0.45, 1.7] }[n];   // under the roof: a little light of their own, see roomMat
       if (room) { m.emissive.copy(m.color).multiply(new THREE.Color(0xfff0dc)); m.emissiveIntensity = room[0]; Object.assign(m.userData, { v16Night: 'room', v16Day: room[0], v16Lit: room[1] }); }
-      patch(m, { kind: K.GENERIC, s: /Floor/.test(n) ? 'screed' : /Rail|Steel|Frame|AC/.test(n) ? 'metal' : undefined });
+      patch(m, { kind: K.GENERIC, p: /^HEP_(Terracotta|Cream|White)$/.test(n) ? [-0.026, 0, 0, 0] : undefined, s: /Floor/.test(n) ? 'screed' : /Rail|Steel|Frame|AC/.test(n) ? 'metal' : undefined });
     }
   });
   const g = new THREE.Group();

@@ -57,7 +57,7 @@ float pmsShade() {
   vec3 h = texture2D(uShade, q).rgb * 25.5 - pW.y;
   float near = max(h.g - .15, 0.), far = max(h.b - .3, 0.), up = max(h.r, 0.);
   float roof = smoothstep(.35, 1.2, h.r);                                  // standing under something: open sides let light in
-  float side = near / (near + 3.2) * (1. - .55 * roof), wide = far / (far + 9.), over = roof * 9. / (9. + up * up);
+  float side = near / (near + 3.2) * (1. - .55 * roof), wide = far / (far + 9.), over = roof * 9. / (9. + up * up) * (1. - .6 * (1. - abs(pN.y)));   // weaker on walls, where the edge of an eave is only half caught
   return min(.88, uShadeOn * (1. - (1. - .85 * side) * (1. - .55 * wide) * (1. - .55 * over)));
 }
 #endif
@@ -173,6 +173,8 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     float streaks=.35+.65*max(0.,1.-fract((pW.y+.04)/3.5));
     diffuseColor.rgb*=1.-uP.x*(.73*(1.-smoothstep(.16,.65,weather))*streaks+.30*wetBase);
     diffuseColor.rgb*=.957+.09*pmsN(faceUV*48.);
+    // night: what the lit rooms, the walks and the lamps in the yards throw back onto the hostel walls, a little more near the ground
+    pEmit+=diffuseColor.rgb*vec3(1.,.83,.62)*uLamp*(.022+.042*exp(-max(pW.y,0.)*.22))*(.7+.6*pmsN(faceUV*.12+uSeed));
   }
   if(uP.y>.5 || uP.z>.5){
     float fres=pow(1.-clamp(abs(dot(normalize(cameraPosition-pW),pN)),.0,1.),3.);
@@ -198,6 +200,10 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   if (uP.y < .5) wall = mix(wall, uCB, step(v + .001, uP.z) * wm);
   float blot = smoothstep(.35, .8, pmsF(vec2(hc, pW.y) * .12 + uSeed * 3.1));
   wall = mix(wall, mix(wall * .7, vec3(.10, .095, .085), .25), blot * .35 * pAge);
+  if (uP.y < .5 && uP.z > 0.) {   // the painted foot storey has gone chalky, with washed-out and bare patches
+    float low = step(v + .001, uP.z) * wm, bare = pmsF(vec2(hc * .55, pW.y * .8) + uSeed * 7.7);
+    wall = mix(wall, vec3(dot(wall, vec3(.4, .4, .2))) * vec3(1.12, .97, .88) + .03, low * (.12 + .55 * smoothstep(.50, .72, bare)));
+  }
   wall = mix(wall, vec3(.075, .085, .06), (1.-smoothstep(.1,1.3,pW.y)) * (.35 + .65 * pmsN(vec2(hc, pW.y) * 1.5)) * .8 * pAge);
   vec3 c; float glow; float cur = 0.; vec3 curC = vec3(1.);
   vec3 cell = vec3(floor(u), floor(v), uSeed * 101.);
@@ -238,6 +244,9 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     float run = smoothstep(.48, .78, pmsN(vec2(hc * 1.7, floor(v + .06) * 3.7)) * .55 + pmsN(vec2(hc * 7.3, pW.y * .35)) * .45);
     float drop = max(pmsBandW(fv, -1., uP.x + .015, max(fwidth(v), 1e-5)), smoothstep(.62, 1., fv) * .62) * wm * step(.5, v);
     wall = mix(wall, vec3(.085, .08, .07), run * drop * (.3 + .4 * pAge));
+    // thin black runs that start under every pale band and fade out half a storey lower
+    float thin = smoothstep(.56, .80, pmsN(vec2(hc * 5.2 + uSeed * 9., floor(v + .06) * 5.1)) * .7 + pmsN(vec2(hc * 17., pW.y * .22)) * .3);
+    wall = mix(wall, vec3(.10, .092, .08), thin * smoothstep(.30, .98, fv) * wm * step(.5, v) * (.25 + .35 * pAge) * aa);
     float frame = pmsBandW(fuw, .17, .83, wu) * pmsBandW(fvw, .27, .74, wv) * bay;
     float glass = pmsBandW(fuw, .19, .81, wu) * pmsBandW(fvw, .30, .715, wv) * bay;
     float sill = pmsBandW(fuw, .15, .85, wu) * pmsBandW(fvw, .255, .285, wv) * bay;
@@ -270,6 +279,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     glow = mix(.27, glass * (1. - mull) * (.75 + .25 * smoothstep(.4, .6, slat)), aa);
   }
   diffuseColor.rgb = c;
+  pEmit += c * vec3(1., .85, .66) * uLamp * (.012 + .034 * exp(-max(pW.y, 0.) * .25)) * (1. - pSmooth);      // night: light thrown back from the yards
   float lit = step(pmsH3(cell), uWindows * uShare) * bay;
   vec3 wc = pmsH3(cell + 3.7) > .7 ? vec3(1., .72, .42) : vec3(.80, .90, 1.);
   wc = mix(wc, wc * curC * 2.5, cur * .7);                         // v12: light through the curtain
@@ -337,29 +347,58 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   diffuseColor.rgb = mix(cap, g, gut); pRough = mix(.75, .45, gut);
 }
 #elif PMS_KIND == 5
-{ // asphalt: patches, wheel paths, dusty edges, worn edge lines and a dashed centre line
-  // uP = (edge, centre, dash, -), uCA = dark colour
-  float u = pUv.x, v = 1. - pUv.y;
+{ // asphalt, old and sun-bleached as in the site photos: filled squares, crazing, sand along the edges, oil, worn paint
+  // uP = (edge, centre, dash, 1 = open yard without lanes), uCA = dark colour
+  float u = pUv.x, v = 1. - pUv.y, yard = step(.5, uP.w);
   vec3 light = diffuseColor.rgb, dark = uCA;
-  vec3 c = mix(dark, light, smoothstep(.3, .7, pmsF(pW.xz * .05)));
-  c *= mix(1., .85 + .3 * pmsN(pW.xz * 3.), clamp(1. - fwidth(pW.x) * 2., 0., 1.));
-  float lane = abs(fract(v * 2.) - .5);
-  float wheel = clamp(1. - abs(lane - .24) * 9., 0., 1.);
-  c = mix(c, dark * .7, wheel * .35);
-  c = mix(c, dark * .72, smoothstep(.52, .79, pmsN(pW.xz * .06)) * .48);
-  float side = min(v, 1. - v);
-  c = mix(c, vec3(.22, .19, .14), (1. - smoothstep(0., .12, side)) * pmsN(pW.xz * .8) * .45);
-  // v16: sun-bleached grey with hairline cracks and tar-filled joints
-  c = mix(c, vec3(dot(c, vec3(.333))) * 1.22 + .008, .55);
+  float px = fwidth(pW.x) + fwidth(pW.z), fine = clamp(1. - px * 2.5, 0., 1.);
+  float mid = pmsN(pW.xz * .31 + 4.);
+  vec3 c = mix(dark, light, smoothstep(.25, .7, pmsF(pW.xz * .05) * .65 + mid * .35));
+  c *= mix(1., .86 + .28 * pmsN(pW.xz * 3.), fine);
+  float wheel = 0., side = .5;
+  if (yard < .5) {
+    float lane = abs(fract(v * 2.) - .5);
+    wheel = clamp(1. - abs(lane - .24) * 9., 0., 1.);
+    side = min(v, 1. - v);
+    c = mix(c, light * 1.1, wheel * .25);                                                   // tyres rub the binder off the stones
+    c = mix(c, dark * .78, clamp(1. - lane * 7., 0., 1.) * (.2 + .5 * pmsN(vec2(u * .22, floor(v * 2.) * 9.))));   // drips between the wheels
+  } else c = mix(c, dark * .55, smoothstep(.64, .82, pmsN(pW.xz * .9 + 77.) * .62 + pmsN(pW.xz * 4.3) * .38) * .55);         // oil spots under parked cars
+  // squares that were cut out and filled again
+  vec2 pm = yard > .5 ? vec2(15., 11.) : vec2(17., 3.4);
+  vec2 pq = yard > .5 ? mat2(.87, .5, -.5, .87) * pW.xz / pm : vec2(u / 17., v * 2.);
+  vec2 pc = floor(pq), pf = fract(pq) + (pmsN(pW.xz * 1.7) - .5) * .12 / pm, pw = max(fwidth(pq), vec2(1e-4));
+  float h1 = pmsH(pc + 3.3), h2 = pmsH(pc + 8.1), h3 = pmsH(pc + 5.9);
+  vec2 lo = vec2(.06 + .3 * h2, .10 + .2 * h3), hi = lo + vec2(.12 + .42 * h3, .3 + .35 * h2), rim = .05 / pm;
+  float fill = pmsBandW(pf.x, lo.x, hi.x, pw.x) * pmsBandW(pf.y, lo.y, hi.y, pw.y) * step(.70, h1);
+  float core = pmsBandW(pf.x, lo.x + rim.x, hi.x - rim.x, pw.x) * pmsBandW(pf.y, lo.y + rim.y, hi.y - rim.y, pw.y) * fill;
+  c = mix(c, mix(dark * .74, light * .88, h2 * h2) * (.92 + .16 * mid), fill * .8);
+  c = mix(c, vec3(.045), (fill - core) * .6 * fine);
+  // sand and soil washed over the surface, most of it along the edges
+  float sand = smoothstep(.52, .82, pmsF(pW.xz * .13 + 19.)) * .30;
+  sand = max(sand, (1. - smoothstep(0., .15, side)) * (.25 + .75 * pmsN(pW.xz * .8)) * .62);
+  c = mix(c, vec3(.27, .225, .165), sand);
+  c = mix(c, c * vec3(.60, .60, .62), smoothstep(.66, .84, pmsN(pW.xz * .16 + 50.)) * .55);     // damp hollows
+  // long cracks, and crazing where the old top layer gives way
   float ck = abs(pmsN(pW.xz * .42 + 2.2 * pmsN(pW.xz * .9)) - .5) + abs(pmsN(pW.zx * 2.6 + 9.) - .5) * .05;
-  float cf = clamp(1. - fwidth(pW.x) * 14., 0., 1.) * smoothstep(.45, .62, pmsN(pW.xz * .11 + 31.));
-  c *= 1. - .55 * cf * (1. - smoothstep(.006, .02, ck));
+  float cf = clamp(1. - px * 7., 0., 1.);
+  c *= 1. - .5 * cf * smoothstep(.40, .6, pmsN(pW.xz * .11 + 31.)) * (1. - smoothstep(.005, .018, ck)) * (1. - fill);
+#ifndef PMS_LIGHT_GROUND
+  float cz = smoothstep(.55, .68, pmsN(pW.xz * .10 + 31.) * .7 + mid * .3) * cf * (1. - fill);
+  if (cz > .01) {
+    vec2 b = pW.xz * 6.5 + vec2(pmsN(pW.xz * 3.1), pmsN(pW.zx * 3.1 + 5.)) * 1.7, ib = floor(b), fb = fract(b); float d1 = 9., d2 = 9.;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j)); float d = length(g + vec2(pmsH(ib + g), pmsH(ib + g + 17.3)) - fb);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    c *= 1. - cz * (.06 + .40 * smoothstep(.30, .62, pmsN(pW.xz * 1.9 + 3.)) * (1. - smoothstep(.01, .075, (d2 - d1) * .5)));
+  }
+#endif
   float marks = 0.;
   if (uP.x > 0.) marks = max(pmsBand(v, -1., uP.x), pmsBand(v, 1. - uP.x, 2.));
   if (uP.y > 0.) marks = max(marks, pmsBand(abs(v - .5), -1., uP.y) * step(fract(u / uP.z), .5));
-  marks *= smoothstep(.30, .48, pmsN(pW.xz * 1.2));
-  c = mix(c, vec3(.74, .74, .70), marks);
-  diffuseColor.rgb = c; pRough = mix(.85 - wheel * .15, .55, marks);
+  marks *= mix(.55, smoothstep(.30, .52, pmsN(pW.xz * 1.2) * .6 + pmsN(pW.xz * 8.) * .4) * .88, fine);
+  c = mix(c, vec3(.62, .61, .56), marks);
+  diffuseColor.rgb = c; pRough = mix(.88 - wheel * .12, .6, marks);
 }
 #elif PMS_KIND == 6
 { // kerbs / speed bumps / boom gate: paint alternating every uP.x m along u; uP.y = dirty foot
@@ -367,7 +406,9 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   float first = step(fract(u / (2. * uP.x)), .5);
   float aa = clamp(1. - fwidth(u / uP.x) * 1.5, 0., 1.);
   vec3 c = mix(mix(uCA, uCB, .5), mix(uCB, uCA, first), aa);
-  c = mix(c, vec3(.42, .41, .38), smoothstep(.62, .76, pmsN(pW.xz * 2.5 + pW.y)) * .75);
+  float chip = pmsN(pW.xz * 2.5 + pW.y) * .62 + pmsN(pW.xz * 13. + pW.y * 9.) * .38;
+  c = mix(c, vec3(.36, .345, .31), max(smoothstep(.54, .66, chip) * .85, .12));
+  c = mix(c, c * vec3(.55, .52, .46), smoothstep(.5, .85, pmsF(pW.xz * .7 + 13.)) * .7);
   if (uP.y > 0.) c = mix(c, vec3(.10, .095, .085), smoothstep(.32, .14, pW.y) * .5);
   diffuseColor.rgb = c; pRough = .7;
 }
@@ -411,6 +452,17 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   vec2 b = vec2(pW.x, -pW.z);
   vec3 c = pmsGrass(b, uCA, uCB, uP.x);
   pRough = .95;
+  if (uP.x > .011 && uP.w > -5.) {   // lawns on the campus (not the plantation floor): straw-coloured where the soil is poor, bare red-brown earth in a few spots
+    float poor = pmsF(b * .055 + 21.), tuft = pmsN(b * 1.35 + 2.);
+    c = mix(c, vec3(.225, .20, .072), smoothstep(.40, .68, poor * .75 + tuft * .25) * .62);
+    c = mix(c, vec3(.215, .135, .078), smoothstep(.66, .75, poor * .62 + tuft * .38 + .06 * pmsN(b * 7.)) * .75);
+  #ifdef PMS_SHADE
+    // rain off the roofs keeps a strip of bare earth beside the covered walks and under the eaves (site photos)
+    vec2 sq = (pW.xz - uShadeBox.xy) / uShadeBox.zw; sq.y = 1. - sq.y;
+    float drip = texture2D(uShade, sq).g * 25.5;
+    c = mix(c, vec3(.205, .135, .082) * (.8 + .4 * pmsN(b * 3.1)), smoothstep(.34, .72, smoothstep(.1, 1.5, drip) * .62 + (pmsF(b * 1.15 + 3.) - .5) * .9 + (tuft - .5) * .3) * .82);
+  #endif
+  }
   if (uP.y > .5) {
     vec2 mk = texture2D(uLawn, (b - uLawnBox.xy) / uLawnBox.zw).rg;
     c = mix(c * vec3(1.04, 1.12, .98), vec3(.036, .092, .019), mk.r * .78);
@@ -511,10 +563,16 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   // Rainwater runoff streaks down slope + gentle macro weathering
   float streak = smoothstep(.38, .76, pmsF(vec2(uAcross * 1.6 + uSeed * 5., vDown * .22)));
   float macroVar = pmsF(pW.xz * .045 + uSeed * 2.7);
-  vec3 c = base * (.94 + .11 * shHash) * mix(vec3(.85,.89,.93), vec3(1.15,1.20,1.17), macroVar);
+  // red paint chalks in the tropical sun: salmon where a roof lies open, deeper red in between (site photos, aerial view)
+  float red = smoothstep(.12, .30, base.r - max(base.g, base.b));
+  float under = red * step(dot(cameraPosition - pW, fN), 0.) * smoothstep(.12, .2, fN.y);          // sheets are only painted on top
+  base = mix(base, vec3(.17, .195, .18), under); red -= under;
+  float chalk = red * clamp(.30 + .55 * smoothstep(.25, .72, macroVar) + .22 * (shHash - .5), 0., .85) * smoothstep(.10, .75, fN.y);
+  base = mix(base, base * .62 + vec3(.215, .092, .072), chalk);
+  vec3 c = base * (.92 + .15 * shHash) * mix(vec3(.88,.90,.92), vec3(1.10,1.13,1.12), macroVar);
   c *= mix(1., .86 + .20 * crest - .12 * trough, ribAA);
   c *= 1. - .18 * lapLine;
-  c = mix(c, vec3(.14, .06, .04), streak * .24 * pAge);
+  c = mix(c, vec3(.13, .062, .045), streak * .34 * pAge);
   // Subtle sky Fresnel specular sheen on coated metal panels (matches real PMS aerial photos)
   vec3 viewD = normalize(cameraPosition - pW);
   float fres = pow(1. - clamp(dot(viewD, pN), 0., 1.), 3.1);
@@ -554,10 +612,14 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
 #elif PMS_KIND == 19
 if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny along the middle, damp patches
   vec3 c = diffuseColor.rgb * (.90 + .2 * pmsN(pW.xz * .35));
-  float damp = smoothstep(.52, .8, pmsF(pW.xz * .23 + 5.));
+  float damp = smoothstep(.50, .78, pmsF(pW.xz * .23 + 5.));
   c = mix(c, vec3(.41, .325, .235), smoothstep(.42, .75, pmsF(pW.xz * .8 + 9.)) * .55);      // sandy brown where the top is worn
-  c = mix(c, c * vec3(.56, .50, .45), damp * .85);
+  c = mix(c, vec3(.33, .215, .15), smoothstep(.50, .72, pmsF(pW.xz * .37 + 41.)) * .38);      // red earth carried in on shoes
+  c = mix(c, c * vec3(.54, .48, .43), damp * .85);
   c = mix(c, vec3(.36, .33, .28), smoothstep(.6, .85, pmsF(pW.xz * .5 + 17.)) * .3);
+  float nearF = clamp(1. - fwidth(pW.x) * 12. - fwidth(pW.z) * 12., 0., 1.);
+  float crk = abs(pmsN(pW.xz * .62 + 1.6 * pmsN(pW.xz * 1.7 + 3.)) - .5) + abs(pmsN(pW.zx * 3.4) - .5) * .06;
+  c *= 1. - .48 * nearF * smoothstep(.46, .6, pmsN(pW.xz * .19 + 12.)) * (1. - smoothstep(.006, .02, crk));
   diffuseColor.rgb = c; pRough = mix(.74, .42, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.)));
 } else if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bond, red bands (uCA) on grey (uCB)
   vec2 q = vec2(pW.x, -pW.z);
@@ -635,6 +697,7 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
     pEmit += diffuseColor.rgb * vec3(1.,.77,.52) * facing * spill;
   }
   if (uP.w > .5) diffuseColor.rgb *= .9 + .2 * pmsN(pW.xz * .4 + pW.y * .4);
+  if (uLit < -.5) diffuseColor.rgb = mix(vec3(.165, .16, .148), diffuseColor.rgb, mix(.72, .12 + .88 * smoothstep(.34, .58, pmsN(pW.xz * 1.1) * .45 + pmsN(pW.xz * 8.) * .55), clamp(1. - fwidth(pW.x) * 5. - fwidth(pW.z) * 5., 0., 1.)));   // road paint, worn off down to the asphalt
 #endif
 // v14: local tangent basis in metres. Poly Haven colour is used as relative
 // luminance, preserving the reference palette. Fade microdetail before aliasing.
@@ -682,10 +745,11 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
   sNear *= 1. - pSmooth;
   if (uSP.w > 0.) {
     float hw = dot(pW, sT), face = 1. - smoothstep(.35, .7, an.y);
-    float runs = smoothstep(.50, .82, pmsN(vec2(hw * 1.9 + uSeed, pW.y * .16)) * .6 + pmsN(vec2(hw * 8., pW.y * .45)) * .4);
+    float runs = smoothstep(.48, .80, pmsN(vec2(hw * 1.9 + uSeed, pW.y * .16)) * .6 + pmsN(vec2(hw * 8., pW.y * .45)) * .4);
+    runs = max(runs, smoothstep(.62, .84, pmsN(vec2(hw * 6.1 + uSeed * 3., floor(pW.y / 3.6))) * .72 + pmsN(vec2(hw * 19., pW.y * .3)) * .28) * smoothstep(.12, .95, fract(pW.y / 3.6)) * 1.25);
     float foot = (1. - smoothstep(.02, .30 + .5 * pmsN(vec2(hw * 1.4, 3.)), pW.y)) * .5;
     float ledge = step(1.6, pW.y) * smoothstep(.72, .95, pN.y) * smoothstep(.28, .7, pmsF(pW.xz * 1.1));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .08, .068), clamp(max(runs * .34, foot) * face + ledge * .5, 0., .7) * uSP.w);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .08, .068), clamp(max(runs * .42, foot) * face + ledge * .5, 0., .7) * uSP.w);
   }
 }
 #endif
@@ -771,9 +835,27 @@ export const FRAG_SHADE = /* glsl */`
 #endif
 `;
 
+// lamps under the covered walks: their light is drawn into the fourth channel of uShade at start-up (surface.js bakeShade), so it falls on
+// the floor, posts, roof sheets, people, grass and walls beside the walk without any real light source. ln moves the reading place towards
+// the side a wall or post looks at (the side the eye sees: the arched roofs are one sheet for both sides); tops of roofs and everything above the walk's own roof stay dark
+export const FRAG_LAMPS = /* glsl */`
+#ifdef PMS_SHADE
+if (uLamp > .01) {
+  vec3 ln = dot(pN, cameraPosition - pW) < 0. ? -pN : pN;
+  vec2 lq = (pW.xz + ln.xz * .8 - uShadeBox.xy) / uShadeBox.zw; lq.y = 1. - lq.y;
+  vec4 ls = texture2D(uShade, lq);
+  float lr = ls.r * 25.5, near = 1. - smoothstep(5.8, 6.8, pW.y);
+  float lf = max(smoothstep(.12, .4, lr - pW.y) * (1. - smoothstep(5.8, 6.8, lr)), 1. - smoothstep(2.6, 3.4, pW.y));
+  lf *= (1. - smoothstep(.2, .5, ln.y) * smoothstep(1.6, 2.3, pW.y)) * (.6 + .4 * max(ln.y, 0.));
+  if (ln.y < -.3) lf = (dot(ln, pN) < 0. ? .2 : .42) * near;      // less on the red back of a single sheet
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .84, .6) * (ls.a * lf * uLamp * PMS_LAMP);
+}
+#endif
+`;
+
 export const FRAG_EMIT = /* glsl */`
 totalEmissiveRadiance += pEmit;
-`;
+` + FRAG_LAMPS.replace('PMS_LAMP', '.6');
 
 // v13, before the haze: the lakes mirror the campus (a second, smaller render from below the water,
 // app.js mirror), mixed in by the Fresnel term and bent a little by the ripples

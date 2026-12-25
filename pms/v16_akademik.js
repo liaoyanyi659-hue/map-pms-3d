@@ -423,7 +423,7 @@ function buildLot(lot, M, makeBatch, addParkedCar) {
   kerb([[lotW[1][0] + 1, 48.2], [-9.2, 48.2], [-9.2, 46.8]]);
 
   // bays: along the curve where the strip is narrow, square to it at the east end, and a row beside Dewan Besar
-  const line = (x, z, w, d, ry) => B.box(M.canvas, w, 0.02, d, x, TOP + 0.006, z, 0, ry);
+  const line = (x, z, w, d, ry) => B.box(M.paint, w, 0.02, d, x, TOP + 0.006, z, 0, ry);
   const carAt = (x, z, ry, n) => { const [wx, wz] = fromJkm(x, z); addParkedCar(lot, wx, -wz, ry, n); };
   const tangent = (a) => -(a + 90) * RAD + 0.5585;
   let n = 3;
@@ -444,7 +444,7 @@ function buildLot(lot, M, makeBatch, addParkedCar) {
   }
   // footpath from the passage to the kerb and a zebra under the covered bridge
   const c = curve(AXIS, R1 + 1);
-  for (let z = 41.9; z < c[1] - 1.6; z += 0.95) B.box(M.canvas, 3, 0.02, 0.5, c[0] - (c[0] + 4) * (c[1] - z) / (c[1] - 39.8), z < 47.9 ? 0.262 : TOP + 0.006, z);
+  for (let z = 41.9; z < c[1] - 1.6; z += 0.95) B.box(M.paint, 3, 0.02, 0.5, c[0] - (c[0] + 4) * (c[1] - z) / (c[1] - 39.8), z < 47.9 ? 0.262 : TOP + 0.006, z);
   B.box(M.screed, 3.2, 0.2, 2.6, c[0] + 0.1, 0.1, c[1] - 0.2, 0, 0.1);
   // two lamp posts
   for (const [x, z] of [toJkm(116.6, -293), [57.5, 60.5]]) {
@@ -457,6 +457,6 @@ function buildLot(lot, M, makeBatch, addParkedCar) {
   B.box(M.creamWall, 5, 2.7, 4, sx, 1.35, sz, 0, ry);
   B.box(M.brightRedRoof, 5.9, 0.1, 5, sx, 2.86, sz, 0.09, ry);
   B.box(M.shutter, 2.2, 2.1, 4.08, sx, 1.1, sz, 0, ry);
-  B.flush(g, '', [M.asphalt, M.canvas, M.screed]);
+  B.flush(g, '', [M.asphalt, M.canvas, M.paint, M.screed]);
   lot.add(g);
 }

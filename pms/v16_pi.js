@@ -23,7 +23,7 @@ export function insidePusatIslam(x, z, m = 0) {
     || Math.abs(u - PU) < 5.4 + m && a < HW + 5.8 + m || on(E1, 44, -6, 6) || on(SHED.u0, SHED.u1, SHED.v0, SHED.v1) || on(-8, 45, AW, SHED.v0);
 }
 
-export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, makeHipRoof, addGlowPool, addNightLight, addWalkAnchor }) {
+export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, makeHipRoof, addWalkLamp, addGlowPool, addNightLight, addWalkAnchor }) {
   const node = root.getObjectByName(KEY);
   if (!node) return;
   for (const k of [KEY, 'V15_main_roof_020', 'V15_fine_roof_020']) root.getObjectByName(k)?.clear();   // names stay: setupCampus looks them up
@@ -422,11 +422,11 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   addNightLight(g, C0 + 3.2, 3.3, 0, 8, 26, 0xffe6c4);
   addWalkAnchor('pi', g, 24.2, 0, U1, 0, F_COURT);
   node.add(g);
-  buildBridgeCanopy(root, M, makeBatch);
+  buildBridgeCanopy(root, M, makeBatch, addWalkLamp);
 }
 
 // Steel canopy from the covered walkway over the road to the porch fascia (runs east-west, see the satellite picture)
-function buildBridgeCanopy(root, M, makeBatch) {
+function buildBridgeCanopy(root, M, makeBatch, addWalkLamp) {
   const B = makeBatch(), z = 105.75, x0 = 71.6, x1 = 91.2, e = 4.95, r = 5.8, hw = 1.75, n = 8, a = Math.atan2(r - e, hw), sl = Math.hypot(hw, r - e) + 0.25;
   for (let i = 0; i <= n; i++) {
     const x = x0 + 0.1 + (i / n) * (x1 - x0 - 0.2);
@@ -435,11 +435,11 @@ function buildBridgeCanopy(root, M, makeBatch) {
   }
   for (const s of [-1, 0, 1]) B.bar(M.steelDark, [x0, s ? e : r, z + s * hw], [x1, s ? e : r, z + s * hw], 0.1);
   for (const x of [82.0, 88.95]) for (const s of [-1, 1]) B.rod(M.walkPost, [x, 0, z + s * (hw - 0.1)], [x, e, z + s * (hw - 0.1)], 0.075, 8);
-  for (const s of [-1, 1]) { B.box(M.brightRedRoof, x1 - x0, 0.05, sl, (x0 + x1) / 2, (e + r) / 2 + 0.07, z + s * hw / 2 * 1.06, s * a); B.box(M.roofUnder, x1 - x0 - 0.1, 0.03, sl - 0.06, (x0 + x1) / 2, (e + r) / 2 + 0.02, z + s * hw / 2 * 1.06, s * a); }
+  for (const s of [-1, 1]) { B.box(M.brightRedRoof, x1 - x0, 0.05, sl, (x0 + x1) / 2, (e + r) / 2 + 0.07, z + s * hw / 2 * 1.06, s * a); B.box(M.walkUnder, x1 - x0 - 0.1, 0.03, sl - 0.06, (x0 + x1) / 2, (e + r) / 2 + 0.02, z + s * hw / 2 * 1.06, s * a); }
   for (const x of [75, 80, 85.5]) B.box(M.lampTube, 1.2, 0.07, 0.16, x, e - 0.05, z);
   const g = new THREE.Group();
-  g.name = 'V16_PI_BridgeCanopy';
-  B.flush(g, '', [M.roofUnder]);
+  g.name = 'V16_PI_BridgeCanopy'; for (const x of [75, 80, 85.5]) addWalkLamp(g, x, e - 0.09, z);
+  B.flush(g, '', [M.walkUnder]);
   root.add(g);
 }
 

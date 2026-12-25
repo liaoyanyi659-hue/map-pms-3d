@@ -53,7 +53,7 @@ export function placeJkmProps(S, buf) {
   }
 }
 
-export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCar, addWalkwaySegment, addGlowPool }) {
+export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool }) {
   const g = new THREE.Group();
   g.name = 'V16_JKM_Halls';
   const B = makeBatch(), reds = new Map([FX, FZ].map((F) => {
@@ -94,7 +94,7 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCa
   for (let j = 0; j < S; j++) {
     const a = -1 + 2 * j / S, b = -1 + 2 * (j + 1) / S, nr = (t) => { const s = 0.95 * Math.PI / 2 / 2.2 * Math.sin(t * Math.PI / 2), l = Math.hypot(s, 1), [x, z] = FX.D(s / l, 0); return [x, 1 / l, z]; };
     const c = [[a, Z0], [b, Z0], [b, Z1], [a, Z1]], pt = (d) => c.map(([t, z]) => { const [x, y] = at(-4 + 2.2 * t, z); return [x, Y(t) + d, y]; }), uv = c.map(([t, z]) => at(-4 + 2.2 * t, z).map((k) => k * 0.25));
-    kit.quad(reds.get(FZ), pt(0.06), [0, 1, 0], uv, c.map(([t]) => nr(t))); kit.quad(M.roofUnder, pt(0), [0, -1, 0], uv);
+    kit.quad(reds.get(FZ), pt(0.06), [0, 1, 0], uv, c.map(([t]) => nr(t))); kit.quad(M.walkUnder, pt(0), [0, -1, 0], uv);
     for (const [z, s] of [[Z0, -1], [Z1, 1]]) { const [ox, oz] = FX.D(0, s), e = (t, d) => { const [x, y] = at(-4 + 2.2 * t, z); return [x, Y(t) + d, y]; }; kit.quad(M.redFascia, [e(a, -0.14), e(b, -0.14), e(b, 0.08), e(a, 0.08)], [ox, 0, oz]); }
   }
   for (let i = 0; i <= n; i++) {
@@ -102,8 +102,7 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCa
     if (Math.abs(z - 28.8) > 1.5 && Math.abs(z - 12) > 1.6 && Math.abs(z + 18) > 1.6) post(-5.6, z, 2.95, 0.062);
     if (Math.abs(z - 12.6) > 1.9) post(-2.4, z, 2.95, 0.062);
     box(M.steelDark, 3.4, 0.08, 0.08, -4, 2.92, z);
-    if (i % 2) box(M.lampTube, 0.11, 0.05, 1.25, -4, 3.3, z + 1.9);
-    if (i % 4 === 1) { const [x, y] = at(-4, z); addGlowPool(g, x, y, 5, M, 0.18); }
+    if (i % 2) { const [x, y] = at(-4, z + 1.9); box(M.lampTube, 0.11, 0.05, 1.25, -4, 3.3, z + 1.9); addWalkLamp(g, x, 3.27, y); }
   }
   for (const x of [-5.6, -2.4]) box(M.steelDark, 0.09, 0.1, Z1 - Z0, x, 2.95, (Z0 + Z1) / 2);
 
@@ -132,7 +131,7 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCa
   kerbLine(G, M, [at(-96, -34.6), at(-96, 2.4), at(-54.6, 2.4)]);
   kerbLine(G, M, [at(-96, -41.2), at(-96, -42), at(-60, -42), at(-60, -46.6)]);
   eastSide({ kit, root, G, M, box, slab, slope, post, poly, door });
-  const temp = new THREE.Group(), line = (x, z, w, d) => slab(M.canvas, w, 0.02, d, x, 0.138, z);
+  const temp = new THREE.Group(), line = (x, z, w, d) => slab(M.paint, w, 0.02, d, x, 0.138, z);
   const car = (x, z, along, k) => { const [bx, by] = byXY(x, z); addParkedCar(temp, bx, by, -(T + (along ? 90 : 0)) * RAD, k); };
   for (let i = 0; i <= 10; i++) {
     const z = -29.5 + i * 2.7;
@@ -142,7 +141,7 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCa
     if ([1, 2, 5, 7].includes(i)) car(-73.7, z + 1.35, false, i + 5);
     if ([0, 3, 4, 8].includes(i)) car(-78.7, z + 1.35, false, i + 3);
   }
-  slab(M.canvas, 0.1, 0.02, 27, -76.1, 0.138, -16);
+  slab(M.paint, 0.1, 0.02, 27, -76.1, 0.138, -16);
   for (const [z, k] of [[-13.5, 4], [-8.6, 9]]) car(-57.8, z, false, k);
   for (const [x, k] of [[-30, 6], [-12, 7]]) car(x, -39.6, false, k);
   for (let i = 0; i <= 20; i++) {                                                // along the middle hall
@@ -165,7 +164,7 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCa
   }
   for (const [x, z] of [[-66.5, 34], [-13.4, 34.5], [-26.5, -17.5], [-26.5, 12.5], [12, 12.6], [36.8, -50], [36.8, -28], [36.8, -6], [53, 8]]) addGlowPool(g, ...at(x, z), 5, M, 0.2);
 
-  B.flush(g, KEY, [M.roofUnder, M.screed, M.asphalt, M.lampTube]);
+  B.flush(g, KEY, [M.roofUnder, M.walkUnder, M.screed, M.asphalt, M.lampTube]);
   g.traverse((o) => { if (o.isMesh) o.userData.key = KEY; });
   node.add(g);
   G.flush(yard, '', [M.asphalt, M.lampTube]);

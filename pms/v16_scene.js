@@ -106,9 +106,9 @@ function makePalette(root, patch, K) {
     }
   });
   // s = close-up surface (surface.js SURF), tile = tile size in metres, kind = shader pattern
-  const mk = (color, rough = 0.85, metal = 0, { s, tile = 0, kind = K.GENERIC, p = [0, tile, 0, 0], a, b, ...extra } = {}) => {
+  const mk = (color, rough = 0.85, metal = 0, { s, tile = 0, kind = K.GENERIC, p = [0, tile, 0, 0], a, b, lit, ...extra } = {}) => {
     const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
-    patch(m, { kind, p, s, a, b });
+    patch(m, { kind, p, s, a, b, lit });
     return m;
   };
   // Unified realistic sunlit Malaysian Colorbond / Spandek corrugated metal roof palette (slope-aligned ribs + specular sheen in shaders.js!)
@@ -212,6 +212,7 @@ function makePalette(root, patch, K) {
     steelPost: mk(0xd2d5d0, 0.56, 0.16, { s: 'metal' }),
     walkPost, edgeWall: mk(0x8d7f6d, 0.95, 0, { s: 'concrete' }),
     roofUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, emissive: 0x767f7a, emissiveIntensity: 0.14 }),
+    walkUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, emissive: 0x767f7a, emissiveIntensity: 0.14, userData: { v16Night: 'room', v16Day: 0.14, v16Lit: 0.02 } }),   // the same sheets over the covered walks: at night only their own lamps light them (FRAG_LAMPS in shaders.js)
     concrete: mk(0x959188, 0.88, 0, { s: 'concrete' }),
     manhole: mk(0xffffff, 0.62, 0.2, { map: makeCanvasTex(128, 128, (g, w) => {
       const c = w / 2;
@@ -224,16 +225,17 @@ function makePalette(root, patch, K) {
       g.strokeStyle = '#1f1e1d'; g.lineWidth = 2.5; g.beginPath(); g.arc(c, c, c * 0.88, 0, 7); g.stroke();
     }), polygonOffset: true, polygonOffsetFactor: -2 }),
     canvas: mk(0xe8e6df, 0.74, 0, { s: null, side: THREE.DoubleSide }),
+    paint: mk(0xd2cfc5, 0.8, 0, { s: null, lit: -1 }),   // lines on the car parks, rubbed off in places
     screed: mk(0x9b8a75, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' }),   // covered-walkway floors
     concreteLight: mk(0xcbc6ba, 0.85, 0, { s: 'concrete' }),
     concreteDark: mk(0x4b4c4a, 0.90, 0, { s: 'concrete' }),
-    asphalt: mk(0x4a4c4d, 0.92, 0, { s: 'aggregate' }),
+    asphalt: mk(0x837f7a, 0.92, 0, { kind: K.ASPHALT, p: [0, 0, 1, 1], a: [0.125, 0.121, 0.113], s: 'aggregate' }),   // yards and car parks: old, pale, patched
     creamWall: mk(0xe4d9c3, 0.85),
-    terracottaWall: mk(0xb97c5e, 0.84),
+    terracottaWall: mk(0xbf8a71, 0.84),
     peachWall: mk(0xd8a88e, 0.85),
     tanTrim: mk(0xb89674, 0.82),
     brownRail: mk(0x4a2f22, 0.65, 0.12),
-    whiteWall: mk(0xedeae2, 0.82),
+    whiteWall: mk(0xedeae2, 0.82, 0, { p: [-0.030, 0, 0, 0] }),   // the first number: a little warm light at night, like the walls beside it (shaders.js); without it white trims turn blue
     galleryFloor: mk(0x9a9184, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed', emissive: new THREE.Color(0x9a7d55), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.1 } }),   // screed that the gallery lamps shine on
     galleryBeam: mk(0xe4d9c3, 0.85, 0, { s: 'plaster', emissive: new THREE.Color(0xe0ab70), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.05 } }),
     galleryCeil: mk(0xedeae2, 0.82, 0, { s: 'plaster', emissive: new THREE.Color(0xffc988), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.085 } }),   // over the open galleries: lit by their lamps at night
@@ -298,6 +300,8 @@ const _poolGeo = new THREE.PlaneGeometry(2, 2);
 _poolGeo.rotateX(-Math.PI * 0.5);
 let _pendingPools = [];
 let _pendingAnchors = [];
+let _pendingLamps = [];
+export const V16_WALK_LAMPS = [];       // lamps under the covered walks as x, z, height: bakeShade (surface.js) draws their light into the shade map
 export const V16_WALK_ANCHORS = {};
 function addWalkAnchor(id, parent, x, z, lookX, lookZ, y = 0) {
   const posM = new THREE.Object3D(); posM.position.set(x, y, z); parent.add(posM);
@@ -311,6 +315,9 @@ function addGlowPool(parent, x, z, radius, M, y = 0.22) {
   _pendingPools.push({ marker, radius });
   return marker;
 }
+function addWalkLamp(parent, x, y, z) {
+  const m = new THREE.Object3D(); m.position.set(x, y, z); parent.add(m); _pendingLamps.push(m);
+}
 function flushGlowPools(root, M) {
   root.updateMatrixWorld(true);
   const wp = new THREE.Vector3(), wl = new THREE.Vector3();
@@ -321,6 +328,9 @@ function flushGlowPools(root, M) {
     V16_WALK_ANCHORS[id] = { x: wp.x, y: wp.y, z: wp.z, yaw: Math.atan2(-dx, -dz) };
   }
   _pendingAnchors = [];
+  V16_WALK_LAMPS.length = 0;
+  for (const m of _pendingLamps) { m.getWorldPosition(wp); m.parent?.remove(m); V16_WALK_LAMPS.push([wp.x, wp.z, wp.y]); }
+  _pendingLamps = [];
   if (!_pendingPools.length) return;
   const pg = new THREE.Group();
   pg.name = 'V16_Night_Pools';
@@ -571,20 +581,27 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
     roof.position.set(L * 0.5, eaveH, 0);
     g.add(roof);
     if (opts.plinth) {                                    // as in the owner's video: grey-green sheets underneath, curved ribs
-      const under = makeArchedRoof(L + 0.5, roofW - 0.04, up, M.roofUnder, false, 10);
+      const under = makeArchedRoof(L + 0.5, roofW - 0.04, up, M.walkUnder, false, 10);
       under.position.set(L * 0.5, eaveH - 0.04, 0); under.castShadow = false;
       g.add(under);
       const rib = [-0.94, -0.55, 0, 0.55, 0.94].map((t) => [eaveH - 0.08 + Math.cos(t * Math.PI * 0.5) * up, t * half]);
       for (let i = 0; i <= bays; i++) for (let k = 0; k < 4; k++) B.bar(steel, [i / bays * L, ...rib[k]], [i / bays * L, ...rib[k + 1]], 0.06);
+      // site photos: purlins run the whole length under the sheets, and every rib has a second, lower curve tied to it by short struts
+      const on = (t, d) => [eaveH - d + Math.cos(t * Math.PI * 0.5) * up, t * half];
+      for (const t of [-0.8, -0.58, -0.36, -0.13, 0.13, 0.36, 0.58, 0.8]) { const [y, z] = on(t, 0.07); B.box(steel, L + 0.4, 0.045, 0.045, L * 0.5, y, z); }
+      for (let i = 0; i <= bays; i++) {
+        const x = i / bays * L, low = [-0.86, -0.43, 0, 0.43, 0.86].map((t) => on(t, 0.27)), high = [-0.65, -0.22, 0.22, 0.65].map((t) => on(t, 0.09));
+        for (let k = 0; k < 4; k++) { B.bar(steel, [x, ...low[k]], [x, ...low[k + 1]], 0.04); B.bar(steel, [x, ...low[k]], [x, ...high[k]], 0.028); B.bar(steel, [x, ...high[k]], [x, ...low[k + 1]], 0.028); }
+      }
     }
   } else {
     const slope = Math.hypot(half, rise), tilt = Math.atan2(rise, half);
     for (const s of [-1, 1]) {
       B.box(roofMat, L + 0.55, 0.07, slope, L * 0.5, eaveH + rise * 0.5, s * half * 0.5, s * tilt);
       // bare metal underside + two purlins
-      B.plane(M.roofUnder, L + 0.5, slope - 0.03, L * 0.5, eaveH + rise * 0.5 - 0.045, s * half * 0.5, 0, Math.PI * 0.5 + s * tilt);
-      for (const t of [0.3, 0.68]) {
-        B.box(M.roofUnder, L + 0.4, 0.045, 0.04, L * 0.5, ridgeH - rise * t - 0.075, s * half * t);
+      B.plane(M.walkUnder, L + 0.5, slope - 0.03, L * 0.5, eaveH + rise * 0.5 - 0.045, s * half * 0.5, 0, Math.PI * 0.5 + s * tilt);
+      for (const t of [0.2, 0.5, 0.8]) {
+        B.box(M.walkUnder, L + 0.4, 0.045, 0.04, L * 0.5, ridgeH - rise * t - 0.075, s * half * t);
       }
     }
     B.box(M.redFascia, L + 0.56, 0.09, 0.22, L * 0.5, ridgeH + 0.02, 0);
@@ -596,9 +613,10 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
   const nLights = Math.max(1, Math.floor(L / 4.8));
   for (let i = 0; i < nLights; i++) {
     B.box(M.lampTube, Math.min(1.25, L * 0.45), 0.05, 0.11, ((i + 0.5) / nLights) * L, eaveH + 0.06, 0.12);
+    addWalkLamp(g, ((i + 0.5) / nLights) * L, eaveH + 0.03, 0.12);
   }
 
-  B.flush(g, '', [M.concrete, M.roofUnder]);
+  B.flush(g, '', [M.concrete, M.walkUnder]);
   parent.add(g);
   return g;
 }
@@ -1697,7 +1715,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
 
   // 1. Wide Paved Asphalt Entry Forecourt Apron + Divided Boulevard Rectangular Landscaped Median Island (matches satellite!)
   addBox(g, 35.0, 0.18, 34.0, -14.5, 0.075, 0, M.asphalt, false);
-  for (const z of [-10.8, 15.0]) addBox(g, 20.0, 0.03, 0.16, -18.5, 0.175, z, M.whiteWall, false);
+  for (const z of [-10.8, 15.0]) addBox(g, 20.0, 0.03, 0.16, -18.5, 0.175, z, M.paint, false);
   if (model) gateForecourt(root, g, M, patch, K); else {
   // Rectangular kerbed landscaped median island strictly between incoming (z=-7.3) and outgoing (z=+12.2) lanes
   addBox(g, 15.6, 0.24, 6.4, -19.2, 0.16, 2.0, M.kerbMat, false);
@@ -1707,10 +1725,10 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     sh.scale.set(1.2, 0.72, 1.1); sh.position.set(mx, 0.62, 2.0); sh.castShadow = true; g.add(sh);
   }
   // Crisp white traffic lane lines & stop/yield markings matching real Main Gate photo foreground!
-  addBox(g, 0.28, 0.03, 18.0, -10.2, 0.175, 0, M.whiteWall, false);
+  addBox(g, 0.28, 0.03, 18.0, -10.2, 0.175, 0, M.paint, false);
   for (let kx = -28.0; kx <= -11.5; kx += 3.2) {
-    addBox(g, 1.8, 0.03, 0.14, kx, 0.175, -6.2, M.whiteWall, false);
-    addBox(g, 1.8, 0.03, 0.14, kx, 0.175, 10.6, M.whiteWall, false);
+    addBox(g, 1.8, 0.03, 0.14, kx, 0.175, -6.2, M.paint, false);
+    addBox(g, 1.8, 0.03, 0.14, kx, 0.175, 10.6, M.paint, false);
   }
   // Brick paver apron right behind the gates & under pedestrian access
   addBox(g, 6.2, 0.16, 30.0, -4.6, 0.095, 0, M.tileFloor, false);
@@ -2180,7 +2198,7 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
     k.position.set((p0.x + p1.x) / 2, 0.11, (p0.z + p1.z) / 2); k.rotation.y = Math.atan2(-dz, dx); k.receiveShadow = true; g.add(k);
   };
   for (const l of [[76, -72, 75.7, -50.2], [75.6, -41.8, 75.4, -12.2], [74.8, -3.8, 74.2, 6.2], [74.2, 6.2, 60.2, 9.4], [60.2, 9.4, 60.2, -3.6], [64, -18.6, 63.8, -44.6], [63.8, -44.6, 58.6, -46], [58.6, -46, 58.6, -65.6], [58.6, -65.6, 76, -72]]) kerb(...l);
-  const line = (x, by, w, l) => B.box(M.whiteWall, w, 0.03, l, x, 0.145, -by);
+  const line = (x, by, w, l) => B.box(M.paint, w, 0.03, l, x, 0.145, -by);
   let seed = 1;
   for (let by = -69; by <= 3.5; by += 2.75, seed++) {                              // bays beside the road
     if ((by > -51 && by < -41) || (by > -14 && by < -3)) continue;
@@ -2223,7 +2241,7 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
   }), transparent: true, alphaTest: 0.4 });
   B.plane(stop, 0.78, 0.78, 76.7, 2.62, -4.655, 0);
   B.put(pale, new THREE.CylinderGeometry(0.4, 0.4, 0.015, 8).rotateY(Math.PI / 8).rotateX(Math.PI / 2), B.at(76.7, 2.62, -4.68));
-  B.flush(g, '', [stop, M.whiteWall, M.lampTube]);
+  B.flush(g, '', [stop, M.whiteWall, M.paint, M.lampTube]);
   root.add(g);
 }
 
@@ -2333,8 +2351,7 @@ function remakeHEPandCentralHub(root, M) {
   const arrRoof = makeArchedRoof(19.6, 6.6, 1.50, M.brightRedRoof, false, 20);
   arrRoof.position.set(0, 3.45, 0);
   arr.add(arrRoof);
-  for (const lx of [-4.5, 4.5]) addBox(arr, 2.2, 0.08, 0.16, lx, 3.65, 0, M.lampTube, false);
-  addGlowPool(arr, 0, 0, 8.6, M, 0.22);
+  for (const lx of [-4.5, 4.5]) { addBox(arr, 2.2, 0.08, 0.16, lx, 3.65, 0, M.lampTube, false); for (const d of [-1.6, 1.6]) addWalkLamp(arr, lx + d, 3.6, 0); }
   hub.add(arr);
 
   root.add(hub);
@@ -2377,7 +2394,7 @@ function buildExtraCampusCarParks(root, M, patch, K) {
     }
   };
   const addStripe = (bx, by, w, l, ry = 0) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, l), M.whiteWall);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, l), M.paint);
     m.position.copy(b2t(bx, by, 0.145));
     m.rotation.y = ry;
     m.receiveShadow = true;
@@ -2522,7 +2539,7 @@ function upgradeAcademicAndWorkshops(root, M, patch, K) {
   let wallMat = null;
   jkm.traverse((o) => { if (o !== jkm && o.isMesh) { oldM.push(o); for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat ??= m; } });
   for (const m of oldM) m.parent?.remove(m);
-  buildJkm(root, jkm, wallMat, M, patch, K, { makeBatch, addParkedCar, addWalkwaySegment, addGlowPool });
+  buildJkm(root, jkm, wallMat, M, patch, K, { makeBatch, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool });
 }
 
 // Clean up colliding trees, street lamps, high ACs & Bizz Mall props inside instances.bin buffer before InstancedMesh build
@@ -3184,7 +3201,30 @@ export function patchInstancesBuffer(S, buf) {
   }
   placeKamsisProps(S, buf);
   placeJRKVProps(S, buf);
-  return placeCarsAndPeople(S, placeJPHProps(S, buf));
+  return settleProps(S, placeCarsAndPeople(S, placeJPHProps(S, buf)));
+}
+
+// Trees, shrubs and lamps that ended up on a road, a car park, a covered walk or a drain stand on the nearest lawn instead (every place was checked
+// from above); air conditioners whose wall is gone are taken away. [x, z, new x, new z], without a new place: taken away
+const SETTLE = {
+  TREE_Broadleaf: [[-29.5, 234.5, -25.5, 234.5], [-228.9, 294.8, -230.7, 301.6], [-46.5, -162, -49.5, -163.8], [60.5, -243.5, 65.5, -243.5], [31.6, -274.4, 27.1, -274.4], [22.5, -250, 25, -254.3],
+    [284.4, -115.7, 283.1, -117.9], [-16.5, -165, -15.1, -163.6], [-33.5, -166.5, -30.7, -163.7], [112, -22.5, 111.5, -24.4], [-29.2, 356.6, -26.7, 356.6], [-226.4, 326.2, -224.6, 333], [-30.8, 352.6, -31.6, 351.3],
+    [-310, 512.5, -310.5, 510.6], [122, -304, 117.8, -308.2]],
+  PROTO_coconut_palm: [[86.3, 70.6, 92.3, 70.6], [86.3, 61.4, 91.8, 61.4], [31.4, -245.8, 28.6, -243], [52.5, -246.7, 52.5, -237.2], [35.4, -290.2, 40.4, -298.9], [63.8, -252, 65.8, -252], [52.3, -263.9], [27.7, -251.2, 26.2, -251.2]],
+  PROTO_shrub: [[-21.5, 179.3, -20.2, 180.1], [146.1, 120.4, 147.1, 122.1], [290.2, 74.8, 288.9, 75.5], [152.6, 118.5, 154.4, 120.3], [217.6, 164.2, 218.3, 164.9], [204.8, -264.4, 202.9, -257.2], [29.7, -34.2, 29.7, -35.2],
+    [35.6, -30.7, 35.2, -32.1], [148.5, -117.9, 148.5, -116.4], [161.1, -52.6, 159.2, -53.1], [11.8, -92, 11.3, -90.1], [105, -135.4, 106.3, -136.2], [-77.6, 414.1, -75.6, 414.1], [-77.6, 407.3, -75.6, 407.3], [-38.6, 300.4, -39.4, 303.3]],
+  SM_StreetLamp: [[54.8, -148.5, 56.8, -148.5], [65.3, -131.1, 61, -123.7], [-223.3, 532.7, -223.3, 529.2], [79.5, -179.8, 80.4, -176.4]],
+  PROTO_ac_unit: [[238.2, -10.2], [197.4, -120.4], [255, -241.9], [252.4, -32.9], [249.4, -28.3], [246.8, -24.4], [91, 7.2]],
+};
+function settleProps(S, buf) {
+  for (const [kind, list] of Object.entries(SETTLE)) {
+    const info = S.instances[kind];
+    for (let i = 0; info && i < info.count; i++) {
+      const o = info.offset + i * S.stride, to = buf[o + 1] > -2 && list.find((t) => Math.hypot(t[0] - buf[o], t[1] - buf[o + 2]) < 0.25);
+      if (to) { if (to.length > 2) { buf[o] = to[2]; buf[o + 2] = to[3]; } else buf[o + 1] = -40; }
+    }
+  }
+  return buf;
 }
 
 // Generic porches and walkway posts of the base model that run into halls you can now enter: take out the triangles
@@ -3221,7 +3261,7 @@ export function applyV16CampusFixes(root, patch, K) {
   fixJPH(root, M, patch, K);
 
   // #06 Pusat Islam: prayer hall, courtyard annex, porches, motorcycle shed and the canopy over the road
-  buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, makeHipRoof, addGlowPool, addNightLight, addWalkAnchor });
+  buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, makeHipRoof, addWalkLamp, addGlowPool, addNightLight, addWalkAnchor });
 
   // #08 Cafeteria
   fixCafeteria(root, M, patch, K);
@@ -3238,19 +3278,19 @@ export function applyV16CampusFixes(root, patch, K) {
   east?.removeFromParent();
   buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east });
   if (east) buildEast(root, M, patch, K, east);
-  buildAdmin(root, M, patch, K, { makeBatch, addGlowPool });
+  buildAdmin(root, M, patch, K, { makeBatch, addWalkLamp, addGlowPool });
   upgradeAcademicAndWorkshops(root, M, patch, K);
   buildPusatIslamJPHCarPark(root, M, patch, K);
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
   buildQuarters(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   const hostelLook = buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
-  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addGlowPool, addNightLight });
+  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool, addNightLight });
   buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, eachTriangle });
   buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle });
   buildNorthBlocks(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
-  buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addGlowPool });
+  buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addWalkLamp, addGlowPool });
   // the small parts of data/hep.glb have been copied to their places (kitPart): the patterns themselves must not stay in the middle of HEP
   for (const o of root.userData.v16Hep ? [...root.userData.v16Hep.children] : []) if (/^(LAKE|POOL|SUKAN|REFUSE|GATE)_/.test(o.name)) o.removeFromParent();
 
@@ -3291,6 +3331,16 @@ export function applyV16CampusFixes(root, patch, K) {
 
   // === #07 Overhead cross-road canopies (the walks round Coop Mart and Bizz Mall are in v16_kamsis.js) ===
   addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true });
+
+  // the covered walks left from the base model had no lamps and a red underside: tubes and bare metal sheets like those of the others (number and places of the lamps are estimates)
+  for (const [x0, y0, x1, y1] of [[11.1, -51.4, 22.4, -24.6], [51.8, 229, 59.2, 216.2], [196.7, 38.3, 204.4, 47.9], [205.3, -173, 202.4, -165]]) {
+    const B = makeBatch(), g = new THREE.Group(), L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.floor(L / 4.8)), tilt = Math.atan2(0.2, 1.5);
+    g.position.set(x0, 0, -y0); g.rotation.y = Math.atan2(y1 - y0, x1 - x0);
+    for (const s of [-1, 1]) B.plane(M.walkUnder, L, 1.5, L / 2, 2.87, s * 0.74, 0, Math.PI / 2 + s * tilt);
+    for (let i = 0; i < n; i++) { const x = (i + 0.5) / n * L; B.box(M.lampTube, 1.25, 0.05, 0.11, x, 2.78, 0); addWalkLamp(g, x, 2.75, 0); }
+    B.flush(g, '', [M.lampTube, M.walkUnder]);
+    walkGroup.add(g);
+  }
 
   const kerbSlab = new THREE.Mesh(new THREE.BoxGeometry(3, 0.2, 2.4), M.concreteLight);      // from the zebra crossing to the walk
   kerbSlab.position.set(88.1, 0.1, 80.3); kerbSlab.rotation.y = 0.12; kerbSlab.receiveShadow = true;

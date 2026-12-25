@@ -37,7 +37,7 @@ const roadV = (u) => {                                                          
 const TAR = 0.16, SLOPE = 2.2;                                                   // level of the forecourt; it climbs to the road over the last metres
 const tarY = (u, v) => TAR + 0.092 * Math.min(1, Math.max(0, 1 - (roadV(u) - v) / SLOPE));
 
-export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addGlowPool }) {
+export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addWalkLamp, addGlowPool }) {
   const jph = root.getObjectByName('BLD_roof_027_jph');
   if (!jph) return;
   clearGround(root);
@@ -82,10 +82,9 @@ export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roo
       mesh.material = entranceLight(m.clone(), m === M.tileFloor ? .115 : .09, .024);
     }
   }
-  make('V16_JPH_Link', '', [M.asphalt, M.turf, M.screed, M.roofUnder, M.concreteLight], (t, g, kit) => {
+  make('V16_JPH_Link', '', [M.asphalt, M.turf, M.screed, M.walkUnder, M.concreteLight], (t, g, kit) => {
     forecourt(t, M);
-    link(tools(kit, WAY), M);
-    for (const v of [4, 18.5, 26]) { const [x, z] = WAY.P(0, v); addGlowPool(g, x, z, 5, M, v < 8 ? 0.4 : 0.26); }
+    for (const v of link(tools(kit, WAY), M)) { const [x, z] = WAY.P(0, v); addWalkLamp(g, x, LINK.eave - 0.12, z); }
     // lower covered way on through the gap, up to the walkway of the academic ring
     const way = [WAY.P(0, LINK.v1 - 0.4), ringAt(120.2, 92)];
     for (let i = 1; i < way.length; i++) addWalkwaySegment(g, way[i - 1][0], -way[i - 1][1], way[i][0], -way[i][1], M, { arched: true, bright: true, width: 2.2, eaveH: 2.8 });
@@ -355,20 +354,20 @@ function forecourt({ area, kerb, flat, box }, M) {
   area(M.turf, rim, 0.33);
   kerb([...top(rim), [...rim[0], TAR + 0.16]].map(([u, v, y]) => [u, v, Math.max(y, 0.34)]), 0.24);
 
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const u = s * (9.42 + i * 2.55); flat(M.whiteWall, u - 0.05, u + 0.05, 4.85, 9, TAR + 0.012); }
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const u = s * (9.42 + i * 2.55); flat(M.paint, u - 0.05, u + 0.05, 4.85, 9, TAR + 0.012); }
 }
 
 // Barrel roof on square columns, in one straight line over the island, the road and the lawn
 function link({ box, rod, arch, web, pt, B }, M) {
   const { v0, v1, half, post, eave, rise } = LINK, mid = (v0 + v1) / 2, len = v1 - v0;
   const rows = [1.2, 4.5, 7.4, 15.7, 19.1, 22.5, 25.7, 28.7];
-  arch(M.brightRedRoof, half, v0, v1, eave, rise, 1); arch(M.roofUnder, half - 0.02, v0, v1, eave - 0.05, rise, -1);
+  arch(M.brightRedRoof, half, v0, v1, eave, rise, 1); arch(M.walkUnder, half - 0.02, v0, v1, eave - 0.05, rise, -1);
   for (const [v, s] of [[v0, -1], [v1, 1]]) web(M.redFascia, half, eave - 0.05, rise, half, eave, rise, v, s);
   for (const s of [-1, 1]) {
     for (const v of rows) { const y = v < 9 ? 0.35 : 0.2; box(M.creamWall, 0.28, eave - 0.3 - y, 0.28, s * post, (eave - 0.3 + y) / 2, v); box(M.concreteLight, 0.4, 0.14, 0.4, s * post, y + 0.07, v); }
     box(M.creamWall, 0.24, 0.32, len - 0.4, s * post, eave - 0.15, mid);
     box(M.whiteWall, 0.05, 0.14, len, s * half, eave - 0.03, mid);
-    for (const k of [0.33, 0.72]) box(M.roofUnder, 0.05, 0.05, len - 0.1, s * k * half, eave + Math.cos(k * Math.PI / 2) * rise - 0.09, mid);
+    for (const k of [0.33, 0.72]) box(M.walkUnder, 0.05, 0.05, len - 0.1, s * k * half, eave + Math.cos(k * Math.PI / 2) * rise - 0.09, mid);
   }
   // bent ribs with a tie bar, over the columns and between them
   const ribs = rows.flatMap((v, i) => (i ? Array.from({ length: Math.round((v - rows[i - 1]) / 1.7) }, (_, k, n = Math.round((v - rows[i - 1]) / 1.7)) => rows[i - 1] + (v - rows[i - 1]) * (k + 1) / n) : [v]));
@@ -380,6 +379,7 @@ function link({ box, rod, arch, web, pt, B }, M) {
   });
   box(M.screed, 2 * post + 0.4, 0.2, v1 - 13.9, 0, 0.12, (v1 + 13.9) / 2);
   box(M.screed, 2 * post + 0.5, 0.3, 8.4, 0, 0.21, 3.75);                          // path over the island
+  return ribs.filter((v, i) => i % 2);     // where the lamps hang
 }
 
 // generic porch posts of the base model, and the road kerb where the forecourt now opens
