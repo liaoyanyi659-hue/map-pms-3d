@@ -120,7 +120,9 @@ Then open `http://localhost:8000/` in Chrome, Edge, or Safari.
 - First loading is lighter: large pictures are WebP, the guided-tour strip is one small picture (`photos/tour.webp`), the positions of the repeated objects are packed (`data/instances.bin`, unpacked in `pms/app.js`), three.js is stored without comments (licence kept) and all files are requested at once (`modulepreload` / `preload` in `index.html`). About 2.8 MB instead of 6.1 MB are transferred before the map shows.
 - `data/campus.glb` holds only the parts of the base model that are still shown; old buildings replaced by the `pms/v16_*.js` files are small stand-ins that keep their names and outer size (6.6 MB before, 1.0 MB now).
 - Playing fields south of Kompleks Sukan: position of the concrete courts, footpath, drains and worn patches fitted on a satellite picture (about 3-5 m); use and markings of the courts are not known and not drawn.
-- Close-up concrete, cement, asphalt and metal surfaces (`data/surf_*.jpg`) are packed from ambientCG materials; plaster relief from Poly Haven.
+- Close-up concrete, asphalt and metal surfaces (`data/surf_*.jpg`) are packed from ambientCG materials; plaster relief from Poly Haven.
+- Scanned materials added in December 2026, all CC0 (free to use): short lawn grass from ambientCG (Grass004); from Poly Haven the cement floor (Garage Floor, Jenelle van Heerden), red earth (Red Dirt Mud 01, Rob Tuytel), bark (Japanese Camphor Bark, Charlotte Baglioni) and palm trunk (Palm Tree Bark, Dimitrios Savva and Rico Cilliers). They only give the surface its grain and relief and were not photographed on the campus; colours were set by eye and by measuring the site photos. Where the bare earth, stains and rust lie is an estimate, and so is the kind of tree the bark belongs to.
+- Shadow edges: fixed samples instead of three.js' random ones on clear days, so that no net of dots shows (`shadowmap_pars_fragment` in `pms/app.js`).
 - Building heights, interior paths, weather, and operating hours are for reference only — always follow on-site campus signage.
 
 ## Phase 2 第二批

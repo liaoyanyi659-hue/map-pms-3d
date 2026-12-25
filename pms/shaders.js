@@ -38,6 +38,9 @@ uniform float uTime, uWet, uWindows, uLamp, uMist, uHazeStart, uHazeScale;
 uniform vec3 uFogCol;
 #if PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
 uniform sampler2D uDetail, uBump;
+#if PMS_KIND == 9
+uniform sampler2D uSoil; vec3 gBump = vec3(.5), gSoil = vec3(.5); float gBare = 0., gNear = 0.;
+#endif
 vec3 pT, pB;
 vec2 pDetailUV;
 float pBlend;
@@ -120,9 +123,17 @@ vec3 pmsGrass(vec2 b, vec3 dark, vec3 light, float patchk) {
 // card take the crown's own rounded normal instead of the flat card's
 export const FRAG_LEAF_ALPHA = /* glsl */`
 #ifdef USE_MAP
+vec2 bx = dFdx(vMapUv), by = dFdy(vMapUv);
 { vec2 lt = vMapUv * vec2(textureSize(map, 0)); vec2 lx = dFdx(lt), ly = dFdy(lt);
   diffuseColor.a *= 1. + .15 * max(0., .5 * log2(max(dot(lx, lx), dot(ly, ly)))); }
+if (vMapUv.x > .869 && vMapUv.y > .5) {   // trunks and branches: scanned bark over the smoothed strip of the leaf picture
+  vec2 bs = vec2(13.7, 9.2) * vec2(1., .9); float palm = step(.9385, vMapUv.x);
+  vec3 bk = textureGrad(uBark, vMapUv * bs, bx * bs, by * bs).rgb;
+  vec3 strip = mix(textureLod(map, vMapUv, 4.).rgb, vec3(.17, .145, .118), .45);
+  diffuseColor.rgb *= strip / max(sampledDiffuseColor.rgb, vec3(.004)) * (1. + (mix(bk.r, bk.g, palm) - .5) * 1.9);
+}
 #endif`;
+export const FRAG_LEAF_DECL = `\nuniform sampler2D uBark;\n`;
 export const FRAG_LEAF_NORMAL = /* glsl */`
 normal = normalize(vNormal);
 nonPerturbedNormal = normal;`;
@@ -479,23 +490,33 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   vec2 b = vec2(pW.x, -pW.z);
   vec3 c = pmsGrass(b, uCA, uCB, uP.x);
   pRough = .95;
+  // scanned lawn (1.5 m per tile) and scanned red earth; bare spots show first between the low blades
+  gNear = 1. - smoothstep(9., 46., distance(cameraPosition, pW));
+  gBump = texture2D(uBump, b / 1.5).rgb; gSoil = texture2D(uSoil, b.yx / 2.1 + .2).rgb;
+  float bare = 0.;
   if (uP.x > .011 && uP.w > -5.) {   // lawns on the campus (not the plantation floor): straw-coloured where the soil is poor, bare red-brown earth in a few spots
     float poor = pmsF(b * .055 + 21.), tuft = pmsN(b * 1.35 + 2.);
-    c = mix(c, vec3(.225, .20, .072), smoothstep(.40, .68, poor * .75 + tuft * .25) * .62);
-    c = mix(c, vec3(.215, .135, .078), smoothstep(.66, .75, poor * .62 + tuft * .38 + .06 * pmsN(b * 7.)) * .75);
+    c = mix(c, vec3(.225, .20, .072), smoothstep(.42, .70, poor * .75 + tuft * .25) * .54);
+    bare = smoothstep(.67, .82, poor * .62 + tuft * .38 + .06 * pmsN(b * 7.)) * .8;
   #ifdef PMS_SHADE
     // rain off the roofs keeps a strip of bare earth beside the covered walks and under the eaves (site photos)
     vec2 sq = (pW.xz - uShadeBox.xy) / uShadeBox.zw; sq.y = 1. - sq.y;
     float drip = texture2D(uShade, sq).g * 25.5;
-    c = mix(c, vec3(.205, .135, .082) * (.8 + .4 * pmsN(b * 3.1)), smoothstep(.34, .72, smoothstep(.1, 1.5, drip) * .62 + (pmsF(b * 1.15 + 3.) - .5) * .9 + (tuft - .5) * .3) * .82);
+    bare = max(bare, smoothstep(.30, .76, smoothstep(.1, 1.5, drip) * .62 + (pmsF(b * 1.15 + 3.) - .5) * .9 + (tuft - .5) * .3) * .9);
   #endif
   }
   if (uP.y > .5) {
     vec2 mk = texture2D(uLawn, (b - uLawnBox.xy) / uLawnBox.zw).rg;
     c = mix(c * vec3(1.04, 1.12, .98), vec3(.036, .092, .019), mk.r * .78);
-    c = mix(c, vec3(.15, .115, .07), smoothstep(.22, .6, mk.g * (.55 + .9 * pmsF(b * .9))) * .9);
+    bare = max(bare, smoothstep(.22, .6, mk.g * (.55 + .9 * pmsF(b * .9))) * .92);
     c *= 1. + .05 * step(.5, fract(b.y / 3.2)) * clamp(1. - fwidth(b.y) * .3, 0., 1.);
   }
+#ifdef PMS_TURF
+  if (bare > .16 + .34 * vRnd) discard;      // no blades on bare earth, fewer towards its edge
+#else
+  gBare = mix(bare, smoothstep(0., .3, bare * 1.3 - gBump.b), gNear);
+#endif
+  c = mix(c, vec3(.225, .135, .078) * (.84 + .32 * pmsN(b * 1.9 + 4.)) * (1. + (gSoil.b - .5) * 1.7 * (.35 + .65 * gNear)), gBare);
   if (uP.z > .5) {
     float wet = 1. - smoothstep(uP.w + .015, uP.w + .26, pW.y);
     c = mix(c, vec3(.035, .028, .018), wet); pRough = mix(.95, .4, wet);
@@ -642,15 +663,15 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
 #elif PMS_KIND == 19
 if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny along the middle, damp patches
   vec3 c = diffuseColor.rgb * (.90 + .2 * pmsN(pW.xz * .35));
-  float damp = smoothstep(.50, .78, pmsF(pW.xz * .23 + 5.));
+  float damp = smoothstep(.43, .70, pmsF(pW.xz * .23 + 5.) * .72 + pmsF(pW.xz * 1.3 + 27.) * .28);   // dark stains, a little shiny (site photos)
   c = mix(c, vec3(.41, .325, .235), smoothstep(.42, .75, pmsF(pW.xz * .8 + 9.)) * .55);      // sandy brown where the top is worn
   c = mix(c, vec3(.33, .215, .15), smoothstep(.50, .72, pmsF(pW.xz * .37 + 41.)) * .38);      // red earth carried in on shoes
-  c = mix(c, c * vec3(.54, .48, .43), damp * .85);
+  c = mix(c, c * vec3(.52, .47, .44), damp * .85);
   c = mix(c, vec3(.36, .33, .28), smoothstep(.6, .85, pmsF(pW.xz * .5 + 17.)) * .3);
   float nearF = clamp(1. - fwidth(pW.x) * 12. - fwidth(pW.z) * 12., 0., 1.);
   float crk = abs(pmsN(pW.xz * .62 + 1.6 * pmsN(pW.xz * 1.7 + 3.)) - .5) + abs(pmsN(pW.zx * 3.4) - .5) * .06;
   c *= 1. - .48 * nearF * smoothstep(.46, .6, pmsN(pW.xz * .19 + 12.)) * (1. - smoothstep(.006, .02, crk));
-  diffuseColor.rgb = c; pRough = mix(.74, .42, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.)));
+  diffuseColor.rgb = c; pRough = mix(mix(.74, .42, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.))), .34, damp * .7);
 } else if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bond, red bands (uCA) on grey (uCB)
   vec2 q = vec2(pW.x, -pW.z);
   if (uP.y != 0.) q = vec2(q.x * cos(uP.y) + q.y * sin(uP.y), q.y * cos(uP.y) - q.x * sin(uP.y));
@@ -662,7 +683,7 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
   if (uP.y != 0.) { vec2 k = abs(fract(vec2(ci * .2 + .1, row * .1 + .05) / 1.6) - .5); stripe = step(abs(k.x + k.y - .36), .07); }   // red diamonds; uP.y = direction of the path
   vec3 c = mix(uCB, uCA, stripe) * (.82 + .36 * pmsH(vec2(ci, row) + 7.));
   c = mix(mix(uCB, uCA, .3), c, fa);                                   // far away: the average
-  c = mix(c, vec3(.06, .06, .055), joint * .85 * fa);
+  c = mix(c, c * vec3(.34, .33, .30), joint * .9 * fa);
   c = mix(c, uCB * .5, smoothstep(.5, .8, pmsF(q * .4)) * .35);
   diffuseColor.rgb = c; pRough = .82;
 } else
@@ -744,18 +765,18 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
     scaleM=4.2;
   #endif
   pDetailUV=vec2(dot(pW,pT),dot(pW,pB))/scaleM;
-  float tone=dot(texture2D(uDetail,pDetailUV).rgb,vec3(.30,.59,.11));
-  float mid=(PMS_KIND == 5 || PMS_KIND == 3) ? .36 : .53;
-  diffuseColor.rgb *= 1.+clamp((tone-mid)*1.55,-.52,.45)*pBlend;
   #if PMS_KIND == 9
-  { // v16: blades close to the eye (same picture, 1.3 m per tile) and drier tufts
-    float nb = 1. - smoothstep(6., 38., distance(cameraPosition, pW));
-    if (nb > .0) {
-      vec3 bl = texture2D(uDetail, pDetailUV.yx * 3.2 + .31).rgb;
-      diffuseColor.rgb *= 1. + clamp((dot(bl, vec3(.30,.59,.11)) - .53) * 1.9, -.6, .6) * nb;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .235, .10), nb * .30 * smoothstep(.55, .8, pmsN(pW.xz * 5.) * .6 + pmsN(pW.xz * .7) * .4));
-    }
+  { // the scan's own colour against its mean: single blades near the eye, a 3.8 times larger copy, brightness only, further off
+    vec3 near = texture2D(uDetail, pDetailUV * 2.8).rgb / vec3(.378, .426, .190), far = texture2D(uDetail, pDetailUV.yx * .74 + .31).rgb;
+    near *= near;
+    near = mix(vec3(dot(near, vec3(.30,.59,.11))), near, .6);
+    float ft = dot(far, vec3(.30,.59,.11)) / .386 - 1.;
+    diffuseColor.rgb *= mix(vec3(1.), clamp(near, .25, 2.1), gNear * (1. - gBare)) * (1. + clamp(ft * 1.5, -.5, .5) * pBlend * (1. - .6 * gNear) * (1. - .5 * gBare));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .235, .10) * near.g, gNear * (1. - gBare) * .30 * smoothstep(.55, .8, pmsN(pW.xz * 5.) * .6 + pmsN(pW.xz * .7) * .4));   // drier tufts
   }
+  #else
+  float tone=dot(texture2D(uDetail,pDetailUV).rgb,vec3(.30,.59,.11));
+  diffuseColor.rgb *= 1.+clamp((tone-.36)*1.55,-.52,.45)*pBlend;
   #endif
 #endif
 #if PMS_SURF > 0
@@ -820,7 +841,11 @@ if (uP.z + uP.x > 0.) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
   normal = normalize(normal + mat3(viewMatrix) * (sT * sn.x + sB * sn.y));
 }
 #endif
-#if PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
+#if PMS_KIND == 9
+  { vec2 gn = mix((gBump.rg * 2. - 1.) * 1.5, (gSoil.rg * 2. - 1.) * 1.2, gBare) * gNear;
+    normal = normalize(normal + mat3(viewMatrix) * vec3(gn.x, 0., -gn.y)); }
+#endif
+#if PMS_KIND == 3 || PMS_KIND == 5
   vec2 localN=texture2D(uBump,pDetailUV).rg*2.-1.;
   vec3 worldDelta=(pT*localN.x + pB*localN.y)*pBlend*.52;
   normal=normalize(normal+mat3(viewMatrix)*worldDelta);

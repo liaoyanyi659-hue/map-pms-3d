@@ -2,7 +2,7 @@
 import * as T from 'pms/vendor/three/build/three.module.js';
 export const asset = path => window.pmsAsset?.(path) ?? path;
 export const atlas = new T.TextureLoader().load(asset('data/atlas.webp'));
-const maps = new Map([[3, 'clay_roof_tiles_02'], [5, 'asphalt_02'], [9, 'leafy_grass']]);
+const maps = new Map([[3, 'clay_roof_tiles_02'], [5, 'asphalt_02'], [9, 'lawn']]);
 const layers = new Map();
 function flat(bytes) {
   const t = new T.DataTexture(new Uint8Array([...bytes,255]),1,1);
@@ -10,21 +10,23 @@ function flat(bytes) {
   return {value:t};
 }
 for (const kind of maps.keys()) {
-  layers.set(kind, {uDetail:flat([128,128,128]), uBump:flat([128,128,255])});
+  layers.set(kind, {uDetail:flat(kind === 9 ? [96,109,48] : [128,128,128]), uBump:flat([128,128,kind === 9 ? 128 : 255])});   // lawn: its mean colour; blue of its bump = height of the blades
 }
 // v16 close-up surfaces for everything that used to be one flat colour. Each picture packs R,G = bump, B = tone.
 // [file, metres per tile, tone, bump, weathering]
 export const SURF = {
   plaster: ['surf_plaster', 2.3, .12, .6, .55], render: ['surf_plaster', 2.3, .13, .7, .35],
   facade: ['surf_plaster', 2.3, .13, .65, 0], hostel: ['surf_plaster', 2.3, .10, .5, .2],
-  concrete: ['surf_concrete', 2.6, .30, .6, .8], screed: ['surf_screed', 2.4, .34, .55, 0],
-  metal: ['surf_metal', 1.5, .10, .35, 0], aggregate: ['surf_aggregate', 1.15, .34, .5, 0],
+  concrete: ['surf_concrete', 2.6, .30, .6, .8], screed: ['surf_floor', 2.2, .30, .9, 0], paint: ['surf_plaster', 2.3, .08, .4, .2], tiles: ['surf_floor', 2.9, .12, .12, 0],
+  metal: ['surf_metal', 1.5, .10, .35, 0], worn: ['surf_metal', 1.1, .22, .5, .4], sheet: ['surf_metal', 2.9, .17, .25, 0], aggregate: ['surf_aggregate', 1.15, .34, .5, 0],
 };
 const packs = new Map();
 for (const [file] of Object.values(SURF)) if (!packs.has(file)) packs.set(file, flat([128,128,128]));
+for (const file of ['surf_soil', 'surf_bark']) packs.set(file, flat([128,128,128]));      // bare earth in the lawns; bark: r = broadleaf trees, g = coconut palms
+export const BARK = {uBark:packs.get('surf_bark')};
 export function surfaceUniforms(kind, surf) {
   const s = SURF[surf];
-  return {...layers.get(kind), ...(s && {uSurf:packs.get(s[0]), uSP:{value:new T.Vector4(...s.slice(1))}})};
+  return {...layers.get(kind), ...(kind === 9 && {uSoil:packs.get('surf_soil')}), ...(s && {uSurf:packs.get(s[0]), uSP:{value:new T.Vector4(...s.slice(1))}})};
 }
 // v16 soft shade: the finished campus is drawn once from straight above, height as colour, and blurred twice.
 // box = x0, z0, width, depth in metres; the shader (pmsShade) turns the heights into missing sky light
@@ -92,13 +94,13 @@ function loadPacks(wake) {
     wake();
   });
 }
-let loaded = false;
+const loaded = new Set();
 export function loadDetail(distance,quality,wake) {
   if(distance > 310) return;
   loadPacks(wake);                       // 0.6 MB in all: every quality step gets them
-  if(loaded || !quality.shadow) return;
-  loaded = true;
-  for(const [kind,key] of maps) {
+  for(const [kind,key] of maps) {        // the lawn (0.23 MB) for everyone, asphalt and roof tiles from the middle step up
+    if(loaded.has(kind) || (kind !== 9 && !quality.shadow)) continue;
+    loaded.add(kind);
     for(const [field,suffix] of [['uDetail',''],['uBump','_n']]) {
       new T.TextureLoader().load(asset('data/'+key+suffix+'.webp'), t=>{
         t.wrapS=t.wrapT=T.RepeatWrapping;

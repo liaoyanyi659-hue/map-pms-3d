@@ -115,7 +115,7 @@ function makePalette(root, patch, K) {
   const brightRedRoof = new THREE.MeshStandardMaterial({
     color: 0xa83426, roughness: 0.42, metalness: 0.14, side: THREE.DoubleSide,
   });
-  patch(brightRedRoof, { kind: K.METAL_DECK });
+  patch(brightRedRoof, { kind: K.METAL_DECK, s: 'sheet' });
   const redRoof = brightRedRoof;
 
   // Striped kerb canvas texture (black/white painted Malaysian roadside kerbs)
@@ -211,8 +211,8 @@ function makePalette(root, patch, K) {
     steelDark: mk(0x3a4146, 0.55, 0.25),
     steelPost: mk(0xd2d5d0, 0.56, 0.16, { s: 'metal' }),
     walkPost, edgeWall: mk(0x8d7f6d, 0.95, 0, { s: 'concrete' }),
-    roofUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, emissive: 0x767f7a, emissiveIntensity: 0.14 }),
-    walkUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, emissive: 0x767f7a, emissiveIntensity: 0.14, userData: { v16Night: 'room', v16Day: 0.14, v16Lit: 0.02 } }),   // the same sheets over the covered walks: at night only their own lamps light them (FRAG_LAMPS in shaders.js)
+    roofUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, s: 'sheet', emissive: 0x767f7a, emissiveIntensity: 0.14 }),
+    walkUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, s: 'sheet', emissive: 0x767f7a, emissiveIntensity: 0.14, userData: { v16Night: 'room', v16Day: 0.14, v16Lit: 0.02 } }),   // the same sheets over the covered walks: at night only their own lamps light them (FRAG_LAMPS in shaders.js)
     concrete: mk(0x959188, 0.88, 0, { s: 'concrete' }),
     manhole: mk(0xffffff, 0.62, 0.2, { map: makeCanvasTex(128, 128, (g, w) => {
       const c = w / 2;
@@ -239,12 +239,12 @@ function makePalette(root, patch, K) {
     galleryFloor: mk(0x9a9184, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed', emissive: new THREE.Color(0x9a7d55), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.1 } }),   // screed that the gallery lamps shine on
     galleryBeam: mk(0xe4d9c3, 0.85, 0, { s: 'plaster', emissive: new THREE.Color(0xe0ab70), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.05 } }),
     galleryCeil: mk(0xedeae2, 0.82, 0, { s: 'plaster', emissive: new THREE.Color(0xffc988), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.085 } }),   // over the open galleries: lit by their lamps at night
-    tileFloor: mk(0xc8bba3, 0.72, 0, { tile: 0.3, s: null }),
+    tileFloor: mk(0xc8bba3, 0.72, 0, { tile: 0.3, s: 'tiles' }),
     shutter: mk(0x8f9496, 0.50, 0.30, { p: [0.09, 0, 0, 0] }),   // rolled steel slats
     redTable: mk(0xa82820, 0.55, 0.05),
     diamondPaver: diamondPaver(patch, K),
     foliage: mk(0x426b2d, 0.88, 0, { p: [0, 0, 0.055, 0] }),
-    turf: mk(0xffffff, 0.95, 0, { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.07, 0.135, 0.022], b: [0.2, 0.285, 0.055] }),
+    turf: mk(0xffffff, 0.95, 0, { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.07, 0.142, 0.019], b: [0.202, 0.31, 0.046] }),
     blackGranite: mk(0x16181a, 0.24, 0.18),
     kerbMat,
     lampTube,

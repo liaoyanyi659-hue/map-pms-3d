@@ -234,7 +234,7 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
   const map = makeCanvasTex(256, 256, draw(false)), glow = makeCanvasTex(256, 256, draw(true));
   const clips = makeCanvasTex(4, 32, (g) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 4, 32); g.fillStyle = '#8d8d88'; g.fillRect(0, 20, 4, 12); });      // the holders of the blades along every upright, as in the photo of block B
   for (const t of [map, glow, clips]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  const tiles = M.brightRedRoof.clone(); patch(tiles, { kind: K.METAL_DECK, p: [0, 0, 0, 1] });          // sheets pressed like roof tiles (photos of A and B)
+  const tiles = M.brightRedRoof.clone(); patch(tiles, { kind: K.METAL_DECK, p: [0, 0, 0, 1], s: 'sheet' });          // sheets pressed like roof tiles (photos of A and B)
   const make = (m) => {
     const n = m.name.replace('KAM_', '');
     if (n === 'Roof') return tiles;
@@ -246,17 +246,17 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
       patch(m, { kind: K.GENERIC });
     } else if (n === 'Cream' || n === 'Salmon') { if (n === 'Salmon') m.color.set(0xdfab95); patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.055 : 0.05, 0, 0, 1], a: [113.6, 154.6, 0.62], s: 'hostel' }); }      // rain streaks; the pink measured in four site photos; the wall of the washrooms is worn, most of all at block A (a = its place)
     else if (n === 'RoofOld') { m.color.set(0x4b2b27); patch(m, { kind: K.METAL_DECK, p: [0, 0, 0, 2] }); }
-    else if (n === 'RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; patch(m, { kind: K.METAL_DECK }); }
-    else if (n === 'BrickOld') patch(m, { kind: K.PAVING, p: [1, 0.001, 0, 0], a: [0.2, 0.098, 0.078], b: [0.185, 0.165, 0.142] });
+    else if (n === 'RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; patch(m, { kind: K.METAL_DECK, s: 'sheet' }); }
+    else if (n === 'BrickOld') patch(m, { kind: K.PAVING, p: [1, 0.001, 0, 0], a: [0.2, 0.098, 0.078], b: [0.185, 0.165, 0.142], s: 'aggregate' });
     else if (n === 'Frame') { m.map = clips; patch(m, { kind: K.GENERIC }); }
-    else if (n === 'Brick') patch(m, { kind: K.PAVING, p: [1, 0.33, 0, 0], a: [0.3, 0.105, 0.08], b: [0.27, 0.25, 0.22] });
+    else if (n === 'Brick') patch(m, { kind: K.PAVING, p: [1, 0.33, 0, 0], a: [0.3, 0.105, 0.08], b: [0.27, 0.25, 0.22], s: 'aggregate' });
     else if (n === 'Chain') {                                                        // wire netting
       m.map = makeCanvasTex(128, 128, (g, w) => {
         g.clearRect(0, 0, w, w); g.strokeStyle = '#fff'; g.lineWidth = 3.4;
         for (let i = -4; i <= 8; i++) { g.beginPath(); g.moveTo(i * w / 4, 0); g.lineTo((i + 4) * w / 4, w); g.moveTo(i * w / 4, 0); g.lineTo((i - 4) * w / 4, w); g.stroke(); }
       });
       m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; patch(m, { kind: K.GENERIC });
-    } else { if (n === 'Leaf' || n === 'Props') m.side = THREE.DoubleSide; if (n === 'Floor') m.color.set(0xb49d86); patch(m, { kind: K.GENERIC, p: /^(White|Bracket|Props)$/.test(n) ? [-0.026, 0, 0, 0] : undefined, s: { Floor: 'screed', White: 'render', Steel: 'metal', Kerb: 'concrete', KerbOld: 'concrete' }[n] }); }      // cement of the floors: warm, as in the site photos; white boards and pipes keep a little warm light at night
+    } else { if (n === 'Leaf' || n === 'Props') m.side = THREE.DoubleSide; if (n === 'Floor') m.color.set(0xb49d86); patch(m, { kind: K.GENERIC, p: /^(White|Bracket|Props)$/.test(n) ? [-0.026, 0, 0, 0] : undefined, s: { Floor: 'screed', White: 'render', Steel: 'worn', Bracket: 'worn', Door: 'worn', Kerb: 'concrete', KerbOld: 'concrete' }[n] }); }      // cement of the floors: warm, as in the site photos; white boards and pipes keep a little warm light at night
     return m;
   };
   const done = new Map(), parts = [];

@@ -50,7 +50,7 @@ export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roo
     sign: signMat(patch, K, makeCanvasTex),
   };
   const deck = new THREE.MeshStandardMaterial({ color: 0xa83426, roughness: 0.42, metalness: 0.14, side: THREE.DoubleSide });
-  patch(deck, { kind: K.METAL_DECK, p: [1, ARC.x, ARC.z, 0] });
+  patch(deck, { kind: K.METAL_DECK, s: 'sheet', p: [1, ARC.x, ARC.z, 0] });
   const make = (name, key, noCast, fn, node) => {
     const kit = makeKit(makeBatch(), M, wall, M.brightRedRoof), g = new THREE.Group();
     fn(tools(kit), g, kit);

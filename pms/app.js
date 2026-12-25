@@ -1,6 +1,6 @@
 // v15 | Blender photo-inspired facades, gallery cameras and distance culling
 // v14 | campus exploration, route preview, mesh contact shadows and close-up materials
-import {asset, atlas, surfaceUniforms, loadDetail, bakeShade, compactGeometry} from 'pms/surface.js';
+import {asset, atlas, BARK, surfaceUniforms, loadDetail, bakeShade, compactGeometry} from 'pms/surface.js';
 import {icon, badge} from 'pms/icons.js';
 import {findPath} from 'pms/path.js';
 import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS} from 'pms/v16_scene.js';
@@ -98,7 +98,7 @@ const SPEC = {
   MAT_Track: { kind: K.TRACK },
   MAT_Field: { kind: K.FIELD, p: [0.05, 0, 0, 0], a: [0.14, 0.36, 0.09], b: [0.24, 0.50, 0.14] },
   // v12: lawn colours of the lake photos, lawn mask and mowing stripes; the lake bank with its water line
-  MAT_Campus: { kind: K.GRASS, p: [0.012, 1, 0, 0], a: [0.075, 0.14, 0.022], b: [0.22, 0.31, 0.055] },
+  MAT_Campus: { kind: K.GRASS, p: [0.012, 1, 0, 0], a: [0.075, 0.147, 0.019], b: [0.222, 0.337, 0.046] },
   MAT_Bank: { kind: K.GRASS, p: [0.012, 0, 1, -0.4], a: [0.06, 0.12, 0.02], b: [0.18, 0.27, 0.05] },
   MAT_LakePath: { kind: K.PAVING, s: 'screed' },
   MAT_WalkwayFloor: { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' },   // v16: cement screed (photos 13 and block34)
@@ -110,7 +110,7 @@ const SPEC = {
   MAT_Roster: { kind: K.ROSTER },
   MAT_Water: { kind: K.WATER, p: [0.15, 0, 0, 0] }, MAT_Pool: { kind: K.WATER, p: [1.0, 0, 0, 0] },
   MAT_LampLens: { kind: K.LAMP_LENS },
-  MAT_WalkwayRoof: { kind: K.METAL_DECK }, MAT_ShedRoof: { kind: K.METAL_DECK },
+  MAT_WalkwayRoof: { kind: K.METAL_DECK, s: 'sheet' }, MAT_ShedRoof: { kind: K.METAL_DECK, s: 'sheet' },
   MAT_Flag_MY: { kind: K.FLAG, p: [0, 0, 0, 0] }, MAT_Flag_PAHANG: { kind: K.FLAG, p: [1, 0, 0, 0] },
   MAT_Flag_PMS: { kind: K.FLAG, p: [2, 0, 0, 0] },
   MAT_WaterTank: { kind: K.TANK },
@@ -182,7 +182,7 @@ function surfOf(mat, spec, o) {
   }
   if (spec.kind !== K.GENERIC || o.instanced || mat.transparent || mat.name) return null;
   if (mat.map) return mat.roughness >= 0.72 && !mat.alphaTest && mat.metalness < 0.05 ? 'facade' : null;   // painted walls: relief only
-  if (mat.roughness < 0.8) return null;
+  if (mat.roughness < 0.8) return mat.metalness >= 0.1 && mat.roughness > 0.42 ? 'worn' : null;     // painted steel: posts, rails, frames
   const c = mat.color;
   if (c.g > c.r || lumA([c.r, c.g, c.b]) < 0.12) return null;
   return mat.userData.v16Night === 'room' ? 'render' : 'plaster';
@@ -206,7 +206,7 @@ function patch(mat, spec, o = {}) {
   if (!leafy && spec.kind !== K.WATER) mat.defines.PMS_SHADE = 1;
   if (mirrored) { mat.defines.PMS_MIRROR = 1; Object.assign(U, mirror.U); }
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, SHARED, U, surfaceUniforms(spec.kind, surf));
+    Object.assign(sh.uniforms, SHARED, U, surfaceUniforms(spec.kind, surf), leafy && BARK);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + SH.VERT_DECL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SH.VERT_BODY);
@@ -219,6 +219,7 @@ function patch(mat, spec, o = {}) {
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + SH.FRAG_SHADE)
       .replace('#include <opaque_fragment>', SH.FRAG_MIRROR + SH.FRAG_HAZE + '\n#include <opaque_fragment>');
     if (leafy) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>' + SH.FRAG_LEAF_DECL)
       .replace('#include <alphatest_fragment>', SH.FRAG_LEAF_ALPHA + '\n#include <alphatest_fragment>')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + SH.FRAG_LEAF_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + SH.FRAG_LEAF_MATT);
@@ -235,14 +236,15 @@ function turfMaterial() {
   m.onBeforeCompile = (sh) => {
     lawn(sh);
     sh.uniforms.uTurfR = r;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTip; varying float vTip; uniform float uTurfR;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTip; varying float vTip, vRnd; uniform float uTurfR;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vTip = aTip;
+        vTip = aTip; vRnd = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
         transformed.y *= 1. - smoothstep(uTurfR * .55, uTurfR, distance(cameraPosition.xz, instanceMatrix[3].xz));`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip, vRnd;')
       .replace('#include <roughnessmap_fragment>', 'diffuseColor.rgb *= mix(.8, 1.9, vTip);\n#include <roughnessmap_fragment>')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + SH.FRAG_LEAF_NORMAL);
   };
+  m.defines.PMS_TURF = 1;
   m.customProgramCacheKey = () => 'pmsTurf';
   return m;
 }
@@ -353,6 +355,15 @@ function goPlain() {
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+{ // three.js turns the five samples of a soft shadow edge by a random angle per pixel, which shows as a net of dots; on clear days
+  // the edge is narrow enough for five fixed ones (each already smooth over one texel). Haze keeps the original.
+  const C = THREE.ShaderChunk, k = 'shadowmap_pars_fragment', from = C[k].indexOf('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;'), to = C[k].indexOf(') * 0.2;', from);
+  if (from > 0 && to > from) C[k] = C[k].slice(0, from) + `if ( shadowRadius < 3.0 ) {
+    vec2 pd = radius * .6;
+    shadow = ( texture( shadowMap, shadowCoord.xyz ) + texture( shadowMap, vec3( shadowCoord.xy + pd, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - pd, shadowCoord.z ) )
+      + texture( shadowMap, vec3( shadowCoord.xy + vec2( pd.x, - pd.y ), shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy + vec2( - pd.x, pd.y ), shadowCoord.z ) ) ) * .2;
+  } else { ` + C[k].slice(from, to + 8) + ' }' + C[k].slice(to + 8);
+}
 renderer.shadowMap.autoUpdate = false;     // v13: redrawn only when the view or the scene changes (frame())
 renderer.setClearColor(0x8fa7c0);
 

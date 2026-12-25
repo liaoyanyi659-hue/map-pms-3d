@@ -136,10 +136,10 @@ function buildHall(kit, court) {
 export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name = 'V16_JRKV_Court', keyOf = () => KEY, light = null) {
   court.removeFromParent();
   const roof = new THREE.MeshStandardMaterial({ color: 0xa83426, roughness: 0.42, metalness: 0.14 });
-  patch(roof, { kind: K.METAL_DECK, p: [1, at.x, at.z, 0] });
+  patch(roof, { kind: K.METAL_DECK, s: 'sheet', p: [1, at.x, at.z, 0] });
   const map = makeCanvasTex(256, 256, (g, w) => {                                   // small interlocking pavers laid diagonally, dark mossy joints
     const n = 6, c = w / n; let k = 7; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647, tone = Array.from({ length: n * n * 2 }, () => 196 + rnd() * 52 | 0);
-    g.fillStyle = '#5b584c'; g.fillRect(0, 0, w, w);
+    g.fillStyle = '#79756a'; g.fillRect(0, 0, w, w);
     for (let i = -1; i <= n; i++) for (let j = -1; j <= n; j++) for (const h of [0, 1]) {
       const x = (i + h / 2 + 0.5) * c, y = (j + h / 2 + 0.5) * c, t = tone[((i + n) % n * n + (j + n) % n) * 2 + h], q = c * 0.44;
       g.fillStyle = `rgb(${t},${t - 3},${t - 9})`; g.beginPath(); g.moveTo(x - q, y); g.lineTo(x - q * 0.12, y - q * 0.88); g.lineTo(x + q * 0.12, y - q * 0.88); g.lineTo(x + q, y); g.lineTo(x + q * 0.12, y + q * 0.88); g.lineTo(x - q * 0.12, y + q * 0.88); g.fill();

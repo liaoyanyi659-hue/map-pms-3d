@@ -499,7 +499,7 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
   {
     const FD = frame(269.15, 32.55, 45.93), F0 = 0.30, H0 = 3.32;                // +u SE along kerb, -v NE front into car park, +v SW towards Block 6
     const metalRoof = new THREE.MeshStandardMaterial({ color: 0xb4b8bc, roughness: 0.48, metalness: 0.28, side: THREE.DoubleSide });
-    patch(metalRoof, { kind: K.METAL_DECK, p: [-1, ...FD.D(0, 1), 0] });
+    patch(metalRoof, { kind: K.METAL_DECK, s: 'sheet', p: [-1, ...FD.D(0, 1), 0] });
     const greyScreen = new THREE.MeshStandardMaterial({ color: 0x9fa3a6, roughness: 0.56, metalness: 0.22 });
     patch(greyScreen, { kind: K.GENERIC });
     const boxD = (mat, w, h, d, u, y, v, rx = 0) => { const [x, z] = FD.P(u, v); B.box(mat, w, h, d, x, y, z, rx, FD.ry); };
