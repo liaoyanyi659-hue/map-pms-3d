@@ -8,7 +8,7 @@ import { buildPool, placePoolProps } from 'pms/v16_pool.js';
 import { buildJPHFront, placeJPHProps } from 'pms/v16_jph.js';
 import { buildDewan } from 'pms/v16_dewan.js';
 import { buildAkademik, placeAkademikProps } from 'pms/v16_akademik.js';
-import { buildGateCarPark, placeCarParkProps, buildGarden, placeGardenProps } from 'pms/v16_carpark.js';
+import { buildGateCarPark, placeCarParkProps, buildGarden, placeGardenProps, kerbLine, kitPart } from 'pms/v16_carpark.js';
 import { buildNorthBlocks, placeNorthProps } from 'pms/v16_north.js';
 import { buildAdmin, placeAdminProps } from 'pms/v16_admin.js';
 import { buildJkm, placeJkmProps } from 'pms/v16_jkm.js';
@@ -190,17 +190,18 @@ function makePalette(root, patch, K) {
   glowPool.userData.v16Night = 'pool';
   glowPool.visible = false;
 
-  // Covered-walkway posts: cream-yellow paint, rusting from the foot up
+  // Covered-walkway posts: pale grey paint with rust specks, more of them towards the foot (site photos of December 2026)
   const walkPost = mk(0xffffff, 0.68, 0.08);
   walkPost.map = makeCanvasTex(64, 256, (g, w, h) => {
-    g.fillStyle = '#d6c493'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#bcc0be'; g.fillRect(0, 0, w, h);
     let k = 11;
     const r = () => ((k = (k * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 90; i++) {
-      const y = h * (1 - r() * r());
-      g.fillStyle = `rgba(${96 + r() * 40},${56 + r() * 20},34,${0.15 + r() * 0.5})`;
-      g.fillRect(r() * w, y, 2 + r() * 7, 2 + r() * 9);
+    for (let i = 0; i < 620; i++) {
+      const y = h * (1 - r() * (0.35 + r() * 0.65));
+      g.fillStyle = `rgba(${88 + r() * 36},${58 + r() * 18},${42 + r() * 12},${0.25 + r() * 0.5})`;
+      const q = r() ** 3; g.beginPath(); g.ellipse(r() * w, y, 0.4 + q * 1.5, 0.35 + q * 0.8 + r() * 0.3, r() * 3, 0, 7); g.fill();
     }
+    const foot = g.createLinearGradient(0, h * 0.9, 0, h); foot.addColorStop(0, 'rgba(104,74,54,0)'); foot.addColorStop(1, 'rgba(104,74,54,.55)'); g.fillStyle = foot; g.fillRect(0, h * 0.9, w, h * 0.1);
   });
 
   return {
@@ -209,8 +210,8 @@ function makePalette(root, patch, K) {
     redFascia: mk(0x962c1f, 0.52, 0.05),
     steelDark: mk(0x3a4146, 0.55, 0.25),
     steelPost: mk(0xd2d5d0, 0.56, 0.16, { s: 'metal' }),
-    walkPost,
-    roofUnder: mk(0x87928d, 0.6, 0.1, { kind: K.METAL_DECK, emissive: 0x87928d, emissiveIntensity: 0.2 }),
+    walkPost, edgeWall: mk(0x8d7f6d, 0.95, 0, { s: 'concrete' }),
+    roofUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, emissive: 0x767f7a, emissiveIntensity: 0.14 }),
     concrete: mk(0x959188, 0.88, 0, { s: 'concrete' }),
     manhole: mk(0xffffff, 0.62, 0.2, { map: makeCanvasTex(128, 128, (g, w) => {
       const c = w / 2;
@@ -223,7 +224,7 @@ function makePalette(root, patch, K) {
       g.strokeStyle = '#1f1e1d'; g.lineWidth = 2.5; g.beginPath(); g.arc(c, c, c * 0.88, 0, 7); g.stroke();
     }), polygonOffset: true, polygonOffsetFactor: -2 }),
     canvas: mk(0xe8e6df, 0.74, 0, { s: null, side: THREE.DoubleSide }),
-    screed: mk(0x9a9184, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' }),   // covered-walkway floors
+    screed: mk(0x9b8a75, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' }),   // covered-walkway floors
     concreteLight: mk(0xcbc6ba, 0.85, 0, { s: 'concrete' }),
     concreteDark: mk(0x4b4c4a, 0.90, 0, { s: 'concrete' }),
     asphalt: mk(0x4a4c4d, 0.92, 0, { s: 'aggregate' }),
@@ -536,11 +537,9 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
     B.box(M.screed, L + 0.45, 0.18, W, L * 0.5, 0.09, 0);
     if (opts.kerb) {
       const side = opts.kerb === 'left' ? -1 : 1;
-      const km = M.kerbMat.clone();
-      km.map = M.kerbMat.map.clone();
-      km.map.needsUpdate = true;
-      km.map.repeat.set(Math.max(1, L / 4), 1);
-      B.box(km, L + 0.45, 0.22, 0.22, L * 0.5, 0.11, side * (W * 0.5 + 0.08));
+      // low concrete wall between the walk and the lawn at the road, open where a crossing comes in
+      const cuts = (opts.gaps || []).map(([x, z]) => ((x - p0.x) * dx + (z - p0.z) * dz) / L).filter((t) => t > -1 && t < L + 1);
+      let a = -0.22; for (const t of [...cuts, L + 0.22 + 1.5]) { const b = Math.min(L + 0.22, t - 1.5); if (b - a > 0.3) B.box(M.edgeWall, b - a, 0.42, 0.16, (a + b) / 2, 0.21, side * (W * 0.5 + 0.06)); a = t + 1.5; }
     }
   }
 
@@ -608,6 +607,27 @@ function addWalkwayChain(parent, pts, M, opts = {}) {
   for (let i = 0; i < pts.length - 1; i++) {
     addWalkwaySegment(parent, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], M, opts);
   }
+}
+
+// round the women's hostels: green shade net beside the main-road walk, wire netting south of the walk that runs east from it (two site photos;
+// how far each runs is an estimate)
+function yardFence(g, patch, K) {
+  const B = makeBatch(), std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.8, ...o }); patch(m, { kind: K.GENERIC }); return m; }, post = std({ color: 0x39423d }), H = 1.95;
+  const net = std({ color: 0x2c6650, side: THREE.DoubleSide, map: makeCanvasTex(256, 128, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); let k = 3; const r = () => (k = k * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 46; i++) { c.fillStyle = `rgba(${r() < 0.5 ? '0,30,20' : '255,255,255'},${0.05 + r() * 0.13})`; c.fillRect(r() * w, 0, 3 + r() * 15, h); } }) });
+  const wire = std({ color: 0x8d9791, side: THREE.DoubleSide, transparent: true, depthWrite: false, map: makeCanvasTex(128, 128, (c, w) => {
+    c.clearRect(0, 0, w, w); c.strokeStyle = '#fff'; c.lineWidth = 3; for (let i = -4; i <= 8; i++) { c.beginPath(); c.moveTo(i * w / 4, 0); c.lineTo((i + 4) * w / 4, w); c.moveTo(i * w / 4, 0); c.lineTo((i - 4) * w / 4, w); c.stroke(); }
+  }) });
+  for (const t of [net.map, wire.map]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const run = (mat, [x0, z0], [x1, z1], tile) => {
+    const L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), n = Math.round(L / 2.8);
+    for (let i = 0; i <= n; i++) B.rod(post, [x0 + (x1 - x0) * i / n, 0, z0 + (z1 - z0) * i / n], [x0 + (x1 - x0) * i / n, H + 0.1, z0 + (z1 - z0) * i / n], 0.032, 5);
+    B.box(post, L, 0.035, 0.035, (x0 + x1) / 2, H + 0.04, (z0 + z1) / 2, 0, ry);
+    const geo = new THREE.PlaneGeometry(L, H - 0.1, mat === net ? n * 2 : 1, 1), p = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < p.count; i++) { uv.setXY(i, p.getX(i) / tile, p.getY(i) / tile); if (mat === net) p.setZ(i, (i % 2) * 0.07); }
+    geo.computeVertexNormals(); B.put(mat, geo, B.at((x0 + x1) / 2, H / 2 + 0.03, (z0 + z1) / 2, 0, ry));
+  };
+  run(net, [91.1, 62.6], [89.1, 13.5], 6); run(wire, [91.6, 66.9], [122.6, 64.95], 0.32);
+  B.flush(g, '', [wire]);
 }
 
 // Covered red-roofed car-park bay (Photo #4: Block 3/4 parking sheds)
@@ -1062,14 +1082,18 @@ function buildEast(root, M, patch, K, model) {
   for (const [q, s] of [[87.7, 2.4], [89, 13.2]]) { const [x, z] = along(q, s); addGlowPool(root, x, z, 5, M); }
   for (const [a, r] of [[12, 85], [44, 86], [56, 86]]) addGlowPool(root, RING.x + r * Math.cos(a * Math.PI / 180), RING.z + r * Math.sin(a * Math.PI / 180), 5.5, M);
 }
-const greens = [];
+const greens = [], visitors = [];                      // visitors: students standing in a room, in the measures of the room's group
+const addVisitor = (parent, kind, x, y, z, ry) => visitors.push({ parent, kind, at: new THREE.Vector3(x, y, z), ry });
+const palms = [[86.35, 70.6, 1.3], [86.25, 61.4, 4.1]].map(([x, z, ry]) => ({ at: new THREE.Vector3(x, 0.06, z), ry, s: 0.8 }));      // coconut palms between the main road and its walk (photo; place estimated)
 function addParkedCar(parent, bx, by, ry, seed) { parked.push({ parent, at: b2t(bx, by, 0.13), ry: ry + Math.PI * 0.5, seed }); }
 function placeCarsAndPeople(S, buf) {
   buf = placeList(S, buf, 'PROTO_car_hatchback', parked.filter((c) => c.seed % 3));
   buf = placeList(S, buf, 'PROTO_car_mpv', parked.filter((c) => c.seed % 3 === 0));
   for (const kind of ['PROTO_seated_male', 'PROTO_seated_female']) buf = placeList(S, buf, kind, seated.filter((p) => p.kind === kind));
+  for (const kind of ['PROTO_student_male', 'PROTO_student_female']) buf = placeList(S, buf, kind, visitors.filter((p) => p.kind === kind));
   buf = placeList(S, buf, 'TREE_Broadleaf', greens);
-  parked.length = seated.length = greens.length = 0;
+  buf = placeList(S, buf, 'PROTO_coconut_palm', palms);
+  parked.length = seated.length = greens.length = visitors.length = 0;
   return buf;
 }
 function placeList(S, buf, kind, list) {
@@ -1077,8 +1101,8 @@ function placeList(S, buf, kind, list) {
   const info = S.instances[kind] || { offset: 0, count: 0 }, base = buf.length, out = new Float32Array(base + (info.count + list.length) * st);
   out.set(buf); out.set(buf.subarray(info.offset, info.offset + info.count * st), base);
   list.forEach((c, i) => {
-    c.parent.updateWorldMatrix(true, false);
-    m.compose(c.at, q.setFromAxisAngle(up, c.ry), s.setScalar(1)).premultiply(c.parent.matrixWorld).decompose(p, q, s);
+    c.parent?.updateWorldMatrix(true, false);
+    m.compose(c.at, q.setFromAxisAngle(up, c.ry), s.setScalar(1)); if (c.parent) m.premultiply(c.parent.matrixWorld); m.decompose(p, q, s);
     out.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, c.s ?? 1], base + (info.count + i) * st);
   });
   S.instances[kind] = { ...info, offset: base, count: info.count + list.length };
@@ -1562,7 +1586,7 @@ function diamondPaver(patch, K) {
 }
 // the ground in front of the gate, after the owner's photos of December 2026: lawn island with a brick path beside the exit lane, black and white
 // kerbs, brick under the side gates and the bed before the sign; MASUK board on the wall, solar lamp, no-entry sign (sizes are estimates)
-function gateForecourt(g, M, patch, K) {
+function gateForecourt(root, g, M, patch, K) {
   const B = makeBatch(), std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.75, ...o }); patch(m, { kind: K.GENERIC }); return m; };
   const slab = (mat, x0, x1, z0, z1, y, s = 3.2) => {
     const geo = new THREE.BoxGeometry(x1 - x0, y - 0.015, z1 - z0).translate((x0 + x1) / 2, (y + 0.015) / 2, (z0 + z1) / 2).toNonIndexed(), { position: p, uv } = geo.attributes;
@@ -1608,6 +1632,18 @@ function gateForecourt(g, M, patch, K) {
   B.rod(M.steelPost, [9.6, 0.1, -5.1], [9.6, 2.5, -5.1], 0.03, 6);
   const red = std({ color: 0xb3261f, roughness: 0.55 });
   B.put(red, new THREE.CylinderGeometry(0.36, 0.36, 0.03, 20).rotateZ(Math.PI / 2), B.at(9.55, 2.5, -5.1)); B.box(white, 0.012, 0.11, 0.5, 9.53, 2.5, -5.1);
+  // bank machine booth outside the side gate, front towards the exit lane (three photos). "RAKYAT" and "24" can be read there, "BANK" is filled in
+  const kit = (color, roughness = 0.6) => std({ color, roughness }), atm = kitPart(root, 'GATE_ATM', B, { Blue: kit(0x1c4fa8, 0.5), Orange: kit(0xd2622c), Glass: kit(0x46565e, 0.15), Panel: kit(0xd2d3d0), Dark: kit(0x23211f) }, M.concreteLight);
+  if (atm) {
+    const X = -7.75, Zb = 18.9, Y = 0.18, tex = makeCanvasTex(1024, 220, (c, w, h) => {
+      c.fillStyle = '#1b4da6'; c.fillRect(0, 0, w, h); c.fillStyle = '#e07a35'; c.fillRect(770, 0, w - 770, h); c.fillStyle = '#1b4da6'; c.beginPath(); c.arc(897, h / 2, 88, 0, 7); c.fill();
+      c.fillStyle = '#f3f3f0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'italic 800 104px system-ui, sans-serif'; c.fillText('BANK RAKYAT', 385, h / 2 + 4, 700); c.font = '800 96px system-ui, sans-serif'; c.fillText('24', 897, h / 2 + 4);
+    });
+    slab(brick, -9.85, -5.95, 15.55, 21.2, 0.19); atm(X, Y, Zb, Math.PI);
+    const sign = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissive: new THREE.Color(0xfff2dc), emissiveMap: tex, emissiveIntensity: 0.05 }); sign.userData.v16Night = 'sign'; patch(sign, { kind: K.GENERIC });
+    for (const [w, x, z, ry] of [[3.4, X, Zb - 1.262, Math.PI], [3.4, X, Zb + 1.362, 0], [2.6, X + 1.712, Zb + 0.05, Math.PI / 2], [2.6, X - 1.712, Zb + 0.05, -Math.PI / 2]]) B.plane(sign, w, 0.72, x, Y + 2.86, z, ry);
+    B.box(M.lampTube, 1.2, 0.04, 0.12, X, Y + 2.44, Zb); addGlowPool(g, X, Zb - 2.2, 4.5, M, 0.2);
+  }
   B.flush(g, '', [brick, white]);
 }
 
@@ -1662,7 +1698,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   // 1. Wide Paved Asphalt Entry Forecourt Apron + Divided Boulevard Rectangular Landscaped Median Island (matches satellite!)
   addBox(g, 35.0, 0.18, 34.0, -14.5, 0.075, 0, M.asphalt, false);
   for (const z of [-10.8, 15.0]) addBox(g, 20.0, 0.03, 0.16, -18.5, 0.175, z, M.whiteWall, false);
-  if (model) gateForecourt(g, M, patch, K); else {
+  if (model) gateForecourt(root, g, M, patch, K); else {
   // Rectangular kerbed landscaped median island strictly between incoming (z=-7.3) and outgoing (z=+12.2) lanes
   addBox(g, 15.6, 0.24, 6.4, -19.2, 0.16, 2.0, M.kerbMat, false);
   addBox(g, 14.9, 0.12, 5.7, -19.2, 0.27, 2.0, M.turf, false);
@@ -2126,155 +2162,68 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   root.add(g);
 }
 
-// === PHOTO 2 REMAKE: Full Campus Car Park filling the entire open zone between Pusat Islam, JPH, and Main Road ===
+// === Car park between Pusat Islam, JPH and the main road: a strip along the road, lawn west of it (two satellite pictures). At its north-west corner a
+// flat car shed with lattice girders and the refuse house, by the entrance a notice board (two site photos of December 2026) ===
+// Bay lines, lamps and the size of the shed are estimates; the board is bleached in both photos, so it stays empty.
 function buildPusatIslamJPHCarPark(root, M, patch, K) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), B = makeBatch(), std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }); patch(m, { kind: K.GENERIC }); return m; };
   g.name = 'V16_PI_JPH_CarPark';
-
-  // Contoured polygon in Blender (bx, by) hugging cleanly inside Main Road west kerb, Cafe Koi road south kerb,
-  // JPH SE end, walkway 377-376, and Pusat Islam NE wall (zero overlap with roads or buildings!)
-  const poly = [
-    [76.0, -76.5],
-    [75.4, -12.0],
-    [74.2, 6.2],
-    [61.5, 9.6],
-    [53.4, 12.1],
-    [53.4, -29.5],
-    [23.5, -32.5],
-    [19.5, -45.5],
-    [43.0, -58.5],
-  ];
-
-  // Build Three.js Shape in XZ via rotateX(-PI/2): Shape(x, y) -> Three(x, 0, -y) which matches (bx, -by) directly!
-  const shape = new THREE.Shape();
-  shape.moveTo(poly[0][0], poly[0][1]);
-  for (let i = 1; i < poly.length; i++) shape.lineTo(poly[i][0], poly[i][1]);
-  shape.closePath();
-
-  const asphaltGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false });
-  asphaltGeo.rotateX(-Math.PI * 0.5);
-  const asphaltMesh = new THREE.Mesh(asphaltGeo, M.asphalt);
-  asphaltMesh.position.y = 0.01;
-  asphaltMesh.receiveShadow = true;
-  g.add(asphaltMesh);
-
-  // Two clean paved driveway aprons joining the car park straight onto the East Main Road (at by=-46 and by=-8)
-  addBox(g, 7.0, 0.12, 8.2, 78.2, 0.07, 46.0, M.asphalt, false);
+  const poly = [[76, -72], [75.4, -12], [74.2, 6.2], [66.8, 8.1], [66.6, -17.2], [64, -18.6], [63.8, -44.6], [58.6, -46], [58.6, -65.6]];      // (x, -z)
+  const lot = (pts, y) => { const m = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), { depth: 0.12, bevelEnabled: false }).rotateX(-Math.PI / 2), M.asphalt); m.position.y = y; m.receiveShadow = true; g.add(m); };
+  lot(poly, 0.01); lot([[66.7, 8.1], [66.7, -3.6], [60.2, -3.6], [60.2, 9.2]], 0.008);
+  addBox(g, 7.0, 0.12, 8.2, 78.2, 0.07, 46.0, M.asphalt, false);                  // the two ways in from the main road
   addBox(g, 7.0, 0.12, 8.2, 77.6, 0.07, 8.0, M.asphalt, false);
-
-  // Black-and-white perimeter kerbs along every edge (leaving gaps at the 2 East Main Road driveways!)
-  const addKerbSeg = (ax, ay, bx, by) => {
-    const p0 = b2t(ax, ay, 0), p1 = b2t(bx, by, 0);
-    const dx = p1.x - p0.x, dz = p1.z - p0.z, L = Math.hypot(dx, dz);
-    if (L < 0.5) return;
-    const km = M.kerbMat.clone();
-    km.map = M.kerbMat.map.clone(); km.map.needsUpdate = true;
-    km.map.repeat.set(Math.max(1, L / 3.8), 1);
+  const kerb = (ax, ay, bx, by) => {
+    const p0 = b2t(ax, ay, 0), p1 = b2t(bx, by, 0), dx = p1.x - p0.x, dz = p1.z - p0.z, L = Math.hypot(dx, dz);
+    const km = M.kerbMat.clone(); km.map = M.kerbMat.map.clone(); km.map.needsUpdate = true; km.map.repeat.set(Math.max(1, L / 3.8), 1);
     const k = new THREE.Mesh(new THREE.BoxGeometry(L, 0.22, 0.28), km);
-    k.position.set((p0.x + p1.x) * 0.5, 0.11, (p0.z + p1.z) * 0.5);
-    k.rotation.y = Math.atan2(-dz, dx);
-    k.receiveShadow = true;
-    g.add(k);
+    k.position.set((p0.x + p1.x) / 2, 0.11, (p0.z + p1.z) / 2); k.rotation.y = Math.atan2(-dz, dx); k.receiveShadow = true; g.add(k);
   };
-  // East edge split cleanly around the 2 road entry driveways
-  addKerbSeg(76.0, -76.5, 75.7, -50.2);
-  addKerbSeg(75.6, -41.8, 75.4, -12.2);
-  addKerbSeg(74.8, -3.8, 74.2, 6.2);
-  for (let i = 2; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    addKerbSeg(a[0], a[1], b[0], b[1]);
+  for (const l of [[76, -72, 75.7, -50.2], [75.6, -41.8, 75.4, -12.2], [74.8, -3.8, 74.2, 6.2], [74.2, 6.2, 60.2, 9.4], [60.2, 9.4, 60.2, -3.6], [64, -18.6, 63.8, -44.6], [63.8, -44.6, 58.6, -46], [58.6, -46, 58.6, -65.6], [58.6, -65.6, 76, -72]]) kerb(...l);
+  const line = (x, by, w, l) => B.box(M.whiteWall, w, 0.03, l, x, 0.145, -by);
+  let seed = 1;
+  for (let by = -69; by <= 3.5; by += 2.75, seed++) {                              // bays beside the road
+    if ((by > -51 && by < -41) || (by > -14 && by < -3)) continue;
+    line(71.8, by, 4.8, 0.12); if (by < 0 && [1, 3].includes(seed % 5)) addParkedCar(g, 71.8, by + 1.38, seed % 2 ? Math.PI : 0, seed);
+  }
+  for (let by = -63.5; by <= -47; by += 2.75, seed++) { line(61.1, by, 4.8, 0.12); if (by < -50 && seed % 3) addParkedCar(g, 61.1, by + 1.38, 0, seed); }      // and in the wide south end
+  for (let by = -58; by <= 4; by += 4.5) line(66.9, by, 0.14, 2.1);
+  B.box(M.concreteLight, 5.6, 0.1, 3.8, 57.2, 0.09, 33.3);                         // bare slab on the lawn
+  for (const [x, z] of [[62.7, 30.5], [57.4, 56.5]]) {
+    B.rod(M.steelDark, [x, 0, z], [x, 6.3, z], 0.09, 8); B.box(M.steelDark, 1.7, 0.09, 0.12, x + 0.75, 6.25, z); B.box(M.lampTube, 0.5, 0.08, 0.22, x + 1.4, 6.19, z);
+    addGlowPool(g, x + 2.4, z, 11.5, M, 0.18);
   }
 
-  // Paint crisp white parking stall lines (y = 0.145m above asphalt y = 0.13m)
-  const lineMat = M.whiteWall;
-  const addStripe = (bx, by, w, l, ry = 0) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, l), lineMat);
-    m.position.copy(b2t(bx, by, 0.145));
-    m.rotation.y = ry;
-    m.receiveShadow = true;
-    g.add(m);
-  };
+  // car shed: rusty posts, lattice girders painted white, thin rust-red sheets
+  const rust = std({ color: 0x6a4838 }), pale = std({ color: 0xc9c6bc, roughness: 0.7 }), sheet = std({ color: 0x8d4f40 });
+  const X = [60.9, 63.6, 66.3], Z = [-5, -2.4, 0.2, 2.8];
+  for (const x of X) for (const z of Z) B.rod(rust, [x, 0.1, z], [x, 2.5, z], 0.05, 6);
+  for (const x of X) for (const y of [2.5, 2.86]) B.box(pale, 0.05, 0.05, 8.2, x, y, -1.1);
+  for (const x of X) for (let i = 0; i < 16; i++) B.bar(pale, [x, i % 2 ? 2.86 : 2.5, -5.1 + i * 0.5], [x, i % 2 ? 2.5 : 2.86, -4.6 + i * 0.5], 0.03);
+  for (const z of Z) for (const y of [2.5, 2.86]) B.box(pale, 5.4, 0.05, 0.05, 63.6, y, z);
+  B.box(sheet, 6.2, 0.05, 8.8, 63.6, 2.94, -1.1, 0, 0, 0.012);
+  addParkedCar(g, 63.7, 1.1, 0, 7); addParkedCar(g, 63.7, 3.7, Math.PI, 8);
 
-  // Helper: realistic sculpted Malaysian parked car (silver, white, metallic grey, navy, burgundy)
-  const addCar = (bx, by, ry, seed) => addParkedCar(g, bx, by, ry, seed);
+  // refuse house with its bins, front towards the road; roof with standing seams as elsewhere
+  const col = { Wall: std({ color: 0xe0bfa2 }), Inner: std({ color: 0x5d5048 }), White: std({ color: 0xe2e0d8 }), Dark: std({ color: 0x23211f }), Slab: M.concrete, Shutter: M.shutter, Bin: std({ color: 0x1f5a35, roughness: 0.5 }), BinL: std({ color: 0x3f8a2f, roughness: 0.5 }), BagA: std({ color: 0xc25878 }), BagB: std({ color: 0x4f9f95 }), BagC: std({ color: 0xc96a3a }), Rust: rust, Board: std({ color: 0xc6ccd0, roughness: 0.5 }) };
+  const hx = 63.3, hz = 11, house = kitPart(root, 'REFUSE_House', B, col, M.concrete), board = kitPart(root, 'REFUSE_Sign', B, col, M.concrete);
+  if (house) house(hx, 0.1, hz, Math.PI / 2);
+  else { B.box(col.Wall, 0.15, 2.7, 7.8, hx - 2.3, 1.45, hz); for (const s of [-1, 1]) B.box(col.Wall, 4.8, 2.7, 0.15, hx, 1.45, hz + s * 3.83); for (let i = 0; i < 5; i++) B.box(col.Bin, 0.95, 1.1, 1.2, hx + 1.2, 0.75, hz - 2.7 + i * 1.32); }
+  const roof = makeHipRoof(6.2, 9.4, 0.3, 3.5, 2.86, 4.15, M.brightRedRoof); roof.position.set(hx + 0.1, 0, hz); g.add(roof);
+  B.box(col.White, 6.1, 0.05, 9.3, hx + 0.1, 2.84, hz); for (const s of [-1, 1]) { B.box(M.redFascia, 6.24, 0.13, 0.05, hx + 0.1, 2.84, hz + s * 4.7); B.box(M.redFascia, 0.05, 0.13, 9.4, hx + 0.1 + s * 3.1, 2.84, hz); }
+  addGlowPool(g, hx + 5, hz, 5, M, 0.12);
 
-  // Row A: East roadside perpendicular bays (bx = 69.5..74.5, facing west toward Aisle 1; leaves room for the two sheds at by=-34..-12)
-  let carSeed = 1;
-  for (let by = -72.0; by <= 3.5; by += 2.75) {
-    if ((by > -51.0 && by < -41.0) || (by > -35.5 && by < -11.0) || (by > -13.0 && by < -3.0)) continue;
-    addStripe(71.8, by, 4.8, 0.12);
-    if (by < 2.0 && (carSeed % 5 === 1 || carSeed % 5 === 3)) {
-      addCar(71.8, by + 1.38, (carSeed % 2 === 0 ? 0 : Math.PI), carSeed);
-    }
-    carSeed++;
-  }
-  addStripe(69.4, -61.5, 0.14, 21.0);
-  // Two small single-storey red-roofed sheds/shelters along the east edge of the JPH / Pusat Islam car park (satellite; heights estimated)
-  for (const [bx, by, w, d] of [[71.8, -16.5, 4.6, 7.6], [72.4, -29.0, 5.8, 8.2]]) {
-    const sg = new THREE.Group();
-    sg.position.copy(b2t(bx, by, 0.13));
-    addBox(sg, w, 2.75, d, 0, 1.375, 0, M.creamWall);
-    addBox(sg, 0.08, 2.1, 1.6, -w / 2 - 0.02, 1.05, 0, M.shutter, false);
-    sg.add(makeHipRoof(w + 1.1, d + 1.1, 0.4, Math.max(0.4, d - w + 0.6), 2.75, 3.85, M.brightRedRoof));
-    g.add(sg);
-  }
-
-  // Raised kerbed central tree-planter islands along bx = 54.8 (dividing Central Double-Row Bays!)
-  const islands = [
-    { by: -55.0, len: 15.0 },
-    { by: -27.5, len: 24.0 },
-    { by: -0.5, len: 14.0 },
-  ];
-  for (const isl of islands) {
-    addBox(g, 2.2, 0.26, isl.len, 54.8, 0.19, -isl.by, M.kerbMat);
-    addBox(g, 1.85, 0.08, isl.len - 0.35, 54.8, 0.33, -isl.by, M.turf, false);
-    // Twin-arm campus parking lamp post on each planter island!
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 8), M.steelDark);
-    pole.position.copy(b2t(54.8, isl.by, 3.2));
-    pole.castShadow = true;
-    g.add(pole);
-    addBox(g, 2.2, 0.09, 0.12, 54.8, 6.25, -isl.by, M.steelDark, false);
-    for (const s of [-0.95, 0.95]) {
-      addBox(g, 0.45, 0.08, 0.20, 54.8 + s, 6.18, -isl.by, M.lampTube, false);
-    }
-    addGlowPool(g, 54.8, -isl.by, 11.5, M, 0.18);
-  }
-
-  // Row B (East-facing bays off central spine, bx = 56.2..61.0) & Row C (West-facing bays, bx = 48.6..53.4)
-  for (const isl of islands) {
-    const yStart = isl.by - isl.len * 0.5 + 0.5;
-    const yEnd = isl.by + isl.len * 0.5 - 0.5;
-    for (let by = yStart; by <= yEnd; by += 2.75) {
-      addStripe(58.6, by, 4.8, 0.12);
-      const west = by < -33;                                                     // north of this the lot ends at the island (JPH stands there)
-      if (west) addStripe(51.0, by, 4.8, 0.12);
-      if (by + 2.2 <= yEnd) {
-        if (carSeed % 3 === 0) addCar(58.6, by + 1.38, 0, carSeed);
-        if (west && carSeed % 4 === 1) addCar(51.0, by + 1.38, Math.PI, carSeed + 2);
-      }
-      carSeed++;
-    }
-  }
-
-  // Row D: West parking bays, clear of JPH & walkway
-  for (let by = -42.0; by <= -33.5; by += 2.75) {
-    const bxRow = 33.0;
-    addStripe(bxRow, by, 4.8, 0.12);
-    if (by + 2.2 <= -33.5 && carSeed % 3 === 1) {
-      addCar(bxRow, by + 1.38, (carSeed % 2 === 0 ? 0 : Math.PI), carSeed + 4);
-    }
-    carSeed++;
-  }
-  // West shade planter strip along bx = 29.0 (between walkway & west parking row)
-  addBox(g, 2.0, 0.24, 9.0, 29.2, 0.18, 39.0, M.kerbMat);
-  addBox(g, 1.65, 0.08, 8.6, 29.2, 0.31, 39.0, M.turf, false);
-
-  // Subtle dashed centerlines down the 2 wide north-south driving aisles (bx = 65.2 & bx = 44.8)
-  for (let by = -58; by <= 4; by += 4.5) {
-    addStripe(65.2, by, 0.14, 2.1);
-    if (by >= -42 && by < -33) addStripe(45.2, by, 0.14, 2.1);
-  }
-
+  // strip between the entrance and the junction: brick path at the road, board, drain grate, BERHENTI sign for cars coming up to the junction
+  if (board) board(76.35, 0.08, 1.7, Math.PI / 2);
+  B.box(M.concrete, 1.5, 0.24, 1.7, 75.75, 0.12, 3.05); B.box(col.Dark, 1.2, 0.02, 1.4, 75.75, 0.245, 3.05); for (let i = 0; i < 9; i++) B.box(M.steelDark, 1.2, 0.03, 0.03, 75.75, 0.255, 2.43 + i * 0.155);
+  B.rod(std({ color: 0xd8d6d0 }), [76.7, 0, -4.7], [76.7, 2.9, -4.7], 0.035, 6); for (let i = 0; i < 4; i++) B.rod(std({ color: 0xa8302a }), [76.7, 0.35 + i * 0.6, -4.7], [76.7, 0.65 + i * 0.6, -4.7], 0.038, 6);
+  const stop = std({ map: makeCanvasTex(256, 256, (c, w) => {
+    const oct = (r, f) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 8; i++) c.lineTo(w / 2 + r * Math.cos((i + 0.5) * Math.PI / 4), w / 2 + r * Math.sin((i + 0.5) * Math.PI / 4)); c.fill(); };
+    c.clearRect(0, 0, w, w); oct(127, '#f0eeea'); oct(116, '#b3261f'); c.fillStyle = '#f4f2ee'; c.font = '800 44px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BERHENTI', w / 2, w / 2 + 2, 206);
+  }), transparent: true, alphaTest: 0.4 });
+  B.plane(stop, 0.78, 0.78, 76.7, 2.62, -4.655, 0);
+  B.put(pale, new THREE.CylinderGeometry(0.4, 0.4, 0.015, 8).rotateY(Math.PI / 8).rotateX(Math.PI / 2), B.at(76.7, 2.62, -4.68));
+  B.flush(g, '', [stop, M.whiteWall, M.lampTube]);
   root.add(g);
 }
 
@@ -2710,10 +2659,10 @@ function remakeKompleksSukan(root, M, patch, K) {
   const AW = 3.4, AH = 6.5, CH = 7.35;       // awning, annex parapet, centre parapet
   const HOOD = 10.35, HH = 12.9;             // hall sun-hood, hall parapet
   const WHITE = M.whiteWall;
-  const PINK = std(null, { color: 0xcba698, roughness: 0.87 }), BACK = std(null, { color: 0xd3a088, roughness: 0.87 }), CREAM = std(null, { color: 0xf7e8d8, roughness: 0.87 });
+  const PINK = std(null, { color: 0xdab9ab, roughness: 0.87 }), BACK = std(null, { color: 0xd8a88f, roughness: 0.87 }), CREAM = std(null, { color: 0xf7e8d8, roughness: 0.87 }), HALL = std(null, { color: 0xdfb79a, roughness: 0.87 });      // the tall hall is more peach than the pink front
   // ground storey: washed from above by the tubes under the covered walk (campus-sports-dusk.jpg)
   const LOW = std(null, {
-    color: 0xb08373, roughness: 0.87, emissive: new THREE.Color(0xb07a55), emissiveIntensity: 0,
+    color: 0xbb8a6e, roughness: 0.87, emissive: new THREE.Color(0xb07a55), emissiveIntensity: 0,
     emissiveMap: makeCanvasTex(8, 128, (c, w, h) => {
       const gr = c.createLinearGradient(0, 0, 0, h);
       gr.addColorStop(0, '#a8a8a8'); gr.addColorStop(0.5, '#5c5c5c'); gr.addColorStop(1, '#2c2c2c');
@@ -2738,13 +2687,13 @@ function remakeKompleksSukan(root, M, patch, K) {
   box(LOW, BX, AX, 0, AW, -HW, HW);
   box(BACK, BX - 0.03, BX, 0, AW, -HW, HW);
   box(CREAM, BX - 0.03, BX, AW, HH - 0.75, -HW, HW);
-  box(PINK, BX, AX, AW, HH - 0.9, -HW, HW);
+  box(HALL, BX, AX, AW, HH - 0.9, -HW, HW);
   for (const s of [-1, 1]) {
-    box(PINK, BX, AX, HH - 0.9, HH, s * (HW - 0.25), s * HW);
+    box(HALL, BX, AX, HH - 0.9, HH, s * (HW - 0.25), s * HW);
     box(WHITE, BX - 0.12, AX + 0.12, HH, HH + 0.18, s * (HW - 0.33), s * (HW + 0.12));
   }
   for (const [a, b] of [[AX - 0.25, AX]]) {
-    box(PINK, a, b, HH - 0.9, HH, -HW, HW);
+    box(HALL, a, b, HH - 0.9, HH, -HW, HW);
     box(WHITE, a - 0.1, b + 0.1, HH, HH + 0.18, -HW, HW);
   }
   const ridge = (AX + BX) / 2;
@@ -2795,6 +2744,14 @@ function remakeKompleksSukan(root, M, patch, K) {
     p.rotateY(Math.PI / 2); p.translate(x, y, z);
     put(mat, p);
   };
+  // black growth running down from the parapet over the canopy (front photo)
+  const algae = std(makeCanvasTex(1024, 128, (c, w, h) => {
+    for (let i = 0; i < 210; i++) {
+      const x = rnd() * w, side = x / w > 0.5 ? 1 : 0.45, l = (0.25 + rnd() * 0.75) * h * side, rr = 4 + rnd() * 16, gr = c.createLinearGradient(0, 0, 0, l);
+      gr.addColorStop(0, `rgba(30,30,28,${0.35 + rnd() * 0.4})`); gr.addColorStop(1, 'rgba(30,30,28,0)'); c.fillStyle = gr; c.fillRect(x - rr, 0, rr * 2, l);
+    }
+  }), { transparent: true, depthWrite: false, roughness: 0.95 });
+  plane(algae, CZ * 2, 1.5, 0.135, CH - 1.08, 0);
   box(M.steelDark, 0.05, 0.12, 4.45, 5.95, 3.0, 5.0);
   plane(wallSign, 1.9, 1.4, 0.13, 5.2, 4.0);
 
@@ -2952,22 +2909,26 @@ function remakeKompleksSukan(root, M, patch, K) {
     rod(M.steelDark, [BX - 0.5, 1.5, 15.6], [BX - 0.5, 1.5, 18.4], 0.03, 5);
   }
 
-  // ---------- island across the drive: flagpole plinth and picnic tables ----------
+  // ---------- grass island across the drive: flagpoles on a plinth, log tables, a young shrub (photo of the front; its length is an estimate) ----------
+  let lawn = M.turf;
+  root.getObjectByName('Campus_Area')?.traverse((o) => { if (o.isMesh) lawn = [].concat(o.material)[0]; });
+  const I0 = 14.1, I1 = 18, J0 = -12.4, J1 = 8.4, TOPY = 0.36;
+  box(lawn, I0 + 0.1, I1 - 0.1, 0.1, TOPY, J0 + 0.1, J1 - 0.1);
+  kerbLine({ box: (mat, w, h, d, x, y, z, rx, ry) => { const b = new THREE.BoxGeometry(w, h, d); b.rotateY(ry); b.translate(x, y, z); put(mat, b); } }, M, [[I0, J0], [I1, J0], [I1, J1], [I0, J1], [I0, J0]], 0.44);
   const plinth = new THREE.CylinderGeometry(1.15, 1.6, 0.85, 4);
-  plinth.rotateY(Math.PI / 4); plinth.scale(0.7, 1, 1.3); plinth.translate(15.2, 0.48, -4.8);
+  plinth.rotateY(Math.PI / 4); plinth.scale(0.85, 1, 1.6); plinth.translate(16, TOPY + 0.42, -4.8);
   put(WHITE, plinth);
-  for (const z of [-5.5, -4.1]) rod(M.walkPost, [15.2, 0.85, z], [15.2, 6.6, z], 0.045, 8);
-  const logTop = std(null, { color: 0xb06f38, roughness: 0.6 }), logLeg = std(null, { color: 0x3b2c22, roughness: 0.9 });
+  const rust = std(null, { color: 0x9a5c38, roughness: 0.95 });
+  for (const z of [-5.7, -3.9]) { rod(rust, [16, 1.2, z], [16, 3.1, z], 0.06, 8); rod(WHITE, [16, 3.1, z], [16, 7.4, z], 0.052, 8); }
+  const plank = std(null, { color: 0xb06f38, roughness: 0.6 }), log = std(null, { color: 0x33271e, roughness: 0.9 });
+  const table = kitPart(root, 'SUKAN_LogTable', { put: (mat, geo, m) => put(mat, geo.applyMatrix4(m)) }, { Top: plank, Log: log });
+  const shrub = kitPart(root, 'SUKAN_Sapling', { put: (mat, geo, m) => put(mat, geo.applyMatrix4(m)) }, { Leaf: std(null, { color: 0xa3b23a, side: THREE.DoubleSide }), Log: log });
   for (const z of [0.9, -9.6]) {
-    const x = 16;
-    box(logTop, x - 0.42, x + 0.42, 0.78, 0.86, z - 0.95, z + 0.95);
-    for (const e of [-1, 1]) {
-      box(logTop, x + e * 0.95 - 0.19, x + e * 0.95 + 0.19, 0.46, 0.53, z - 0.95, z + 0.95);
-      box(logTop, x + e * 1.12 - 0.03, x + e * 1.12 + 0.03, 0.72, 1.02, z - 0.95, z + 0.95);
-      box(logLeg, x - 1.1, x + 1.1, 0.4, 0.47, z + e * 0.7 - 0.05, z + e * 0.7 + 0.05);
-      for (const d of [-1, 1]) box(logLeg, x + d * 0.75 - 0.05, x + d * 0.75 + 0.05, 0.05, 0.8, z + e * 0.7 - 0.05, z + e * 0.7 + 0.05);
-    }
+    if (table) { table(16, TOPY, z, Math.PI / 2); continue; }
+    box(plank, 15.58, 16.42, TOPY + 0.72, TOPY + 0.8, z - 0.95, z + 0.95);
+    for (const e of [-1, 1]) { box(plank, 16 + e * 0.95 - 0.19, 16 + e * 0.95 + 0.19, TOPY + 0.4, TOPY + 0.47, z - 0.95, z + 0.95); box(log, 14.9, 17.1, TOPY, TOPY + 0.4, z + e * 0.7 - 0.05, z + e * 0.7 + 0.05); }
   }
+  shrub?.(16.2, TOPY, 5.2, 0.4); shrub?.(15.8, TOPY, 7.4, 2);
 
   for (const [mat, list] of parts) {
     let n = 0;
@@ -2980,7 +2941,7 @@ function remakeKompleksSukan(root, M, patch, K) {
       geo.setAttribute(name, new THREE.BufferAttribute(arr, size));
     }
     const m = new THREE.Mesh(geo, mat);
-    m.castShadow = mat !== M.lampTube && mat !== wallSign && mat !== edgeSign;
+    m.castShadow = mat !== M.lampTube && mat !== wallSign && mat !== edgeSign && mat !== algae && mat !== lawn;
     m.receiveShadow = true;
     m.userData.key = 'BLD_roof_006_sukan';
     g.add(m);
@@ -3005,7 +2966,7 @@ export function patchInstancesBuffer(S, buf) {
   };
   // #01 Corridor tree de-clipping
   moveInst('TREE_Broadleaf', 23, 98.8, -122.5);
-  moveInst('TREE_Broadleaf', 31, 54.8, -12.5); // placed cleanly on central car-park planter island (zero overlap with east bay!)
+  moveInst('TREE_Broadleaf', 31, 59.8, -30.2);
   // #04 JPH entrance & Lake Jetty prop de-clipping (keeps covered jetty ramp & viewing pier 100% clear!)
   moveInst('TREE_Broadleaf', 36, 16.5, 29.0);
   moveInst('TREE_Broadleaf', 42, -16.5, 38.5);
@@ -3030,17 +2991,17 @@ export function patchInstancesBuffer(S, buf) {
   moveInst('PROTO_coconut_palm', 76, -59.5, 211.0);
 
   // Photo 2 Car Park (Pusat Islam <-> JPH <-> Main Road): relocate all 11 trees neatly onto raised planter islands & edges!
-  moveInst('TREE_Broadleaf', 2, 29.2, -41.5);   // west planter strip south
-  moveInst('TREE_Broadleaf', 3, 54.8, -50.5);   // central planter island south
-  moveInst('TREE_Broadleaf', 5, 54.8, -60.5);   // central planter island south end
-  moveInst('TREE_Broadleaf', 7, 54.8, -37.0);   // central planter island mid-south
-  moveInst('TREE_Broadleaf', 11, 29.2, -36.5);  // west planter strip north
-  moveInst('TREE_Broadleaf', 16, 54.8, -28.0);  // central planter island mid
-  moveInst('TREE_Broadleaf', 19, 54.8, -18.5);  // central planter island mid-north
-  moveInst('TREE_Broadleaf', 24, 54.8, -5.0);   // central planter island north-south
+  moveInst('TREE_Broadleaf', 2, 54.4, -45.0);
+  moveInst('TREE_Broadleaf', 3, 54.8, -52.5);
+  moveInst('TREE_Broadleaf', 5, 54.9, -59.8);
+  moveInst('TREE_Broadleaf', 7, 59.9, -39.5);
+  moveInst('TREE_Broadleaf', 11, 55.0, -24.5);
+  moveInst('TREE_Broadleaf', 16, 59.7, -21.5);
+  moveInst('TREE_Broadleaf', 19, 60.6, -17.3);
+  moveInst('TREE_Broadleaf', 24, 43.2, 10.2);
   moveInst('TREE_Broadleaf', 27, 38.7, 7.2);    // lawn in front of JPH
   moveInst('TREE_Broadleaf', 28, 48.0, 12.5);   // north verge outside car park kerb
-  moveInst('TREE_Broadleaf', 34, 54.8, 4.0);    // central planter island north end
+  moveInst('TREE_Broadleaf', 34, 55.2, 9.4);
 
   // Photo 3 Dewan Besar (BLD_Building_05) + Cafe Akademik Car Park tree clearance!
   moveInst('TREE_Broadleaf', 314, 61.5, 220.5);
@@ -3284,12 +3245,14 @@ export function applyV16CampusFixes(root, patch, K) {
   remakeKompleksSukan(root, M, patch, K);
   buildQuarters(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   const hostelLook = buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
-  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, addParkedCar, addWalkwaySegment, addGlowPool });
+  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addGlowPool, addNightLight });
   buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, eachTriangle });
   buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle });
   buildNorthBlocks(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
   buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addGlowPool });
+  // the small parts of data/hep.glb have been copied to their places (kitPart): the patterns themselves must not stay in the middle of HEP
+  for (const o of root.userData.v16Hep ? [...root.userData.v16Hep.children] : []) if (/^(LAKE|POOL|SUKAN|REFUSE|GATE)_/.test(o.name)) o.removeFromParent();
 
   clearOldPartsInside(root, 'V16_DewanBesar_Old', 50, 23.6, ['Life_Entrances']);
   clearOldPartsInside(root, 'V16_DewanBesar_Old', 56.5, 23.6, ['Walkways']);   // with the short one that led from its south end to the admin block
@@ -3320,11 +3283,11 @@ export function applyV16CampusFixes(root, patch, K) {
   addWalkwaySegment(walkGroup, 90.8, -117.4, 90.8, -108.6, M, { overhead: true });
   addWalkwayChain(walkGroup, [
     [90.8, -108.6], [90.2, -80.2], [89.6, -66.5], [88.4, -36.0], [87.1, -9.8],
-  ], M, { kerb: 'left' });
+  ], M, { kerb: 'left', gaps: [[88.8, 80.3]] });
+  eachTriangle(root, 'Drains', (x, z) => !(x > 84.4 && x < 91.6 && z > -8.5 && z < 118));         // lawn right up to the wall, no channel (photos)
+  yardFence(walkGroup, patch, K);
   for (const [a, b, w] of [[cafePt(0, -31), cafePt(0, -27.5), 3.3], [cafePt(25, 5.75), cafePt(16.9, 5.75), 2.45]]) addWalkwaySegment(walkGroup, a[0], -a[1], b[0], -b[1], M, { width: w });   // to the porch and the north side of the cafeteria
   addWalkwaySegment(walkGroup, 87.1, -9.8, 85.8, 9.2, M, { width: 2.15, kerb: 'left' });
-  addWalkwaySegment(walkGroup, 85.8, 9.2, 87.8, 16.4, M, { overhead: true });
-  addWalkwaySegment(walkGroup, 87.8, 16.4, 85.4, 23.4, M);                          // on to the side door of the Cafe Koi block
 
   // === #07 Overhead cross-road canopies (the walks round Coop Mart and Bizz Mall are in v16_kamsis.js) ===
   addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true });

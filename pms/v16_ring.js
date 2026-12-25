@@ -54,6 +54,7 @@ const HEP_MID = { x: 83.6, z: -149.4 }, HEP_WING = { k: HEP, a0: 33, a1: 212, r0
 const LIBRARY = { pts: [[90.2, -59], [108.6, -61.6], [109.4, -48.3], [106.4, -31], [94.8, -29.2], [91, -42.3]], ridge: [[99.6, -52.5], [99.9, -38]], mid: [99.8, -45.2], fl: 4, sh: 3.65, rise: 2.8 };
 // Covered walks that meet the wings, from the satellite picture; HIGH = on tall posts over the loop road
 const HIGH = { overhead: true, width: 3.3, eaveH: 3.95, rise: 1 };
+const LANE = [[87.8, -16.4], [90.5, -25], [89.6, -40.6]];
 const WALKS = (() => {
   const hub = (a, r) => [HUB.x + r * Math.cos(a * RAD), HUB.z + r * Math.sin(a * RAD)], ne = (k) => [90.6 + 36.7 * k, -161.8 - 69.1 * k];
   const round = [[52.6, -201.6], [42.5, -193.6], [34.9, -184.6], [29.2, -173.8], [25.6, -162.6], [24, -154.4]];
@@ -66,6 +67,7 @@ const WALKS = (() => {
     ...round.slice(1).map((q, i) => [round[i], q]),                                                                      // from the walk outside the admin office round the lawn to JP
     [[59.1, -207.2], [51.5, -229.0], { width: 2.6 }],                                                                     // 11:00 north-west link from Admin arcade gap to Building_07 shelter
     [[152.2, -217.1], [161, -205.8], { width: 2.6 }],                                                                    // from the east corner of Cafe Akademik to JRKV (owner's video)
+    [[85.8, -9.2], [87.8, -16.4], HIGH], [LANE[0], LANE[1]], [LANE[1], LANE[2]],                                         // from the main road over the junction and up the lane beside Cafe Koi (two site photos, satellite)
     [[112.4, -209.3], [116, -209.6]],                                                                                    // and its east end to the north-east walk
   ];
 })();
@@ -181,9 +183,10 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   const seg = (p, q, o = {}) => addWalkwaySegment(walks, p[0], -p[1], q[0], -q[1], M, { arched: true, bright: true, plinth, ...o });
   // no plinth where one walk runs into another or a route passes between two posts
   const near = (x, z, [p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - p[0] - t * dx, z - p[1] - t * dz); };
-  const ways = [[[50.5, -198.44], [54.27, -201.64]], [[35.3, -183.2], [29.2, -173.8]], [[161.8, -220.6], [157, -211.3]]];
+  const ways = [[[50.5, -198.44], [54.27, -201.64]], [[35.3, -183.2], [29.2, -173.8]], [[161.8, -220.6], [157, -211.3]], [[84.8, -23.1], [89.9, -23.1]], [[90.4, -26.6], [100.7, -27.6]]];
   for (const w of WALKS) { const [p, q, o] = w; seg(p, q, { ...o, free: (x, z) => WALKS.every((k) => k === w || near(x, z, k) > 0.9) && ways.every((k) => near(x, z, k) > 0.7) }); }
   root.add(walks);
+  laneBanks(root, M, patch, K, makeBatch());
 
   const oldCafeSign = root.getObjectByName('SIGN_Cafe_Koi');
   if (oldCafeSign) oldCafeSign.visible = false;
@@ -274,6 +277,49 @@ function moveSign(sign, a, r) {
   const m = new THREE.Matrix4().makeTranslation(x, c.y, z).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
   const inv = sign.parent.matrixWorld.clone().invert();
   sign.applyMatrix4(inv.multiply(m).multiply(sign.parent.matrixWorld));
+}
+
+// both sides of the way up from the junction: grass banks with bare red soil, concrete drains round their foot, grated sump, brick path along the kerb (photos).
+// The real path climbs with the ground, with short flights of steps on one side; the map is flat here, so only the banks show it. Their size is an estimate.
+function laneBanks(root, M, patch, K, B) {
+  const g = new THREE.Group(), mk = (color) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 1 }); patch(m, { kind: K.GENERIC }); return m; };
+  g.name = 'V16_Lane_Banks';
+  let k = 11; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647, soil = mk(0xa9714c);
+  let lawn = M.turf; root.getObjectByName('Campus_Area')?.traverse((o) => { if (o.isMesh) lawn = [].concat(o.material)[0]; });
+  const bank = (q, H, spots) => {                                                  // q: four corners, height falls to the lawn at the edges
+    const nu = 22, nv = 13, pos = [], uv = [], idx = [], L = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), D = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]);
+    const P = (u, v) => {
+      const x = (q[0][0] * (1 - u) + q[1][0] * u) * (1 - v) + (q[3][0] * (1 - u) + q[2][0] * u) * v, z = (q[0][1] * (1 - u) + q[1][1] * u) * (1 - v) + (q[3][1] * (1 - u) + q[2][1] * u) * v;
+      const e = Math.min(u * L, (1 - u) * L * 0.6, v * D, (1 - v) * D * 0.8) / 1.5, t = Math.min(1, Math.max(0, e));
+      return [x, 0.07 + H * t * t * (3 - 2 * t) * (0.86 + 0.14 * Math.sin(x * 1.7 + z * 0.9) * Math.cos(z * 1.3)), z];
+    };
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = P(i / nu, j / nv); pos.push(...p); uv.push(p[0] * 0.2, p[2] * 0.2); }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    if (geo.attributes.normal.getY(nu * 6 + 10) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; geo.setIndex(idx); geo.computeVertexNormals(); }
+    const m = new THREE.Mesh(geo, lawn); m.receiveShadow = m.castShadow = true; g.add(m);
+    for (const [u, v, r] of spots) {                                               // bare soil lies on the slope
+      const c = [], S = 9, tri = [], col = []; for (let i = 0; i < S; i++) { const t = i / S * Math.PI * 2, rr = r * (0.6 + rnd() * 0.6); c.push([u + Math.cos(t) * rr / L, v + Math.sin(t) * rr * 0.7 / D]); }
+      const up = ([a, b]) => { const p = P(Math.min(0.99, Math.max(0.01, a)), Math.min(0.99, Math.max(0.01, b))); p[1] += 0.035; return p; }, mid = up([u, v]);
+      for (let i = 0; i < S; i++) { const a = up(c[i]), b = up(c[(i + 1) % S]), A = [(a[0] + mid[0]) / 2, 0, (a[2] + mid[2]) / 2], uu = (c[i][0] + u) / 2, vv = (c[i][1] + v) / 2, w = up([uu, vv]), uu2 = (c[(i + 1) % S][0] + u) / 2, vv2 = (c[(i + 1) % S][1] + v) / 2, w2 = up([uu2, vv2]); tri.push(...mid, ...w, ...w2, ...w, ...a, ...b, ...w, ...b, ...w2); }
+      const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)); s.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(tri.length / 3 * 2), 2)); s.computeVertexNormals();
+      if (s.attributes.normal.getY(0) < 0) { const p = s.attributes.position; for (let i = 0; i < p.count; i += 3) { const b = [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]; p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, ...b); } s.computeVertexNormals(); }
+      const sm = new THREE.Mesh(s, soil); sm.receiveShadow = true; g.add(sm);
+    }
+  };
+  bank([[91.1, -19.4], [99.4, -21], [99.4, -25.2], [92.9, -24.6]], 1.25, [[0.16, 0.42, 1], [0.38, 0.3, 0.8], [0.6, 0.5, 0.55]]);
+  bank([[85.4, -17.9], [79.2, -17.3], [79.2, -21.4], [86.5, -21.5]], 0.95, [[0.12, 0.45, 0.7], [0.5, 0.35, 0.5]]);
+  // drains: two low concrete edges with a dark bottom, turning outwards at the road
+  const ditch = (pts) => { for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), nx = (z1 - z0) / L, nz = -(x1 - x0) / L, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    B.box(M.steelDark, L + 0.05, 0.02, 0.36, cx, 0.09, cz, 0, ry); for (const s of [-1, 1]) B.box(M.concrete, L + 0.09, 0.27, 0.1, cx + nx * 0.22 * s, 0.135, cz + nz * 0.22 * s, 0, ry);
+  } };
+  ditch([[92.3, -17.9], [90.7, -18.6], [90.6, -19.6], [92.1, -24.2]]); ditch([[83.9, -16.9], [85.7, -17.1], [86.2, -18], [87.3, -21.6]]);
+  B.box(M.concrete, 2, 0.26, 1.2, 93.4, 0.13, -17.5, 0, 0.12); B.box(M.steelDark, 1.7, 0.02, 0.9, 93.4, 0.265, -17.5, 0, 0.12);
+  const paved = new THREE.BoxGeometry(6.6, 0.12, 1.2).toNonIndexed(), p = paved.attributes.position, t = paved.attributes.uv; for (let i = 0; i < p.count; i++) t.setXY(i, p.getX(i) / 3.2, p.getZ(i) / 3.2);
+  B.put(M.diamondPaver, paved, B.at(88.4, 0.07, -16.75, 0, 0.1));
+  B.flush(g, '', [M.diamondPaver]);
+  root.add(g);
 }
 
 export function makeKit(B, M, wallMat, ringRoof) {

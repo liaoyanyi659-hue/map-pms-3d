@@ -30,13 +30,14 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   clearOldCanopy(root);
 
   const std = (o, p) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }); patch(m, { kind: K.GENERIC, ...p }); return m; };
-  const wall = std({ color: 0xe8c8a9 }), trim = std({ color: 0xce9576 }), white = M.whiteWall, rail = std({ color: 0x66727c, roughness: 0.5, metalness: 0.15 });
-  const tile = M.tileFloor, inner = std({ color: 0xe8c8a9, emissive: 0xe8c8a9, emissiveIntensity: 0.14 }), T = textures(makeCanvasTex);
+  const wall = std({ color: 0xf0e0c6 }), trim = std({ color: 0xd59f80 }), white = M.whiteWall, rail = std({ color: 0x66727c, roughness: 0.5, metalness: 0.15 });
+  const tile = M.tileFloor, inner = std({ color: 0xefdcc2, emissive: 0xefdcc2, emissiveIntensity: 0.14 }), T = textures(makeCanvasTex);
   const lit = (o) => std({ ...o, side: THREE.DoubleSide });
   const cap = std({ map: T.cap, roughness: 0.95 });
   const ceiling = lit({ map: T.ceiling, emissive: 0xffffff, emissiveMap: T.ceiling, emissiveIntensity: 0.3 });
   const windowMat = std({ map: T.window, roughness: 0.5, emissive: 0xffd9a0, emissiveMap: T.windowLit, emissiveIntensity: 0 }), doors = std({ map: T.doors, roughness: 0.25, emissive: 0xffd9a0, emissiveMap: T.doorsLit, emissiveIntensity: 0 });
   windowMat.userData.v16Night = doors.userData.v16Night = 'louver';
+  const dark = std({ map: T.doors, roughness: 0.2 });                              // tinted middle doors of the prayer hall
   const floorTile = std({ map: T.floor, roughness: 0.32 }), rug = std({ map: T.medallion, roughness: 0.32, polygonOffset: true, polygonOffsetFactor: -2 });
   const porchTile = std({ map: T.porch, roughness: 0.6 }), paver = std({ map: T.paver, roughness: 0.95 });
   const B = makeBatch();
@@ -316,7 +317,7 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
       G.plane(doors, 1.9, 2.5, e * 4.35, F_HALL + 1.25, 0.03); G.plane(doors, 1.9, 2.5, e * 6.45, F_HALL + 1.25, 0.03);
       B.box(wall, C0 - U1, 8.0 - CE, 0.3, (U1 + C0) / 2, (8.0 + CE) / 2, e * 3.25);
     }
-    G.plane(doors, 4.8, 2.7, 0, F_HALL + 1.35, 0.03, 2, 1); G.box(M.glass, 1.5, 0.6, 0.05, -1.4, 3.8, 0.03); G.box(M.glass, 1.5, 0.6, 0.05, 1.4, 3.8, 0.03);
+    G.plane(dark, 4.8, 2.7, 0, F_HALL + 1.35, 0.03, 2, 1); G.box(M.glass, 1.5, 0.6, 0.05, -1.4, 3.8, 0.03); G.box(M.glass, 1.5, 0.6, 0.05, 1.4, 3.8, 0.03);
     G.plane(std({ map: T.gold, roughness: 0.4 }), 2.6, 0.42, 0, 3.52, 0.12); G.box(M.steelDark, 2.7, 0.5, 0.06, 0, 3.52, 0.07);
     fascia(F.at(0, 0.4), 7.4, 7.2, 8.4, 0); for (const e of [-1, 1]) fascia(F.at(e * 3.7, -1.2, e * Math.PI / 2), 3.3, 7.2, 8.4, 0);
     B.box(M.concrete, C0 - U1 + 0.4, 0.1, 7.3, (U1 + C0) / 2 + 0.2, 8.45, 0);
@@ -416,8 +417,9 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
 
   B.flush(g, KEY, [ceiling, windowMat, doors, floorTile, rug, porchTile, paver, M.concreteDark]);
   g.traverse((o) => { if (o.isMesh) o.userData.key = KEY; });
-  addGlowPool(g, (C0 + C1) / 2, 0, 9, M, F_COURT + 0.03);
-  addNightLight(g, (C0 + C1) / 2 + 2, 4.4, 0, 30, 48, 0xffcc7e);
+  // at night the court itself has no lamp: light falls out of the prayer hall and the corridors and the polished tiles mirror it (photo)
+  for (const v of [-6.4, -4.35, 4.35, 6.4]) for (const u of [C0 + 1.4, C0 + 3.4, C0 + 5.6]) addGlowPool(g, u, v, u < C0 + 2 ? 1.3 : 1, M, F_COURT + 0.03);
+  addNightLight(g, C0 + 3.2, 3.3, 0, 8, 26, 0xffe6c4);
   addWalkAnchor('pi', g, 24.2, 0, U1, 0, F_COURT);
   node.add(g);
   buildBridgeCanopy(root, M, makeBatch);

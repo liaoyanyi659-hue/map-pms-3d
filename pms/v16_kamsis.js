@@ -204,16 +204,95 @@ function shopFront(kit, M, shop, S, post) {
   } else { doorIn(PASS[1], -4.6, -1); doorIn(PASS[0], 4.4, 1); }
 }
 
+// The hall in Bizz Mall with the parcel counter, from two of the owner's photos: cream wall with the serving hatch, green wall with a closed
+// shutter, sloping tiled ceiling, floor pattern, painted columns with wall fans. The size of the hall, the other three walls and what stands
+// behind the hatch where the photos do not show it are estimates. u to the car park, v along the building; the counter is on the wall at v = V0.
+const WAY = [-4.05, -0.55], WAY_H = 2.75, HALL = [-8.4, 13.7, -9.1, 9.1], RIDGE = 2.65, C_LOW = 4.85, C_HIGH = 7;
+function parcelHall(kit, M, { makeCanvasTex, makeCafeKit, patch, K, visitor, light }) {
+  const [U0, U1, V0, V1] = HALL, F0 = 0.15, C = makeCafeKit(patch, K), B = kit.B, { room, std, tx } = C;
+  const cream = room(null, { color: 0xe6caa4, day: 0.3, lit: 0.42 }), green = room(null, { color: 0x6da63c, day: 0.22, lit: 0.36 }), shut = room(makeCanvasTex(64, 256, (c, w, h) => {
+    c.fillStyle = '#cfcdc6'; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) { c.fillStyle = '#8f8d87'; c.fillRect(0, y + 12, w, 4); c.fillStyle = '#e4e2db'; c.fillRect(0, y, w, 3); }
+  }), { day: 0.1, lit: 0.34 });
+  const top = (u) => C_HIGH - (C_HIGH - C_LOW) * (u > RIDGE ? (u - RIDGE) / (U1 - RIDGE) : (RIDGE - u) / (RIDGE - U0));
+  // wall across the hall between two heights (y1 = null: up to the ceiling), and wall along the building
+  const across = (mat, u0, u1, v, dv, y0 = F0, y1 = null) => { for (const [a, b] of u0 < RIDGE && u1 > RIDGE ? [[u0, RIDGE], [RIDGE, u1]] : [[u0, u1]]) kit.quad(mat, [[a, y0, v], [b, y0, v], [b, y1 ?? top(b), v], [a, y1 ?? top(a), v]], [0, 0, dv]); };
+  const along = (mat, v0, v1, u, du, y0 = F0, y1 = C_LOW) => kit.quad(mat, [[u, y0, v0], [u, y0, v1], [u, y1, v1], [u, y1, v0]], [du, 0, 0]);
+  B.plane(C.floorMat, U1 - U0, V1 - V0, (U0 + U1) / 2, F0, 0, 0, -Math.PI / 2, (U1 - U0) / 6.2, (V1 - V0) / 6.2);
+  for (const [a, b] of [[U0, RIDGE], [RIDGE, U1]]) kit.quad(C.ceilMat, [[a, top(a), V0], [b, top(b), V0], [b, top(b), V1], [a, top(a), V1]], [0, -1, 0], [[a / 1.2, V0 / 1.2], [b / 1.2, V0 / 1.2], [b / 1.2, V1 / 1.2], [a / 1.2, V1 / 1.2]]);
+  for (const u of [-4.4, 0.2, 5.4, 10]) for (const v of [-6, 0, 6]) B.box(M.lampTube, 0.55, 0.03, 1.15, u, top(u) - 0.02, v, 0, 0, (u > RIDGE ? -1 : 1) * Math.atan((C_HIGH - C_LOW) / 11.05));
+  // plain walls: car park side with the way in, back, far end
+  along(cream, V0, WAY[0], U1, -1); along(cream, WAY[1], V1, U1, -1); along(cream, WAY[0], WAY[1], U1, -1, WAY_H); along(cream, V0, V1, U0, 1); across(cream, U0, U1, V1, -1);
+  B.box(C.white, 0.05, 2.6, 3.5, U1 - 0.02, 1.44, 2.3); for (const e of [-1.27, -0.42, 0.42, 1.27]) B.box(M.glass, 0.05, 2.36, 0.78, U1 - 0.05, 1.4, 2.3 + e);
+  const roll = (u, v, dv, w, y0, y1) => { B.plane(shut, w, y1 - y0, u, (y0 + y1) / 2, v + dv * 0.05, dv > 0 ? 0 : Math.PI, 0, 1, (y1 - y0) / 1.6); B.box(C.steel, w + 0.1, 0.16, 0.14, u, y1 + 0.06, v + dv * 0.06); };
+  roll(-4.4, V1, -1, 3.2, F0, 2.6); roll(5.6, V1, -1, 3.2, F0, 2.6);
+  // --- the counter wall ---
+  const H0 = 0.8, H1 = 4.35, GR = 4.5, sill = 1.02, lid = 2.5, back = V0 - 2.4;                                  // hatch, where the green begins
+  across(cream, U0, -1.75, V0, 1); across(cream, -0.75, H0, V0, 1); across(cream, -1.75, -0.75, V0, 1, 2.3); across(cream, H0, H1, V0, 1, F0, sill); across(cream, H0, H1, V0, 1, lid); across(cream, H1, GR, V0, 1);
+  across(green, GR, U1, V0, 1);
+  B.box(C.steel, 0.92, 2.1, 0.05, -1.25, 1.2, V0 - 0.05);                                  // staff door
+  const inside = room(makeCanvasTex(1024, 512, (c, w, h) => {                                                     // what is seen through the hatch
+    c.fillStyle = '#97877e'; c.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 44) for (let y = 250; y < h; y += 44) { c.fillStyle = (y - 250) / 44 % 3 === 1 && (x / 44) % 2 < 1 ? '#dcab93' : '#dcdcd8'; c.fillRect(x + 1, y + 1, 42, 42); }
+    const flag = (x, y, W, H) => {
+      for (let i = 0; i < 14; i++) { c.fillStyle = i % 2 ? '#e9e6e2' : '#b9242c'; c.fillRect(x, y + i * H / 14, W, H / 14 + 0.5); }
+      c.fillStyle = '#1f2f6e'; c.fillRect(x, y, W / 2, H * 8 / 14); c.fillStyle = '#e7bd2e'; c.beginPath(); c.arc(x + W * 0.19, y + H * 0.285, H * 0.21, 0, 7); c.fill();
+      c.fillStyle = '#1f2f6e'; c.beginPath(); c.arc(x + W * 0.225, y + H * 0.285, H * 0.18, 0, 7); c.fill();
+      c.fillStyle = '#e7bd2e'; c.beginPath(); for (let i = 0; i < 28; i++) { const q = (i % 2 ? 0.075 : 0.15) * H, a = i * Math.PI / 14; c.lineTo(x + W * 0.33 + Math.sin(a) * q, y + H * 0.285 - Math.cos(a) * q); } c.fill();
+    };
+    flag(300, 60, 300, 168); flag(-90, 78, 170, 120);
+    c.fillStyle = '#d9d9d6'; c.fillRect(70, 330, 190, 182); c.fillStyle = '#b9bab8'; c.fillRect(70, 352, 190, 6);                      // chest
+    c.strokeStyle = '#cfd2d2'; c.lineWidth = 8; c.strokeRect(430, 318, 130, 190); c.beginPath(); c.moveTo(430, 400); c.lineTo(560, 400); c.stroke();
+    c.fillStyle = '#c87a2a'; c.fillRect(690, 300, 96, 34); c.fillRect(700, 268, 76, 30); c.fillStyle = '#5b3a30'; c.fillRect(660, 334, 320, 20);
+    for (const [x, y, W, H] of [[600, 420, 90, 92], [660, 372, 74, 60], [820, 404, 110, 108]]) { c.fillStyle = '#a97f50'; c.fillRect(x, y, W, H); c.fillStyle = '#d8c39b'; c.fillRect(x, y + H * 0.42, W, 8); }
+  }), { day: 0.2, lit: 0.5 });
+  B.plane(inside, 4.9, 2.45, (H0 + H1) / 2, 1.72, back, 0); for (const u of [H0 - 0.55, H1 + 0.55]) B.box(cream, 0.05, 2.7, 2.3, u, 1.53, V0 - 1.25);
+  B.plane(C.ceilMat, 4.9, 2.4, (H0 + H1) / 2, 2.9, V0 - 1.2, 0, Math.PI / 2, 4, 2); B.plane(C.footMat, 4.9, 2.4, (H0 + H1) / 2, F0, V0 - 1.2, 0, -Math.PI / 2);
+  B.box(C.pillarMat, H1 - H0, 0.06, 0.8, (H0 + H1) / 2, sill, V0 - 0.3); for (let i = 0; i < 5; i++) B.box(C.steel, H1 - H0 + 0.1, 0.03, 0.045, (H0 + H1) / 2, sill + 0.01, V0 + 0.14 + i * 0.068);
+  for (const u of [H0 + 0.25, (H0 + H1) / 2, H1 - 0.25]) { B.box(C.frame, 0.04, 0.05, 0.4, u, sill - 0.05, V0 + 0.2); B.bar(C.frame, [u, sill - 0.08, V0 + 0.36], [u, sill - 0.36, V0 + 0.02], 0.035); }
+  roll((H0 + H1) / 2, V0, 1, H1 - H0, lid - 0.22, lid + 0.04);
+  B.box(C.frame, 0.5, 0.32, 0.04, 3.55, sill + 0.28, V0 - 0.35, 0, 0.3); B.box(C.frame, 0.3, 0.3, 0.2, 4.1, sill + 0.18, V0 - 0.4); for (const u of [2, 2.35, 2.7]) B.box(C.white, 0.21, 0.012, 0.29, u, sill + 0.04, V0 - 0.1, 0, u);
+  // signs
+  const sign = room(makeCanvasTex(768, 480, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#8f8f8f'); g.addColorStop(0.45, '#d5d5d3'); g.addColorStop(1, '#a9a9a8'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#3f3f42'; c.beginPath(); c.moveTo(0, 0); c.lineTo(190, 0); c.lineTo(0, 210); c.fill(); c.strokeStyle = '#a62a2e'; c.lineWidth = 9; c.beginPath(); c.moveTo(208, 0); c.lineTo(0, 230); c.stroke();
+    c.textAlign = 'left'; c.fillStyle = '#17171a'; c.font = 'italic 900 118px Arial, sans-serif'; c.fillText('PUSAT', 178, 112); c.fillText('PARCEL', 212, 226, 470);
+    c.fillStyle = '#4b4b4d'; for (const [y, a] of [[262, 420], [280, 380], [330, 250], [350, 210], [390, 260], [410, 190]]) c.fillRect(60, y, a, 8);           // small print, not readable in the photo
+    for (const [x, y, k] of [[560, 330, 104], [650, 380, 76]]) { c.fillStyle = '#b98a55'; c.fillRect(x, y, k, k * 0.8); c.fillStyle = '#dcc39a'; c.fillRect(x + k * 0.4, y, k * 0.18, k * 0.8); }
+  }), { day: 0.16, lit: 0.42 });
+  B.box(C.frame, 2.3, 1.42, 0.03, 2.55, 3.72, V0 + 0.03); B.plane(sign, 2.26, 1.38, 2.55, 3.72, V0 + 0.055, 0);
+  const plate = room(makeCanvasTex(512, 256, (c, w, h) => { c.fillStyle = '#e4e4e1'; c.fillRect(0, 0, w, h); c.fillStyle = '#222326'; c.fillRect(120, 26, 272, 130); tx(c, 'DC', w / 2 + 60, 94, '900 112px Arial, sans-serif', '#e4e4e1'); tx(c, 'DEVELOPMENT CENTRE', w / 2, 204, 'bold 36px Arial, sans-serif', '#3a3b3e'); }), { day: 0.18, lit: 0.42 });
+  B.plane(plate, 2, 1, 10.2, 3.75, V0 + 0.04, 0);
+  roll(6, V0, 1, 2.5, 1, 2.45); B.box(C.steel, 2.5, 0.05, 0.3, 6, 1, V0 + 0.14); B.box(C.white, 0.95, 2.12, 0.05, 10, 1.2, V0 + 0.03); B.box(C.steel, 0.82, 2, 0.03, 10, 1.16, V0 + 0.06);
+  for (const [a, b] of [[2.9, 5.1], [5.5, 7.4]]) { for (const u of [a, b]) B.rod(C.steel, [u, F0, V0 + 1.5], [u, 1.05, V0 + 1.5], 0.025, 6); for (const y of [0.62, 1.05]) B.rod(C.steel, [a, y, V0 + 1.5], [b, y, V0 + 1.5], 0.025, 6); }
+  // painted columns; the two before the counter wall carry fans
+  for (const u of [-4.4, 8.6]) for (const v of [-4.8, 4.8]) {
+    B.box(C.pillarMat, 0.46, top(u) - F0, 0.46, u, (top(u) + F0) / 2, v); B.box(C.beamMat, 0.54, 0.14, 0.54, u, F0 + 0.07, v);
+    C.fans(B, u, v, [[-1, 0, 3.15], [1, 0, 3.05], [0, v < 0 ? 1 : -1, 2.75]]);
+  }
+  for (const v of [V0 + 0.2, V1 - 0.2]) for (const u of [-4.4, 8.6]) B.box(C.pillarMat, 0.46, top(u) - F0, 0.3, u, (top(u) + F0) / 2, v);
+  // wooden tables with parcels
+  const card = std({ color: 0xa98457 }), tape = std({ color: 0xd9c8a2 });
+  for (const [u, v, ry] of [[-2.9, -6.4, 0.06], [-5.9, -5.4, 1.5]]) {
+    const at = (a, b) => [u + a * Math.cos(ry) + b * Math.sin(ry), v - a * Math.sin(ry) + b * Math.cos(ry)];
+    B.box(C.wood, 1.9, 0.05, 0.75, u, 0.9, v, 0, ry); for (const [a, b] of [[-0.85, -0.3], [0.85, -0.3], [-0.85, 0.3], [0.85, 0.3]]) { const [x, z] = at(a, b); B.box(C.wood, 0.08, 0.74, 0.08, x, 0.52, z, 0, ry); }
+    for (const [a, b, w, h, d] of [[-0.6, 0, 0.42, 0.3, 0.34], [-0.1, 0.1, 0.34, 0.2, 0.26], [0.55, -0.08, 0.46, 0.34, 0.38]]) { const [x, z] = at(a, b); B.box(card, w, h, d, x, 0.925 + h / 2, z, 0, ry + a); B.box(tape, w + 0.01, h + 0.01, 0.05, x, 0.925 + h / 2, z, 0, ry + a); }
+  }
+  light(0.6, 4.4, -3.5);
+  // a short queue at the hatch
+  for (const [k, u, v, ry] of [['male', 1.5, -7.9, Math.PI], ['female', 2.5, -8, Math.PI - 0.2], ['male', 1.9, -6.7, Math.PI + 0.25], ['male', -1.3, -6.9, 2.2]]) visitor(k, u, F0, v, ry);
+}
+
 // Bizz Mall: one floor, a verandah all round, the middle of the roof raised like the one of the cafeteria
-function buildMall(M, W, wall, S, post, makeBatch) {
+function buildMall(M, W, wall, S, post, makeBatch, hall) {
   const kit = makeKit(makeBatch(), M, wall, M.brightRedRoof), B = kit.B, I = frame(0, 0, 0), white = M.whiteWall, E = 3.9, T = 7.05;
   const { face, strip, level, pane } = facade(kit, M, W, wall, E, 1), P = poster(kit, post, S);
-  for (const [a, b, c, d, du, dv] of [[-13.9, -18.4, -13.9, 18.4, -1, 0], [13.9, -18.4, 13.9, 18.4, 1, 0], [-13.9, 18.4, 13.9, 18.4, 0, 1], [-13.9, -18.4, 13.9, -18.4, 0, -1]]) {
+  face(wall, 13.9, WAY[0], 13.9, WAY[1], WAY_H, E, 1, 0);
+  for (const [a, b, c, d, du, dv] of [[-13.9, -18.4, -13.9, 18.4, -1, 0], [13.9, -18.4, 13.9, WAY[0], 1, 0], [13.9, WAY[1], 13.9, 18.4, 1, 0], [-13.9, 18.4, 13.9, 18.4, 0, 1], [-13.9, -18.4, 13.9, -18.4, 0, -1]]) {
     face(wall, a, b, c, d, 0, E, du, dv); strip(M.terracottaWall, a, b, c, d, 0.14, 0.95, du, dv, 0.03);
   }
   for (const [a, b, c, d, du, dv] of [[-17.25, -21.5, -17.25, 21.5, -1, 0], [17.25, -21.5, 17.25, 21.5, 1, 0], [-17.25, 21.5, 17.25, 21.5, 0, 1], [-17.25, -21.5, 17.25, -21.5, 0, -1]]) strip(white, a, b, c, d, E - 0.16, E + 0.08, du, dv, 0.03, 0.05);
   B.hip(M.brightRedRoof, 34.5, 43, 16.8, 25.2, E + 0.05, T);
-  level(M.roofUnder, -17.2, 17.2, -21.45, 21.45, E - 0.12, -1);
+  for (const e of [-1, 1]) { level(M.roofUnder, e > 0 ? 13.9 : -17.2, e > 0 ? 17.2 : -13.9, -21.45, 21.45, E - 0.12, -1); level(M.roofUnder, -13.9, 13.9, e > 0 ? 18.4 : -21.45, e > 0 ? 21.45 : -18.4, E - 0.12, -1); }
   for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) B.bar(M.redFascia, [u * 17.25, E + 0.08, v * 21.5], [u * 8.4, T + 0.03, v * 12.6], 0.13);
   for (const [a, b, c, d, du, dv] of [[-8.4, -12.6, -8.4, 12.6, -1, 0], [8.4, -12.6, 8.4, 12.6, 1, 0], [-8.4, 12.6, 8.4, 12.6, 0, 1], [-8.4, -12.6, 8.4, -12.6, 0, -1]]) {
     const y = T - 0.3, L = Math.hypot(c - a, d - b);
@@ -242,14 +321,16 @@ function buildMall(M, W, wall, S, post, makeBatch) {
   const shutter = (v, y0, y1, w = 3.4) => B.box(M.shutter, 0.08, y1 - y0, w, X + 0.05, (y0 + y1) / 2, v);
   for (let i = 0; i <= 8; i++) B.box(i % 2 ? white : M.peachWall, 0.16, E - 0.14, 0.34, X + 0.06, E / 2 + 0.07, -18.2 + i * 4.55);
   for (const v of [-15.9, -6.8, 6.8]) shutter(v, 0.14, 2.8);
-  for (const v of [-11.4, -2.3, 2.3]) {
+  for (const v of [-11.4, 2.3]) {
     B.box(white, 0.06, 2.6, 3.5, X + 0.03, 1.44, v);
     for (const s of [-1.27, -0.42, 0.42, 1.27]) B.box(M.glass, 0.05, 2.36, 0.78, X + 0.08, 1.4, v + s);
   }
-  // parcel counter: rolled-up shutter, dark opening, tiled counter on brackets
-  B.box(M.concreteDark, 0.05, 1.35, 3.3, X + 0.04, 1.9, 11.4); shutter(11.4, 2.35, 2.85); B.box(M.tileFloor, 0.62, 0.07, 3.5, X + 0.32, 1.16, 11.4);
-  for (const v of [10.1, 11.4, 12.7]) B.box(M.steelDark, 0.44, 0.3, 0.05, X + 0.24, 0.98, v);
-  P('parcel', X + 0.12, 11.4, 1, 0, 3.4, 0.54, 3);
+  // way into the hall with the parcel counter (where it is, is an estimate)
+  for (const v of WAY) B.box(white, 0.34, WAY_H, 0.12, X - 0.08, WAY_H / 2, v);
+  B.box(white, 0.34, 0.12, WAY[1] - WAY[0] + 0.12, X - 0.08, WAY_H, (WAY[0] + WAY[1]) / 2);
+  P('parcel', X + 0.12, (WAY[0] + WAY[1]) / 2, 1, 0, 3.2, 0.52, WAY_H + 0.12);
+  parcelHall(kit, M, hall);
+  shutter(11.4, 0.14, 2.8);
   shutter(16, 0.14, 2.8);                                                        // the real laundry (Coop Dobi) stands on the SW edge of the car park
   for (const v of [-9, 0, 9, 16]) B.box(M.lampTube, 0.12, 0.05, 1.2, 15.2, E - 0.16, v);
   return kit;
@@ -264,7 +345,7 @@ const addParts = (g, parts, key) => {                                           
 };
 
 const nearShedLot = (x, z) => [...SHEDLOT, FORE].some((p) => inPoly(p, x, z)) || (([u, v]) => u > -44 && u < 43 && Math.abs(v) < 4.4 && (v > 0 || (u > -1.5 && u < 13)) && Math.abs(v) > 2)(SIDE.inv(x, z));
-export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, addParkedCar, addWalkwaySegment, addGlowPool }) {
+export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addGlowPool, addNightLight }) {
   const S = signs(makeCanvasTex), post = new THREE.MeshStandardMaterial({ map: S.map, roughness: 0.6 });
   patch(post, { kind: K.GENERIC });
   for (const b of [...BLOCKS, BIZZ]) {
@@ -273,7 +354,8 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ad
     let own = null;
     node.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) own ??= m; });
     node.clear();                                                                   // the node stays: picking and labels look it up
-    const kit = b === BIZZ ? buildMall(M, W, own, S, post, makeBatch) : buildBlock(M, W, own, b.shop, S, post, makeBatch), g = new THREE.Group();
+    const g = new THREE.Group(), visitor = (kind, u, y, v, ry) => addVisitor(g, `PROTO_student_${kind}`, u, y, v, ry);
+    const kit = b === BIZZ ? buildMall(M, W, own, S, post, makeBatch, { makeCanvasTex, makeCafeKit, patch, K, visitor, light: (x, y, z) => addNightLight(g, x, y, z, 14, 26, 0xfff0d6) }) : buildBlock(M, W, own, b.shop, S, post, makeBatch);
     g.name = `V16_Kamsis_${b.k.slice(4)}`;
     g.position.set(b.at[0], 0, b.at[1]); g.rotation.y = b.F.ry;
     kit.B.flush(g, b.k, [M.roofUnder, M.screed, M.concrete, M.tileFloor, M.lampTube, post, ...W.mats]);

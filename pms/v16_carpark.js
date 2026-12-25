@@ -39,6 +39,25 @@ export function kerbLine(B, M, line, h = 0.24) {
     for (let j = 0; j < m; j++) B.box(k++ % 2 ? M.steelDark : M.whiteWall, L / m, h, 0.22, x + dx * (j + 0.5) / m, h / 2, z + dz * (j + 0.5) / m, 0, Math.atan2(-dz, dx));
   }
 }
+// small part modelled in Blender (data/hep.glb, one collection each): gives a function that adds a copy to the batch, or null without the model
+export function kitPart(root, name, B, mats, other) {
+  const kit = root.userData.v16Hep, node = kit?.getObjectByName(name), list = [];
+  if (!node) return null;
+  kit.updateMatrixWorld(true);
+  const home = kit.matrixWorld.clone().invert();                                 // the HEP building may have moved its file already
+  node.traverse((o) => {
+    if (!o.isMesh) return;
+    const t = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(home.clone().multiply(o.matrixWorld)), p = t.attributes.position, q = t.attributes.normal, c = p.count;
+    const pos = new Float32Array(c * 3), nor = new Float32Array(c * 3), uv = new Float32Array(c * 2), geo = new THREE.BufferGeometry();
+    for (let i = 0; i < c; i++) { pos.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3); nor.set([q.getX(i), q.getY(i), q.getZ(i)], i * 3); uv.set([p.getX(i) * 0.4, p.getY(i) * 0.4], i * 2); }
+    for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, n));
+    list.push([mats[o.material.name.replace(/^[A-Z]+_/, '')] || other, geo]);
+  });
+  return (x, y, z, ry = 0, sc = 1, sy = sc) => {
+    const m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(sc, sy, sc)).setPosition(x, y, z);
+    for (const [mat, geo] of list) B.put(mat, geo.clone(), m);
+  };
+}
 // Trees and cars that stood on the grass where the lots and the fence are now
 export function placeCarParkProps(S, buf) {
   const to = [[-55.9, 32.7, -82, 47], [-45.9, 32, -62, 50.5], [-74.9, 32.3, -76, 38.5], [-93.2, 33.5, -88, 45.5],
@@ -249,8 +268,9 @@ export function placeGardenProps(S, buf) {
       const o = pInfo.offset + i * S.stride, x = buf[o], z = buf[o + 2];
       if (buf[o + 1] < -5) continue;
       if (kind === 'PROTO_wakaf_gazebo' && (x < 85 && z > -40 && z < 180)) { buf[o + 1] = -40; continue; }
+      if (kind === 'PROTO_shrub' && x > -33 && x < -26 && z > 26 && z < 33) { buf[o + 1] = -40; continue; }       // stood in the way to the jetty
       if ((kind === 'PROTO_riprap_rock' || kind === 'PROTO_lake_lamp_post') && x < -88 && z < -58) { buf[o + 1] = -40; continue; }
-      if (kind === 'PROTO_riprap_rock' && x > 45.5 && x < 64 && z > 167 && z < 179) { buf[o + 1] = -40; continue; }
+      if (kind === 'PROTO_riprap_rock' && x > -88) { buf[o + 1] = -40; continue; }    // no row of stones along the lake in any photo, only one heap (dressLake)
       if (kind === 'PROTO_coconut_palm' && x > 42 && x < 46 && z > 124 && z < 128) { [buf[o], buf[o + 2]] = [46.8, 127.6]; continue; }
       if (inPoly(PI_SE_LOT, x, z) || (kind === 'PROTO_shrub' && x > 54 && x < 84 && z > 116 && z < 144)) { buf[o + 1] = -40; continue; }
       if (kind === 'TREE_Broadleaf' && x > 69 && x < 74 && z > 142 && z < 147) { [buf[o], buf[o + 2]] = [79.8, 145.2]; continue; }
@@ -413,10 +433,93 @@ export function buildPonds(root, M, { eachTriangle }) {
   pg.add(makeBankRing(LAKE_TAIL_RIM, LAKE_TAIL_FOOT, 0.085, -0.85, LAKE_TAIL_RIM.length - 1));   // no bank between B and A: open water
   pg.add(makeFlatPoly([...LAKE_TAIL_RIM, ...LAKE_WEST], -0.95, basinMat, 'V16_Lake_Basin'));
   root.add(pg);
+  return bankMat;
 }
 
+// Shore of Tasik PMS from the owner's photos: a sloping grass bank with a wavy water line, long grass at the water on the road side, low tufts opposite,
+// water plants beside the jetty, one heap of boulders, the guard rail of the lake road, drains beside the jetty, worn soil. Exact places are estimates.
+const LAKE_ROAD = [[-97.04, -26.69], [-97.83, 2.62], [-97.83, 32.31], [-94.99, 49.6], [-94.3, 53.81], [-89.57, 69.83], [-83.67, 86.24], [-68.33, 106.56], [-63.22, 111.83], [-47.3, 128.18], [-43.65, 131.94], [-34.88, 140.95], [-2.62, 166.75]];
+const RAIL_GAPS = [[-94.5, 9.5, 3.2], [-92, 50.5, 3.6], [-41, 130, 3.2]];           // ways through to the lake path: x, z, radius
+const LAKE_SOIL = [[-28.9, 29.3, 1.7, 1.0, 0.9], [-38.5, 128.2, 4.6, 1.1, 0.72], [-17.5, 144.8, 5.2, 1.0, 0.63], [-55.2, 108.6, 3.4, 0.9, 0.85], [-90.2, -8, 1.3, 3.2, 0], [-90.4, 24, 1.2, 2.6, 0.1]];   // x, z, half sizes, turn
+const JETTY = { x: -9.16, z: 4.92, dx: -0.521, dz: 0.8536 };                      // axis of the jetty (fixJPH)
+function dressLake(root, M, patch, K, B, bankMat) {
+  const ring = [...LAKE_TAIL_RIM, ...LAKE_WEST], n0 = ring.length, pts = [], road = [], g = new THREE.Group();
+  g.name = 'V16_Lake_Shore';
+  let k = 5; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < n0; i++) {
+    const [a, b] = ring[i], [c, d] = ring[(i + 1) % n0], m = Math.max(1, Math.round(Math.hypot(c - a, d - b) / 1.15));
+    for (let j = 0; j < m; j++) { pts.push([a + (c - a) * j / m, b + (d - b) * j / m]); road.push(i > 5 && i < 18); }      // road side: from corner B to the north-west tip
+  }
+  const n = pts.length, at = (i) => pts[(i % n + n) % n];
+  const inside = (x, z) => {                                                       // metres from the old rim, + = over the water
+    let best = 1e9;
+    for (let i = 0; i < n0; i++) { const [a, b] = ring[i], [c, d] = ring[(i + 1) % n0], ex = c - a, ez = d - b, t = Math.min(1, Math.max(0, ((x - a) * ex + (z - b) * ez) / (ex * ex + ez * ez))); best = Math.min(best, Math.hypot(x - a - ex * t, z - b - ez * t)); }
+    return inPoly(ring, x, z) ? best : -best;
+  };
+  const wave = (i) => { const t = i / n * Math.PI * 2; return Math.sin(t * 31 + 1) * 0.28 + Math.sin(t * 73 + 2) * 0.22 + Math.sin(t * 131) * 0.12; };
+  const soft = pts.map((_, i) => { let x = 0, z = 0, w = 0; for (let j = -9; j <= 9; j++) { const e = Math.exp(-j * j / 30), p = at(i + j); x += p[0] * e; z += p[1] * e; w += e; } return [x / w, z / w]; });
+  const foot = soft.map(([x, z], i) => {
+    const a = soft[(i + n - 2) % n], b = soft[(i + 2) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+    if (inside(x + nx * 2.5, z + nz * 2.5) < inside(x - nx * 2.5, z - nz * 2.5)) { nx = -nx; nz = -nz; }
+    let d = 2.35 + wave(i); while (d < 9 && inside(x + nx * d, z + nz * d) < 1.95) d += 0.2;
+    return [x + nx * d, z + nz * d, nx, nz];
+  });
+  const pos = [], uv = [], idx = [], rows = [[0, 0.083], [0.42, -0.07], [0.8, -0.27], [1, -0.43], [1.3, -0.72]];
+  for (let i = 0; i < n; i++) for (const [t, y] of rows) { const x = pts[i][0] + (foot[i][0] - pts[i][0]) * t, z = pts[i][1] + (foot[i][1] - pts[i][1]) * t; pos.push(x, y, z); uv.push(x * 0.2, z * 0.2); }
+  const R = rows.length, up = polyArea(ring) > 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < R - 1; j++) { const a = i * R + j, b = ((i + 1) % n) * R + j; idx.push(...(up ? [a, b, a + 1, b, b + 1, a + 1] : [a, a + 1, b, b, a + 1, b + 1])); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+  const bank = new THREE.Mesh(geo, bankMat); bank.name = 'V16_Lake_Bank'; bank.receiveShadow = true; g.add(bank);
+
+  const mk = (o, p) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }); patch(m, { kind: K.GENERIC, ...p }); return m; }, flat = [];
+  const soil = mk({ color: 0xc08f62, roughness: 1 });
+  for (const [x, z, a, b, ry] of LAKE_SOIL) {
+    const s = new THREE.Shape(Array.from({ length: 22 }, (_, i) => { const t = i / 11 * Math.PI, r = 0.72 + rnd() * 0.42; return new THREE.Vector2(Math.cos(t) * a * r, Math.sin(t) * b * r); }));
+    B.put(soil, new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(-ry).translate(x, 0.105, z));
+  }
+  if (root.userData.v16Hep?.getObjectByName('LAKE_Reed')) {
+    const mats = { Reed: mk({ color: 0x56752c, side: THREE.DoubleSide }), Dry: mk({ color: 0x9c8d52, side: THREE.DoubleSide }), Weed: mk({ color: 0x5f7e36, side: THREE.DoubleSide, roughness: 0.7 }), Steel: mk({ color: 0xb9bcb8, roughness: 0.6, metalness: 0.05 }),
+      Rock: mk({ color: 0xb5a78e }, { s: 'concrete' }), Concrete: M.concrete, Dark: mk({ color: 0x3a372f }) };
+    const part = (name) => kitPart(root, 'LAKE_' + name, B, mats, M.concrete);
+    const reed = part('Reed'), tuft = part('ReedB'), weed = part('Weed'), rail = part('Rail'), rocks = part('Rocks'), drain = part('Drain');
+    const off = (x, z) => { const a = x - JETTY.x, b = z - JETTY.z, d = a * JETTY.dx + b * JETTY.dz; return [d, a * JETTY.dz - b * JETTY.dx]; };   // along the jetty, across it (+ = left when looking at the lake)
+    for (let i = 0; i < n; i++) {
+      const [fx, fz, nx, nz] = foot[i], [d, c] = off(fx, fz);
+      if ((Math.abs(c) < 4.6 && d < 46) || Math.hypot(fx + 71.5, fz - 55.6) < 5.6) continue;
+      const t = i / n * Math.PI * 2, thick = Math.sin(t * 17 + 0.6) + Math.sin(t * 41 + 2) * 0.7;
+      const spot = (o) => [fx - nx * o + (rnd() - 0.5) * 0.9, fz - nz * o + (rnd() - 0.5) * 0.9];
+      if (road[i]) {
+        if (thick < -0.25) { if (rnd() < 0.35) { const [x, z] = spot(0.1); tuft(x, -0.42, z, rnd() * 6.28, 0.8 + rnd() * 0.5); } continue; }
+        const [x, z] = spot(0.05); reed(x, -0.44, z, rnd() * 6.28, 0.75 + rnd() * 0.55);
+        if (rnd() < 0.75) { const [u, v] = spot(0.35); tuft(u, -0.36, v, rnd() * 6.28, 0.9 + rnd() * 0.7); }
+        if (thick > 0.9 && rnd() < 0.4) { const [u, v] = spot(-1.1); weed(u, -0.395, v, rnd() * 6.28, 0.5 + rnd() * 0.4); }
+      } else if (rnd() < 0.3) { const [x, z] = spot(0.15); tuft(x, -0.41, z, rnd() * 6.28, 0.7 + rnd() * 0.6); }
+    }
+    for (const [d, c, s] of [[35.4, 6.4, 1.1], [36.9, 5.2, 0.9], [37.4, 7.2, 1.2], [36.2, 8.9, 1], [34.3, 8.4, 0.9], [38.8, 6.1, 0.8]]) {      // plants in the water left of the jetty
+      const x = JETTY.x + JETTY.dx * d + JETTY.dz * c, z = JETTY.z + JETTY.dz * d - JETTY.dx * c;
+      if (inside(x, z) < 2.2) continue;
+      weed(x, -0.395, z, d * 3, s * 1.15); if (rnd() < 0.7) tuft(x + 0.3, -0.42, z, d, 0.7);
+    }
+    rocks(-71.6, -0.3, 55.7, Math.PI - 0.62, 1);
+    drain(JETTY.x, 0, JETTY.z, Math.atan2(JETTY.dx, JETTY.dz));
+    // guard rail: straight pieces of 4 m between the kerb and the drain, front towards the road
+    const line = LAKE_ROAD.map((p, i) => { const a = LAKE_ROAD[Math.max(0, i - 1)], b = LAKE_ROAD[Math.min(LAKE_ROAD.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] + (b[1] - a[1]) / L * 2.98, p[1] - (b[0] - a[0]) / L * 2.98]; });
+    let e = 1, t = 0, a = line[0];
+    const step = (len) => { while (e < line.length) { const [x0, z0] = line[e - 1], [x1, z1] = line[e], L = Math.hypot(x1 - x0, z1 - z0); if (t + len <= L) { t += len; return [x0 + (x1 - x0) * t / L, z0 + (z1 - z0) * t / L]; } len -= L - t; t = 0; e++; } return null; };
+    for (let b; (b = step(4)); a = b) {
+      const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+      if (RAIL_GAPS.every(([u, v, r]) => Math.hypot(x - u, z - v) > r)) rail(x, 0.08, z, Math.atan2(a[1] - b[1], b[0] - a[0]) + Math.PI);
+    }
+    flat.push(mats.Reed, mats.Dry, mats.Weed);
+  }
+  B.flush(g, '', [soil, ...flat]);
+  root.add(g);
+}
+const polyArea = (p) => p.reduce((s, [x, z], i) => { const [u, v] = p[(i + 1) % p.length]; return s + x * v - u * z; }, 0);
+
 export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle }) {
-  buildPonds(root, M, { eachTriangle });
+  dressLake(root, M, patch, K, makeBatch(), buildPonds(root, M, { eachTriangle }));
   const g = new THREE.Group(), B = makeBatch(), TOP = 0.22;
   g.name = 'V16_Garden';
   let paving = M.concreteLight;

@@ -5,6 +5,7 @@
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
 import { frame, eachTriangle } from 'pms/v16_quarters.js';
+import { kitPart } from 'pms/v16_carpark.js';
 
 const F = frame(-54.7, -68.05, 54.6);
 const L = 12.5, W = 6;                                                           // half the basin
@@ -47,15 +48,19 @@ export function buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlow
     const kit = makeKit(makeBatch(), M, M.creamWall, M.brightRedRoof), g = new THREE.Group();
     make(tools(kit), kit, g);
     g.name = name;
-    kit.B.flush(g, key, [M.roofUnder, own.deck, own.floor, own.mosaic, own.grate, own.signs, M.asphalt, M.concrete]);
+    kit.B.flush(g, key, [M.roofUnder, own.deck, own.floor, own.mosaic, own.grate, own.signs, own.letter, M.asphalt, M.concrete]);
     node.add(g);
   };
   part(pool, 'PLACE_Swimming_Pool', 'V16_Pool_Complex', (t, kit, g) => {
     basinAndDeck(t, M, own);
     longWing(t, M, own);
     canopy(t, M);
-    fence(t, M, own);
-    for (const u of [-9, -3.5, 2.5, 9, 14]) fanPalm(kit, own, u, 10.3);
+    fence(t, M, own, kitPart(root, 'POOL_Baluster', kit.B, { Cream: M.concreteLight }));
+    const palm = kitPart(root, 'POOL_FanPalm', kit.B, { Leaf: own.leaf, LeafY: own.leafY, Trunk: own.trunk });      // thick round heads, as on the site photo
+    for (const u of [-9, -3.5, 2.5, 9, 14]) {
+      if (!palm) { fanPalm(kit, own, u, 10.3); continue; }
+      const [x, z] = F.P(u, 10.3); kit.B.box(own.pier, 1.1, 0.16, 1.1, x, DECK + 0.06, z, 0, F.ry); palm(x, DECK, z, u * 1.7, 1.12 + 0.08 * Math.sin(u * 7));
+    }
     forecourt(t, M);
     for (const [u, v, r] of [[-9, -10, 5], [9, -10, 5], [1, -18.5, 5.5]]) { const [x, z] = F.P(u, v); addGlowPool(g, x, z, r, M, DECK + 0.03); }
   });
@@ -84,8 +89,8 @@ function materials(patch, K, makeCanvasTex) {
   // blue basin tiles
   const floor = rep(makeCanvasTex(256, 256, (g, w) => {
     const s = w / 8;
-    g.fillStyle = '#7fc3dc'; g.fillRect(0, 0, w, w);
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const n = r() * 18 - 9; g.fillStyle = `rgb(${52 + n},${150 + n},${198 + n})`; g.fillRect(i * s + 1, j * s + 1, s - 2, s - 2); }
+    g.fillStyle = '#4fa6d2'; g.fillRect(0, 0, w, w);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const n = r() * 18 - 9; g.fillStyle = `rgb(${24 + n},${128 + n},${200 + n})`; g.fillRect(i * s + 1, j * s + 1, s - 2, s - 2); }
   }));
   const mosaic = rep(makeCanvasTex(256, 64, (g, w, h) => {
     g.fillStyle = '#aebfd0'; g.fillRect(0, 0, w, h);
@@ -121,7 +126,7 @@ function materials(patch, K, makeCanvasTex) {
     deck: mk(deck, 0xffffff, 0.75), floor: mk(floor, 0xffffff, 0.35), mosaic: mk(mosaic, 0xffffff, 0.4), grate: mk(grate, 0xffffff, 0.7),
     sheet: mk(sheet, 0xffffff, 0.6), signs: mk(signs, 0xffffff, 0.75), mural: mk(mural, 0xffffff, 0.78),
     pier: mk(null, 0xb27a63, 0.85), panel: mk(null, 0xd9c8a4, 0.86), vent: mk(null, 0x54302a, 0.6, [0.11, 0, 0, 0]),
-    leaf: mk(null, 0x72882f, 0.8, [0, 0, 0.055, 0], { side: THREE.DoubleSide }), trunk: mk(null, 0x6d5a45, 0.95),
+    leaf: mk(null, 0x72882f, 0.8, [0, 0, 0.055, 0], { side: THREE.DoubleSide }), leafY: mk(null, 0xb09a3a, 0.8, [0, 0, 0.055, 0], { side: THREE.DoubleSide }), letter: mk(null, 0x8fe3ea, 0.35), trunk: mk(null, 0x6d5a45, 0.95),
   };
 }
 
@@ -141,8 +146,13 @@ function tools(kit) {
   return { kit, M, B, pt, dir, box, flat, face, wall };
 }
 
+// big pale letters in the tiles of the basin, read from the building side. The photo shows a P and the start of the next letter: "PMS" is a guess
+const LETTERS = [[[0, 0, 0.9, 5.2], [0.9, 4.3, 3.1, 5.2], [2.2, 3.1, 3.1, 4.3], [0.9, 2.2, 3.1, 3.1]],
+  [[0, 0, 0.9, 5.2], [3, 0, 3.9, 5.2], [0.9, 3.9, 1.5, 5.2], [1.5, 2.6, 2.4, 4.4], [2.4, 3.9, 3, 5.2]],
+  [[0, 4.3, 3.1, 5.2], [0, 3.05, 0.9, 4.3], [0, 2.15, 3.1, 3.05], [2.2, 0.9, 3.1, 2.15], [0, 0, 3.1, 0.9]]];
 function basinAndDeck({ kit, pt, flat, face }, M, own) {
   flat(own.floor, -L, L, -W, W, 0.13, 2.4);
+  LETTERS.forEach((l, i) => { const u0 = [6.5, 1.95, -3.4][i]; for (const [a, b, c, d] of l) flat(own.letter, u0 - c, u0 - a, b - 2.6, d - 2.6, 0.138); });
   for (const s of [-1, 1]) {
     face(own.floor, [-L, s * W], [L, s * W], 0.13, DECK, 0, -s, [[0, 0], [10, 0], [10, 0.1], [0, 0.1]]);
     face(own.floor, [s * L, -W], [s * L, W], 0.13, DECK, -s, 0, [[0, 0], [5, 0], [5, 0.1], [0, 0.1]]);
@@ -295,7 +305,7 @@ function canopy({ kit, pt, dir, box, flat, B }, M) {
 }
 
 // wall round the open sides: cream panels between reddish piers, balusters and a rail on top; signs on the pool side
-function fence({ box, face, B, pt }, M, own) {
+function fence({ box, face, B, pt }, M, own, baluster) {
   const run = (a, b, alongU, signs) => {
     const len = Math.abs(alongU ? b[0] - a[0] : b[1] - a[1]), n = Math.round(len / 2.95), at = (s) => [lerp(a[0], b[0], s / len), lerp(a[1], b[1], s / len)];
     const put = (mat, l, h, d, s, y) => { const [u, v] = at(s); box(mat, alongU ? l : d, h, alongU ? d : l, u, y, v); };
@@ -304,7 +314,7 @@ function fence({ box, face, B, pt }, M, own) {
     for (let i = 0; i < n; i++) {
       const s0 = len * i / n, w = len / n;
       put(own.panel, w - 0.75, 0.82, 0.19, s0 + w / 2, 0.86);
-      for (let k = 1; k < 10; k++) { const [u, v] = at(s0 + 0.17 + (w - 0.34) * k / 10); B.rod(M.concreteLight, pt(u, v, 1.4), pt(u, v, 2.06), 0.062, 5); }
+      for (let k = 1; k < 10; k++) { const [u, v] = at(s0 + 0.17 + (w - 0.34) * k / 10); if (baluster) { const [x, , z] = pt(u, v, 0); baluster(x, 1.4, z); } else B.rod(M.concreteLight, pt(u, v, 1.4), pt(u, v, 2.06), 0.062, 5); }
       if (!signs) continue;
       const m = at(s0 + w / 2), t = i % 3, q = (o, id) => face(own.signs, [m[0] + o + 0.37, m[1] - 0.115], [m[0] + o - 0.37, m[1] - 0.115], 0.5, 1.24, 0, -1, [[id / 4, 0], [(id + 1) / 4, 0], [(id + 1) / 4, 1], [id / 4, 1]]);
       q(0.55, 3); q(-0.55, t);

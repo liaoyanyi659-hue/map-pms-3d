@@ -382,7 +382,7 @@ const skyU = {
 };
 function skyMaterial(env) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...skyU, uEnv: { value: env ? 1 : 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uEnvK: { value: 1 } },
+    uniforms: { ...skyU, uEnv: { value: env ? 1 : 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uEnvK: { value: 1 }, ...(env && { uGround: { value: new THREE.Color() } }) },
     defines: { PMS_CLOUD_LAYERS: IS_MOBILE ? 4 : 6 },
     vertexShader: SH.SKY_VERT, fragmentShader: SH.SKY_FRAG, side: THREE.BackSide, depthWrite: false,
   });
@@ -417,13 +417,15 @@ function sampleTimePreset(P, hour) {
   const A = P.times[k0], B = P.times[k1];
   let daz = B.sun[0] - A.sun[0];
   if (daz > 180) daz -= 360; else if (daz < -180) daz += 360;
+  // v16: lamps and rooms come on at dusk, not little by little from one in the afternoon
+  const on = k0 === 'NOON' ? THREE.MathUtils.smoothstep(hour, 17.7, h1) : f;
   const sun = [A.sun[0] + daz * f, A.sun[1] + (B.sun[1] - A.sun[1]) * f, A.sun[2] + (B.sun[2] - A.sun[2]) * f,
     lerpArr(A.sun[3], B.sun[3], f), A.sun[4] + (B.sun[4] - A.sun[4]) * f];
   const sky = A.sky.map((c, j) => lerpArr(c, B.sky[j], f));
   const hdri = [A.hdri[0] + (B.hdri[0] - A.hdri[0]) * f, lerpArr(A.hdri[1], B.hdri[1], f)];
   const clouds = [lerpArr(P.clouds[k0][0], P.clouds[k1][0], f), lerpArr(P.clouds[k0][1], P.clouds[k1][1], f)];
   return {
-    T: { sun, sky, hdri, windows: A.windows + (B.windows - A.windows) * f, lamps: A.lamps + (B.lamps - A.lamps) * f,
+    T: { sun, sky, hdri, windows: A.windows + (B.windows - A.windows) * on, lamps: A.lamps + (B.lamps - A.lamps) * on,
       exposure: A.exposure + (B.exposure - A.exposure) * f },
     clouds,
     nightMix: THREE.MathUtils.smoothstep(hour, 19.25, 20),
@@ -466,6 +468,9 @@ function setLook(skipPmrem) {
   skyU.uHor.value.setRGB(...skyc[0]); skyU.uMid.value.setRGB(...skyc[1]); skyU.uZen.value.setRGB(...skyc[2]);
   const gl = lumA(skyc[0]) * (.25 + .09 * daylight);
   skyU.uGround.value.setRGB(gl * 0.97, gl, gl * 0.86);   // v16: less green under the eaves
+  // v16: sunlit lawn, kerbs and walls opposite throw warm light back: walls in the shade are peach in every photo, not grey
+  const back = lumA(skyc[0]) * (.27 + .75 * clear);
+  envSky.material.uniforms.uGround.value.setRGB(back * 1.10, back * .96, back * .74);
   skyU.uSunCol.value.copy(sun.color).multiplyScalar(energy * W.sun / 3.6);
   skyU.uCloudLit.value.setRGB(...greyC(lit, W.grey * 0.8, 0.75));
   skyU.uCloudShade.value.setRGB(...greyC(shade, W.grey, 0.8));

@@ -555,7 +555,8 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
 if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny along the middle, damp patches
   vec3 c = diffuseColor.rgb * (.90 + .2 * pmsN(pW.xz * .35));
   float damp = smoothstep(.52, .8, pmsF(pW.xz * .23 + 5.));
-  c = mix(c, c * vec3(.60, .58, .54), damp * .7);
+  c = mix(c, vec3(.41, .325, .235), smoothstep(.42, .75, pmsF(pW.xz * .8 + 9.)) * .55);      // sandy brown where the top is worn
+  c = mix(c, c * vec3(.56, .50, .45), damp * .85);
   c = mix(c, vec3(.36, .33, .28), smoothstep(.6, .85, pmsF(pW.xz * .5 + 17.)) * .3);
   diffuseColor.rgb = c; pRough = mix(.74, .42, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.)));
 } else if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bond, red bands (uCA) on grey (uCB)
@@ -694,7 +695,7 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
   #endif
 #endif
 #ifdef PMS_MIRROR
-  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.021,.14,.14),.78);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.058, .062, .040), .80);
 #endif
 pEmit += vec3(.02, .62, .50) * uSel * (.085 + .024 * sin(uTime * 2.));
 diffuseColor.rgb *= 1. - .38 * pWetF - .2 * pPud;

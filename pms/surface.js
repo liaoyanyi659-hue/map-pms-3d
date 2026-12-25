@@ -15,7 +15,7 @@ for (const kind of maps.keys()) {
 // v16 close-up surfaces for everything that used to be one flat colour. Each picture packs R,G = bump, B = tone.
 // [file, metres per tile, tone, bump, weathering]
 export const SURF = {
-  plaster: ['surf_plaster', 2.3, .12, .6, 1], render: ['surf_plaster', 2.3, .13, .7, .35],
+  plaster: ['surf_plaster', 2.3, .12, .6, .55], render: ['surf_plaster', 2.3, .13, .7, .35],
   facade: ['surf_plaster', 2.3, .13, .65, 0],
   concrete: ['surf_concrete', 2.6, .30, .6, .8], screed: ['surf_screed', 2.4, .34, .55, 0],
   metal: ['surf_metal', 1.5, .10, .35, 0], aggregate: ['surf_aggregate', 1.15, .34, .5, 0],
