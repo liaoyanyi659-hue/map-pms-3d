@@ -263,27 +263,30 @@ export function upgradeAllCampusPrototypes(protoRoot) {
 // Small things of data/kamsis.glb (PROPS_*: hydrants, notice boards, fire extinguishers, pots, covers ...). `list` = `things` of data/scene.json:
 // kind -> [x, z, height, turn, size]. All that stand in one square of 90 m become one mesh with one material; app.js hides it when it is far away
 export function placeThings(root, list) {
-  const kinds = new Map(), cells = new Map(), v = new THREE.Vector3(), g = new THREE.Group();
+  const kinds = new Map(), cells = new Map(), v = new THREE.Vector3(), g = new THREE.Group(), soft = root.userData.v16Soft;
   for (const p of root.userData.v16Things || []) { if (!kinds.has(p.geometry.name)) kinds.set(p.geometry.name, []); kinds.get(p.geometry.name).push(p); }
   for (const [kind, rows] of Object.entries(list || {})) for (const [x, z, y, turn, size = 1] of rows) for (const { geometry, material } of kinds.get(kind) || []) {
     const { position, normal, color } = geometry.attributes, ix = geometry.index, n = (ix || position).count, c = Math.cos(turn), s = Math.sin(turn);
-    const id = `${Math.round(x / 90)},${Math.round(z / 90)},${material.name}`;
-    if (!cells.has(id)) cells.set(id, { material, p: [], n: [], c: [] });
+    const rim = soft && kind === 'puddle' && !/Wet/.test(material.name);                // the damp ground round a puddle fades out
+    const id = `${Math.round(x / 90)},${Math.round(z / 90)},${rim ? 'rim' : material.name}`;
+    if (!cells.has(id)) cells.set(id, { material: rim ? soft : material, p: [], n: [], c: [] });
     const to = cells.get(id);
     for (let t = 0; t < n; t++) {
       const i = ix ? ix.getX(t) : t;
-      v.fromBufferAttribute(position, i); to.p.push(x + (v.x * c + v.z * s) * size, y + v.y * size, z + (v.z * c - v.x * s) * size);
+      v.fromBufferAttribute(position, i);
+      if (rim) { const out = v.y < 0.007; to.c.push(0.045, 0.042, 0.039, out ? 0 : 0.8); if (out) { v.x *= 1.3; v.z *= 1.3; } }
+      to.p.push(x + (v.x * c + v.z * s) * size, y + v.y * size, z + (v.z * c - v.x * s) * size);
       v.fromBufferAttribute(normal, i); to.n.push(v.x * c + v.z * s, v.y, v.z * c - v.x * s);
-      to.c.push(color.getX(i), color.getY(i), color.getZ(i));
+      if (!rim) to.c.push(color.getX(i), color.getY(i), color.getZ(i));
     }
   }
   g.name = 'V16_Things';
   for (const { material, p, n, c } of cells.values()) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3 * 2), 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3 * 2), 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, material === soft ? 4 : 3));
     const m = new THREE.Mesh(geo, material);
-    m.name = 'V16_Things_cell'; m.userData.things = true; m.castShadow = !/Wet/.test(material.name); m.receiveShadow = true;
+    m.name = 'V16_Things_cell'; m.userData.things = true; m.castShadow = !/Wet/.test(material.name) && material !== soft; m.receiveShadow = true;
     g.add(m);
   }
   root.add(g);

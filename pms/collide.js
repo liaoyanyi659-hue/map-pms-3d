@@ -236,7 +236,8 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
     }
     if (x0 > x1) continue;
     for (let i = 0; i < near[0].instanceMatrix.count; i++) {
-      near[0].getMatrixAt(i, M);
+      const H = near[0].userData.hidden?.get(i);                // a student drawn in full detail just now (app.js updateCloseUp)
+      if (H) M.copy(H); else near[0].getMatrixAt(i, M);
       const y = M.elements[13];
       if (y < -1 || y > 1) continue;
       const src = sources.push({ im: near[0], i }) - 1;

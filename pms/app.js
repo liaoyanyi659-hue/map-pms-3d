@@ -275,6 +275,13 @@ function prepMaterial(m, instanced) {
     m.onBeforeCompile = (sh) => {
       base(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(1.);\n#ifdef USE_COLOR_ALPHA\nvColor *= color;\n#elif defined(USE_COLOR)\nvColor.rgb *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));\n#endif' + (car ? '\nvGloss = 1. - uv.y;' : ''));
+      if (!car) {                              // skin, scarf, trousers and pattern differ from person to person
+        sh.vertexShader = sh.vertexShader.replace('vColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));', 'vWho = fract(sin(dot(instanceColor.rgb, vec3(127.1, 311.7, 74.7))) * 4375.85); vCode = floor(uv.x * 8. + .5); vRest = position; vColor.rgb *= pmsPerson(vCode, instanceColor.rgb);')
+          .replace('#include <common>', '#include <common>\n' + SH.VERT_PEOPLE_DECL);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + SH.FRAG_PEOPLE_DECL).replace('#include <color_fragment>', '#include <color_fragment>\n//people')
+          .replace('#include <metalnessmap_fragment>', SH.FRAG_PEOPLE_ROUGH + '\n#include <metalnessmap_fragment>').replace('#include <aomap_fragment>', SH.FRAG_PEOPLE_SKIN + '\n#include <aomap_fragment>')
+          .replace(SH.FRAG_COLOR, SH.FRAG_COLOR + SH.FRAG_PEOPLE);
+      }
       if (step) {                             // uv.y tells the limb; it swings by the walker's own step (walk.js createWalkers)
         sh.uniforms.uWalk = step;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + SH.VERT_STEP_DECL)
@@ -293,6 +300,11 @@ function prepMaterial(m, instanced) {
 }
 
 // ---------------------------------------------------------------- loading
+function modelLoader() {
+  const loader = new GLTFLoader(), draco = new DRACOLoader().setDecoderPath({js:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'),wasm:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm')});
+  loader.setDRACOLoader(draco);
+  return { loader, draco };
+}
 async function fetchBuf(url, onProg) {
   const res = await fetch(asset(url));
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
@@ -570,7 +582,7 @@ function radialTex(stops) {
   return t;
 }
 const lampFx = {
-  pools: null, glow: null,
+  pools: null, glow: null, slopes: [],
   build(heads) {
     const n = heads.length;
     const poolMat = new THREE.MeshBasicMaterial({
@@ -578,11 +590,32 @@ const lampFx = {
       color: new THREE.Color(1, 0.88, 0.7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
-    this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, n);
+    const banks = campusRoot?.userData.v16Banks || [], flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), at = new THREE.Vector3();
+    for (const b of banks) b.computeBoundingBox();
+    const byBank = (h) => banks.filter((b) => b.boundingBox.distanceToPoint(at.set(h.x, 0.5, h.z)) < (h.pool || 20) / 2);
+    this.pools = new THREE.InstancedMesh(flat, poolMat, n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     heads.forEach((h, i) => this.pools.setMatrixAt(i, m.compose(new THREE.Vector3(h.x, 0.3, h.z), q,
       s.set(h.pool || 20, 1, h.pool || 20))));
     this.pools.computeBoundingSphere();
+    const slopeMat = this.slopeMat = poolMat.clone();                    // drawn only above the flat pool, so the two meet without a seam
+    slopeMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBankY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBankY = position.y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBankY;').replace('#include <map_fragment>', 'if (vBankY < .3) discard;\n#include <map_fragment>');
+    };
+    const evenMat = this.evenMat = poolMat.clone(); evenMat.polygonOffset = false;      // beside a bank the flat pool must end exactly where the slope comes through
+    heads.forEach((h, i) => {                                            // the flat pool stops at a slope: the part above it gets the same light
+      const near = byBank(h); if (!near.length) return;
+      const even = new THREE.Mesh(flat, evenMat); this.pools.getMatrixAt(i, even.matrix); even.matrixAutoUpdate = false; even.renderOrder = 2; even.visible = false; this.slopes.push(even); scene.add(even);
+      this.pools.setMatrixAt(i, m.makeScale(0, 0, 0));
+      for (const bank of near) {
+        const p = bank.attributes.position, w = h.pool || 20;
+        const uv = new Float32Array(p.count * 2);
+        for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) - h.x) / w + 0.5; uv[i * 2 + 1] = 0.5 - (p.getZ(i) - h.z) / w; }
+        const cover = new THREE.BufferGeometry(); cover.setAttribute('position', p); cover.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); cover.setIndex(bank.index);
+        const top = new THREE.Mesh(cover, slopeMat); top.renderOrder = 2; top.visible = false; this.slopes.push(top); scene.add(top);
+      }
+    });
     const g = new THREE.BufferGeometry().setFromPoints(heads);
     this.glow = new THREE.Points(g, new THREE.PointsMaterial({
       size: 5, map: radialTex([[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,240,210,.8)'], [1, 'rgba(255,220,170,0)']]),
@@ -593,8 +626,8 @@ const lampFx = {
   },
   set(k) {
     if (!this.pools) return;
-    this.pools.visible = this.glow.visible = k > 0;
-    this.pools.material.opacity = 0.75 * k;
+    this.pools.visible = this.glow.visible = k > 0; for (const m of this.slopes) m.visible = k > 0;
+    this.pools.material.opacity = this.slopeMat.opacity = this.evenMat.opacity = 0.75 * k;
     this.glow.material.opacity = k;
   },
 };
@@ -902,6 +935,7 @@ function setupInstances(protoRoot, buf) {
       for (const { geo, mat, far } of shapes.length ? [shapes[shapeOf(ids[0])]] : parts) {
         for (const [g, list] of [[geo, cell.near], ...(far ? [[far, cell.far]] : [])]) {
           const im = new THREE.InstancedMesh(g, mat, ids.length);
+          if (g === geo && PEOPLE.test(name) && buf.length) closeUp.spots.push(...ids.map((i, j) => ({ im, j, cell, key: shapeKey(name, shapeOf(ids[0])), x: buf[info.offset + i * S.stride], y: buf[info.offset + i * S.stride + 1], z: buf[info.offset + i * S.stride + 2] })));
           ids.forEach((i, j) => {
             const o = info.offset + i * S.stride;
             pos.set(buf[o], buf[o + 1], buf[o + 2]);
@@ -918,7 +952,7 @@ function setupInstances(protoRoot, buf) {
               col.setHex(S.looks?.[name]?.[i]?.paint ?? c[Math.floor(rnd(i, 'c') * c.length)]);
             } else if (PEOPLE.test(name)) {
               const c = STUDENT_SHIRTS[Math.floor(rnd(i, 's') * STUDENT_SHIRTS.length)];
-              col.setRGB(c[0], c[1], c[2]);
+              col.setRGB(c[0], c[1], c[2]).multiplyScalar(0.93 + 0.12 * rnd(i, 'lot'));       // the exact shade is also this person's lot (shaders.js pmsPerson)
             } else if (name.startsWith('TREE') || name === 'PROTO_coconut_palm' || name === 'PROTO_shrub') {
               const v = .76 + rnd(i,'v')*.38;
               if (shapes.length) col.setRGB(v*(.98+rnd(i,'r')*.2),v*1.06,v*(.94+rnd(i,'b')*.2));   // the picture has its own green
@@ -956,6 +990,56 @@ function setupInstances(protoRoot, buf) {
   if (lampHeads.length) lampFx.build(lampHeads);
   collectV16NightMaterials(scene);
   updateLod(true);
+}
+
+// The closest few students are drawn in full detail (data/people.glb, asked for when the visitor first comes near somebody);
+// everybody else is a middle shape of about 1700 triangles, or the far one. So a full canteen costs less than before.
+const shapeKey = (name, k) => ({ PROTO_student_male: 'PM', PROTO_student_female: 'PF', PROTO_seated_male: 'SM', PROTO_seated_female: 'SF' })[name] + k;
+const closeUp = { spots: [], sets: null, on: new Map(), at: new THREE.Vector3(1e9, 0, 0), state: 0, group: new THREE.Group(), max: IS_MOBILE ? 3 : 6, reach: IS_MOBILE ? 6 : 9 };
+closeUp.group.name = 'People_Close';
+async function loadCloseUp() {
+  closeUp.state = 1;
+  try {
+    const { loader, draco } = modelLoader(), glb = await loader.parseAsync(await fetchBuf(DATA + 'people.glb?v=5', () => {}), DATA);
+    draco.dispose();
+    const geo = {};
+    glb.scene.updateMatrixWorld(true);
+    glb.scene.traverse((o) => { if (!o.isMesh) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld); compactGeometry(g, THREE); geo[o.name.replace('_CLOSE', '')] = g; });
+    closeUp.sets = new Map();
+    for (const s of closeUp.spots) if (geo[s.key] && !closeUp.sets.has(s.key)) {
+      const im = new THREE.InstancedMesh(geo[s.key], s.im.material, closeUp.max);
+      im.setColorAt(0, new THREE.Color(1, 1, 1)); im.count = 0; im.visible = false; im.frustumCulled = false; im.castShadow = im.receiveShadow = true;
+      closeUp.sets.set(s.key, im); closeUp.group.add(im);
+    }
+    scene.add(closeUp.group);
+    walkers?.addClose([geo.WM0, geo.WF0], closeUp.reach, closeUp.max);
+    closeUp.state = 2; closeUp.at.set(1e9, 0, 0); wake();
+  } catch (e) { closeUp.state = 3; console.warn('people.glb', e); }      // the middle shapes stay
+}
+const _cu = { m: new THREE.Matrix4(), c: new THREE.Color(), s: new THREE.Vector3() };
+function updateCloseUp() {
+  const p = camera.position;
+  if (closeUp.state === 1 || closeUp.state === 3 || p.distanceToSquared(closeUp.at) < (closeUp.state ? 0.16 : 9)) return;
+  closeUp.at.copy(p);
+  if (!closeUp.state) {
+    if (p.y < 12 && (closeUp.spots.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 26) || walkers?.people.some((w) => w.yaw !== null && Math.hypot(w.x - p.x, w.z - p.z) < 26))) loadCloseUp();
+    return;
+  }
+  const want = [];
+  for (const s of closeUp.spots) {
+    const d = Math.hypot(s.x - p.x, s.y + 1 - p.y, s.z - p.z);
+    if (d < closeUp.reach + (closeUp.on.has(s) ? 0.8 : 0) && !s.cell.off && closeUp.sets.has(s.key)) want.push([d, s]);
+  }
+  const pick = new Set(want.sort((a, b) => a[0] - b[0]).slice(0, closeUp.max).map((w) => w[1]));
+  if (pick.size === closeUp.on.size && [...pick].every((s) => closeUp.on.has(s))) return;
+  for (const [s, m] of closeUp.on) if (!pick.has(s)) { s.im.setMatrixAt(s.j, m); s.im.instanceMatrix.needsUpdate = true; s.im.userData.hidden.delete(s.j); closeUp.on.delete(s); }
+  for (const s of pick) if (!closeUp.on.has(s)) {           // its place among the others is shrunk to nothing; collide.js reads the true one from userData.hidden
+    const m = new THREE.Matrix4(); s.im.getMatrixAt(s.j, m); closeUp.on.set(s, m); (s.im.userData.hidden ||= new Map()).set(s.j, m);
+    s.im.setMatrixAt(s.j, _cu.m.copy(m).scale(_cu.s.setScalar(1e-4))); s.im.instanceMatrix.needsUpdate = true;
+  }
+  for (const im of closeUp.sets.values()) im.count = 0;
+  for (const [s, m] of closeUp.on) { const im = closeUp.sets.get(s.key); s.im.getColorAt(s.j, _cu.c); im.setMatrixAt(im.count, m); im.setColorAt(im.count++, _cu.c); }
+  for (const im of closeUp.sets.values()) { im.visible = im.count > 0; if (im.count) im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true; }
 }
 
 // students on the walkways; their rounds are in data/scene.json (made with blender/tools/walkers_build.js)
@@ -2201,7 +2285,7 @@ function renderMirror() {
   _m.q.set((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
   c.multiplyScalar(2 / c.dot(_m.q));
   e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w;
-  const hide = [...mirror.water, turf?.mesh, walkers?.group, routeFx.group, rain.mesh, meMarker, ...[...TINY, ...SMALL].map((n) => inst[n])]
+  const hide = [...mirror.water, turf?.mesh, walkers?.group, closeUp.group, routeFx.group, rain.mesh, meMarker, ...[...TINY, ...SMALL].map((n) => inst[n])]
     .filter((o) => o && o.visible);
   for (const o of hide) o.visible = false;
   const skyAt = sky.position.clone(), shadowFlag = renderer.shadowMap.needsUpdate;
@@ -2278,7 +2362,7 @@ function frame(now) {
   updateDetail(dist);loadDetail(dist,Q,wake);
   if (turf) turf.update(walking && walk.world, camera.position.x, camera.position.z, walking ? Q.turf || 0 : 0);
   sky.position.copy(camera.position);
-  updateLod(false);
+  updateLod(false); updateCloseUp();
   rain.update(dist);
   routeFx.halfW.value = clamp(dist * 0.004, 1.6, 9);
   for (const b of routeFx.beacons) b.scale.set(clamp(dist / 300, 1, 6), clamp(dist / 500, 1, 4), clamp(dist / 300, 1, 6));
@@ -2349,16 +2433,14 @@ async function main() {
   const oldKamsis = /[?&]kamsis=old\b/.test(location.search);        // ?kamsis=old: the same for the hostels
   const [cb, pb, ib, hb, kb] = await Promise.all([
     fetchBuf(DATA + 'campus.glb', (f) => { prog.campus = f; upd(); }),
-    fetchBuf(DATA + 'protos.glb', (f) => { prog.protos = f; upd(); }),
+    fetchBuf(DATA + 'protos.glb?v=5', (f) => { prog.protos = f; upd(); }),
     fetchBuf(DATA + 'instances.bin?v=2', (f) => { prog.inst = f; upd(); }),
     oldHep ? null : fetchBuf(DATA + 'hep.glb', () => {}).catch((e) => (console.warn('hep.glb', e), null)),
     oldKamsis ? null : fetchBuf(DATA + 'kamsis.glb', () => {}).catch((e) => (console.warn('kamsis.glb', e), null)),
   ]);
   $('#loadText').textContent = tx('正在解压模型…');
   watchContext();
-  const loader = new GLTFLoader();
-  const draco = new DRACOLoader().setDecoderPath({js:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'),wasm:asset('vendor/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm')});
-  loader.setDRACOLoader(draco);
+  const { loader, draco } = modelLoader();
   const [campus,protos,hep,kamsis] = await Promise.all([loader.parseAsync(cb, DATA),loader.parseAsync(pb, DATA),hb && loader.parseAsync(hb, DATA),kb && loader.parseAsync(kb, DATA)]);
   if (hep) campus.scene.userData.v16Hep = hep.scene;
   if (kamsis) campus.scene.userData.v16Kamsis = kamsis.scene;
@@ -2449,7 +2531,7 @@ async function main() {
     lost.told = true; try { sessionStorage.setItem('pms3d.lost', JSON.stringify(lost)); } catch { /* told again */ }
   }
   setTimeout(() => walk.prepare(), 1800);
-  window.__pms = { get walkers() { return walkers; }, THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk, turf };
+  window.__pms = { get walkers() { return walkers; }, closeUp, THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk, turf };
 }
 
 main().catch((e) => {

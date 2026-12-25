@@ -403,9 +403,9 @@ export function createWalkers({ THREE, rounds, models, count, colours, near, far
   const people = Array.from({ length: count }, (_, i) => {
     const line = lines[i % lines.length];
     return { line, s: line.len * ((Math.floor(i / lines.length) + 0.15 + 0.7 * rnd(i, 1)) / Math.ceil(count / lines.length)), k: 0, v: 1.0 + 0.4 * rnd(i, 2), size: 0.95 + 0.09 * rnd(i, 3), sex: rnd(i, 4) < 0.5 ? 0 : 1, step: rnd(i, 6) * 6.28, yaw: null,
-      col: new THREE.Color(...colours[Math.floor(rnd(i, 5) * colours.length)]), x: 0, y: 0, z: 0 };
+      col: new THREE.Color(...colours[Math.floor(rnd(i, 5) * colours.length)]).multiplyScalar(0.93 + 0.12 * rnd(i, 7)), x: 0, y: 0, z: 0 };
   });
-  const sets = models.map((m) => [m.near, m.far].map((g) => {
+  const shapes = (m) => (g) => {
     const geo = new THREE.BufferGeometry();
     geo.setIndex(g.index); for (const [k, a] of Object.entries(g.attributes)) geo.setAttribute(k, a);
     const step = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); step.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aStep', step);
@@ -413,7 +413,10 @@ export function createWalkers({ THREE, rounds, models, count, colours, near, far
     im.setColorAt(0, new THREE.Color(1, 1, 1)); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(im);
     return { im, step };
-  }));
+  };
+  const sets = models.map((m) => [m.near, m.far].map(shapes(m)));
+  let reach = 0, most = 0;                              // full detail for the closest (app.js loadCloseUp)
+  const addClose = (geos, r, max) => { if (geos.every(Boolean)) { sets.forEach((s, k) => s.push(shapes(models[k])(geos[k]))); reach = r; most = max; } };
   const px = new Uint8Array(32 * 32 * 4);
   for (let i = 0; i < 1024; i++) { const d = Math.hypot(i % 32 - 15.5, (i >> 5) - 15.5) / 15.5; px[i * 4 + 3] = 255 * Math.max(0, 1 - d) ** 1.4; }
   const tex = new THREE.DataTexture(px, 32, 32); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
@@ -427,13 +430,13 @@ export function createWalkers({ THREE, rounds, models, count, colours, near, far
     return [r[o] + (r[o + 3] - r[o]) * t, r[o + 1] + (r[o + 4] - r[o + 1]) * t, r[o + 2] + (r[o + 5] - r[o + 2]) * t];
   };
   let last = 0;
-  const api = { group, people, seen: false, update };
+  const api = { group, people, seen: false, update, addClose };
   function update(now, camera, move, walking) {
     const dt = move && last ? Math.min(Math.max(now - last, 0) / 1000, 0.15) : 0, c = camera.position, first = !last;
     last = now; api.seen = false;
     if (!group.visible) return;
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const n = [[0, 0], [0, 0]]; let spot = 0;
+    const n = [[0, 0, 0], [0, 0, 0]]; let spot = 0;
     for (const w of people) {
       if (dt || first) {
         let d = w.v * dt;
@@ -449,7 +452,7 @@ export function createWalkers({ THREE, rounds, models, count, colours, near, far
       if (D > far) continue;
       ball.center.set(w.x, w.y + 0.9, w.z);
       if (!frustum.intersectsSphere(ball)) continue;
-      const lod = D < near ? 0 : 1, { im, step } = sets[w.sex][lod], i = n[w.sex][lod]++;
+      const lod = D < reach && n[0][2] + n[1][2] < most ? 2 : D < near ? 0 : 1, { im, step } = sets[w.sex][lod], i = n[w.sex][lod]++;
       m4.compose(p.set(w.x, w.y, w.z), q.setFromAxisAngle(up, w.yaw), sc.setScalar(w.size));
       im.setMatrixAt(i, m4); im.setColorAt(i, w.col); step.array[i] = w.step % 6.2832;
       m4.setPosition(w.x, w.y + 0.012, w.z); spots.setMatrixAt(spot++, m4);

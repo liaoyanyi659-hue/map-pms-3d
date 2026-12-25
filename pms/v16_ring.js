@@ -283,9 +283,9 @@ function moveSign(sign, a, r) {
 // both sides of the way up from the junction: grass banks with bare red soil, concrete drains round their foot, grated sump, brick path along the kerb (photos).
 // The real path climbs with the ground, with short flights of steps on one side; the map is flat here, so only the banks show it. Their size is an estimate.
 function laneBanks(root, M, patch, K, B) {
-  const g = new THREE.Group(), mk = (color) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 1 }); patch(m, { kind: K.GENERIC }); return m; };
+  const g = new THREE.Group();
   g.name = 'V16_Lane_Banks';
-  let k = 11; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647, soil = mk(0xa9714c);
+  let k = 11; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647;
   let lawn = M.turf; root.getObjectByName('Campus_Area')?.traverse((o) => { if (o.isMesh) lawn = [].concat(o.material)[0]; });
   const bank = (q, H, spots) => {                                                  // q: four corners, height falls to the lawn at the edges
     const nu = 22, nv = 13, pos = [], uv = [], idx = [], L = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), D = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]);
@@ -298,14 +298,19 @@ function laneBanks(root, M, patch, K, B) {
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     if (geo.attributes.normal.getY(nu * 6 + 10) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; geo.setIndex(idx); geo.computeVertexNormals(); }
-    const m = new THREE.Mesh(geo, lawn); m.receiveShadow = m.castShadow = true; g.add(m);
-    for (const [u, v, r] of spots) {                                               // bare soil lies on the slope
-      const c = [], S = 9, tri = [], col = []; for (let i = 0; i < S; i++) { const t = i / S * Math.PI * 2, rr = r * (0.6 + rnd() * 0.6); c.push([u + Math.cos(t) * rr / L, v + Math.sin(t) * rr * 0.7 / D]); }
-      const up = ([a, b]) => { const p = P(Math.min(0.99, Math.max(0.01, a)), Math.min(0.99, Math.max(0.01, b))); p[1] += 0.035; return p; }, mid = up([u, v]);
-      for (let i = 0; i < S; i++) { const a = up(c[i]), b = up(c[(i + 1) % S]), A = [(a[0] + mid[0]) / 2, 0, (a[2] + mid[2]) / 2], uu = (c[i][0] + u) / 2, vv = (c[i][1] + v) / 2, w = up([uu, vv]), uu2 = (c[(i + 1) % S][0] + u) / 2, vv2 = (c[(i + 1) % S][1] + v) / 2, w2 = up([uu2, vv2]); tri.push(...mid, ...w, ...w2, ...w, ...a, ...b, ...w, ...b, ...w2); }
-      const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)); s.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(tri.length / 3 * 2), 2)); s.computeVertexNormals();
-      if (s.attributes.normal.getY(0) < 0) { const p = s.attributes.position; for (let i = 0; i < p.count; i += 3) { const b = [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]; p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, ...b); } s.computeVertexNormals(); }
-      const sm = new THREE.Mesh(s, soil); sm.receiveShadow = true; g.add(sm);
+    const m = new THREE.Mesh(geo, lawn); m.receiveShadow = m.castShadow = true; g.add(m); (root.userData.v16Banks ||= []).push(geo);      // lampFx in app.js lays the light of the street lamps on them
+    for (const [u, v, r] of spots) {                                               // bare soil lies on the slope, thinning out into the grass
+      const S = 26, R = [0, 0.3, 0.55, 0.78, 1], pos = [], col = [], idx = [], ph = rnd() * 9;
+      for (const f of R) for (let i = 0; i < S; i++) {
+        const t = i / S * Math.PI * 2, rr = r * f * (0.92 + 0.22 * Math.sin(t * 3 + ph) + 0.13 * Math.sin(t * 7 + ph * 2) + 0.16 * (rnd() - 0.5)), k = 0.82 + rnd() * 0.36;
+        const p = P(Math.min(0.99, Math.max(0.01, u + Math.cos(t) * rr / L)), Math.min(0.99, Math.max(0.01, v + Math.sin(t) * rr * 0.75 / D)));
+        pos.push(p[0], p[1] + 0.012, p[2]); col.push(0.36 * k, 0.17 * k, 0.095 * k, f === 1 ? 0 : (f > 0.7 ? 0.35 + rnd() * 0.4 : 0.9));
+      }
+      for (let a = 0; a < R.length - 1; a++) for (let i = 0; i < S; i++) { const b = a * S + i, c = a * S + (i + 1) % S; idx.push(b, b + S, c, c, b + S, c + S); }
+      const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); s.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); s.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); s.setIndex(idx); s.computeVertexNormals();
+      if (s.attributes.normal.getY(S + 3) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; s.setIndex(idx); s.computeVertexNormals(); }
+      const sm = new THREE.Mesh(s, M.soft); sm.receiveShadow = true; sm.userData.soft = true;      // (mergeParts leaves it alone: it needs its corner colours)
+      g.add(sm);
     }
   };
   bank([[91.1, -19.4], [99.4, -21], [99.4, -25.2], [92.9, -24.6]], 1.25, [[0.16, 0.42, 1], [0.38, 0.3, 0.8], [0.6, 0.5, 0.55]]);

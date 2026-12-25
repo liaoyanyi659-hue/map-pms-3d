@@ -243,6 +243,7 @@ function makePalette(root, patch, K) {
     shutter: mk(0x8f9496, 0.50, 0.30, { p: [0.09, 0, 0, 0] }),   // rolled steel slats
     redTable: mk(0xa82820, 0.55, 0.05),
     diamondPaver: diamondPaver(patch, K),
+    soft: mk(0xffffff, 1, 0, { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),      // bare soil, damp rims: the corners carry colour and cover
     foliage: mk(0x426b2d, 0.88, 0, { p: [0, 0, 0.055, 0] }),
     turf: mk(0xffffff, 0.95, 0, { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.07, 0.142, 0.019], b: [0.202, 0.31, 0.046] }),
     blackGranite: mk(0x16181a, 0.24, 0.18),
@@ -1605,19 +1606,10 @@ function placeGate(g, model, M, patch, K) {
   B.flush(g);
 }
 
-// grey pavers with red ones laid as diamonds (photos of the front gate and of the footpath before JTMK)
-function diamondPaver(patch, K) {
-  const map = makeCanvasTex(512, 512, (c, w) => {                                // 3.2 m: two diamonds each way, bricks 20 x 10 cm
-    let k = 11; const r = () => (k = k * 16807 % 2147483647) / 2147483647, W = w / 16, H = w / 32;
-    c.fillStyle = '#5f5c55'; c.fillRect(0, 0, w, w);
-    for (let j = 0; j < 32; j++) for (let i = -1; i < 16; i++) {
-      const x = (i + (j % 2) / 2) * W, d = Math.abs(((x + W / 2) / w * 2 + 2) % 1 - 0.5) + Math.abs((j + 0.5) / 16 % 1 - 0.5), red = Math.abs(d - 0.36) < 0.062, t = r() * 26 - 13;
-      c.fillStyle = red ? `rgb(${150 + t | 0},${84 + t | 0},${72 + t | 0})` : `rgb(${158 + t | 0},${153 + t | 0},${143 + t | 0})`;
-      c.fillRect(x + 1, j * H + 1, W - 2, H - 2); if (i === -1) c.fillRect(x + w + 1, j * H + 1, W - 2, H - 2);
-    }
-  });
-  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.88 }); patch(m, { kind: K.GENERIC });
+// grey pavers with red ones laid as diamonds (photos of the front gate and of the footpath before JTMK); drawn by the paving shader, laid along the texture coordinates (1 = 3.2 m)
+function diamondPaver(patch, K, shade = 1) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.88 });
+  patch(m, { kind: K.PAVING, p: [1, -1, 0, 0], a: [0.30 * shade, 0.092 * shade, 0.07 * shade], b: [0.31 * shade, 0.288 * shade, 0.25 * shade], s: 'aggregate' });
   return m;
 }
 // the ground in front of the gate, after the owner's photos of December 2026: lawn island with a brick path beside the exit lane, black and white
@@ -1629,7 +1621,7 @@ function gateForecourt(root, g, M, patch, K) {
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / s, p.getZ(i) / s);
     B.put(mat, geo);
   };
-  const brick = std({ map: M.diamondPaver.map, color: 0x9a8d86, roughness: 0.9 });       // darker and older than in the courts
+  const brick = diamondPaver(patch, K, 0.62);       // darker and older than in the courts
   const dark = std({ color: 0x2b2d2e, roughness: 0.85 }), white = std({ color: 0xe6e4dc, roughness: 0.85 });
   const kerb = (pts, y = 0.32) => {                                                // stones of 1 m, black and white in turn
     let k = 0, left = 1;
@@ -3345,6 +3337,7 @@ export function applyV16CampusFixes(root, patch, K) {
   _pendingPools = [];
   _pendingAnchors = [];
   const M = makePalette(root, patch, K);
+  root.userData.v16Soft = M.soft;
 
   // #02 Bizz Mall + clean Pusat Islam Life_Entrances porch triangle removal
   fixBizzMall(root);

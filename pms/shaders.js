@@ -72,6 +72,7 @@ float pSmooth = 0.;        // v16: 1 on glass and frames, where the wall texture
 #if PMS_KIND == 1
 float pDir = 1., pWinW = 0.; vec3 pWinN = vec3(0., 1., 0.);   // v16 windows with depth: sun that reaches this point of the recess, and the face seen there
 #endif
+float pH = 0.;
 vec3 pLeafN = vec3(0.);   // v16: tilt of the single leaf (hedges, shrubs, crowns)
 vec3 pEmit = vec3(0.0);
 vec3 pWaterN = vec3(0.0, 1.0, 0.0);   // v13: world normal of the wind ripples (lake reflections)
@@ -166,6 +167,45 @@ wP = position; wN = objectNormal;
   wP.y -= uWalk.y * (1. - cos(uWalk.x * sw)) * .95;
   objectNormal = wN;
 }`;
+// students (blender/scripts/people_build.py): uv.x * 8 tells what a corner is: 1 skin, 2 hair, 3 trousers, 4 eyes and shiny things, 5 scarf, 6 bag,
+// 7 collar, 8 shirt, 9 skirt, 10 baju kurung. Every person's own shirt colour (instanceColor) also draws the lot for skin, scarf, trousers and pattern.
+export const VERT_PEOPLE_DECL = /* glsl */`
+varying float vCode, vWho; varying vec3 vRest;
+const vec3 SCARF[8] = vec3[8](vec3(1.02, .98, .92), vec3(.07, .07, .08), vec3(.13, .19, .36), vec3(.46, .12, .15), vec3(1., .67, .64), vec3(.52, .52, .56), vec3(.50, .60, .44), vec3(.62, .43, .31));
+float pmsLot(float k) { return fract(vWho * k + k * .37); }
+vec3 pmsPerson(float code, vec3 shirt) {
+  if (code > 7.5 && code < 8.5 || code > 9.5 || code > 6.5 && code < 7.5) return shirt;
+  if (code > .5 && code < 1.5) return mix(vec3(.66, .59, .55), vec3(1.17, 1.20, 1.22), pmsLot(7.));
+  if (code > 1.5 && code < 2.5) return vec3(1., .95, .9) * mix(.7, 1.7, pmsLot(11.));
+  if (code > 2.5 && code < 3.5) { float r = pmsLot(13.); return r < .4 ? vec3(1.) : r < .6 ? vec3(.5) : r < .82 ? vec3(1.9, 1.8, 1.6) : vec3(7., 4.6, 2.4); }
+  if (code > 4.5 && code < 5.5) return SCARF[int(pmsLot(17.) * 7.99)];
+  if (code > 5.5 && code < 6.5) { float r = pmsLot(19.); return r < .5 ? vec3(1.) : r < .8 ? vec3(.5) : vec3(1.7, 1.6, 1.4); }
+  if (code > 8.5 && code < 9.5) return pmsLot(23.) < .62 ? shirt * 1.2 : mix(vec3(.09, .09, .10), vec3(.16, .13, .11), pmsLot(29.));
+  return vec3(1.);
+}`;
+export const FRAG_PEOPLE_DECL = /* glsl */`
+varying float vCode, vWho; varying vec3 vRest;
+float pmsLot(float k) { return fract(vWho * k + k * .37); }`;
+export const FRAG_PEOPLE = /* glsl */`
+{
+  float px = max(length(fwidth(vRest)), 1e-5), fine = 1. - smoothstep(.0012, .004, px), kind = pmsLot(31.);
+  if (vCode > 7.5 && vCode < 8.5) {                       // shirts: plain, broad stripes or a fine check
+    if (kind > .80) { float s = abs(fract(vRest.y * 9.5) - .5), w = px * 9.5; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.30, .32, .38), smoothstep(.31 - w, .31 + w, s)); }
+    else if (kind > .52) { vec2 g = abs(fract(vec2(vRest.x + vRest.z * .6, vRest.y) * 26.) - .5); float w = px * 26., f = 1. - smoothstep(.25, .8, w); diffuseColor.rgb *= 1. - f * .22 * (smoothstep(.36 - w, .36 + w, g.x) + smoothstep(.36 - w, .36 + w, g.y)); }
+  } else if (vCode > 9.5 && kind > .30) {                 // baju kurung: small printed flowers, rows shifted by half
+    vec2 g = vec2(atan(vRest.x, vRest.z) * .19, vRest.y) * (kind > .65 ? 11. : 16.); g.x += .5 * mod(floor(g.y), 2.);
+    vec2 id = floor(g), q = fract(g) - .5 + (vec2(pmsH(id), pmsH(id + 7.)) - .5) * .3; float w = px * 16., r = length(q), a = atan(q.y, q.x) + 6.28 * pmsH(id + 3.);
+    float leaf = 1. - smoothstep(-w, w, r - .20 * (.72 + .28 * cos(a * 5.))), f = 1. - smoothstep(.25, .9, w), hot = 1. - smoothstep(-w, w, r - .05);
+    vec3 tint = dot(diffuseColor.rgb, vec3(.33)) > .28 ? diffuseColor.rgb * mix(vec3(.62, .36, .44), vec3(.35, .48, .62), step(.5, pmsLot(37.))) : diffuseColor.rgb * .5 + vec3(.20, .17, .15);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(tint, vec3(.55, .42, .16) * (.4 + dot(diffuseColor.rgb, vec3(.33))), hot), leaf * f * .8);
+  }
+  if (vCode > 2.5 && (vCode < 3.5 || vCode > 4.5)) diffuseColor.rgb *= 1. + fine * .08 * (pmsN(vec2(vRest.x + vRest.z, vRest.y) * vec2(1300., 1100.)) - .5);     // weave
+  else if (vCode > .5 && vCode < 1.5) diffuseColor.rgb *= 1. + fine * .10 * (pmsN(vRest.xy * 420. + vRest.z * 300.) - .5);
+}`;
+export const FRAG_PEOPLE_ROUGH = /* glsl */`
+roughnessFactor = vCode > .5 && vCode < 1.5 ? .56 : vCode < 2.5 && vCode > 1.5 ? .58 : vCode > 3.5 && vCode < 4.5 ? .14 : vCode < .5 ? .62 : .93;`;
+export const FRAG_PEOPLE_SKIN = /* glsl */`
+if (vCode > .5 && vCode < 1.5) reflectedLight.indirectDiffuse *= vec3(1.22, 1.03, .95);      // light goes a little way into skin`;
 export const FRAG_COLOR = /* glsl */`
 float pWetF = uWet * smoothstep(.35, .85, pN.y);
 float pAge = .35 + .65 * pmsH(vec2(uSeed * 7.13 + 1.7, 4.1));
@@ -455,8 +495,18 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   // sand and soil washed over the surface, most of it along the edges
   float sand = smoothstep(.52, .82, pmsF(pW.xz * .13 + 19.)) * .30;
   sand = max(sand, (1. - smoothstep(0., .15, side)) * (.25 + .75 * pmsN(pW.xz * .8)) * .62);
+  float cf = clamp(1. - px * 7., 0., 1.);
   c = mix(c, vec3(.27, .225, .165), sand);
-  c = mix(c, c * vec3(.60, .60, .62), smoothstep(.66, .84, pmsN(pW.xz * .16 + 50.)) * .55);     // damp hollows
+  float wn = pmsN(pW.xz * .16 + 50.) + .10 * (mid - .5) + .07 * (pmsN(pW.xz * 1.15 + 14.) - .5) + .035 * (pmsN(pW.xz * 4.6 + 3.) - .5);
+  c = mix(c, c * vec3(.58, .58, .60), smoothstep(.62, .80, wn) * .62);                          // damp hollows
+  c = mix(c, vec3(.34, .315, .27), (1. - smoothstep(.0, .014, abs(wn - .615))) * .20 * fine * smoothstep(.30, .6, pmsN(pW.xz * 1.9 + 60.)));   // pale silt where the water stood
+#ifndef PMS_LIGHT_GROUND
+  { // loose chips and grit, most of it where sand collects
+    vec2 gq = pW.xz * 27., gc = floor(gq), gf = fract(gq) - .5 - (vec2(pmsH(gc + 2.2), pmsH(gc + 6.1)) - .5) * .55; float gh = pmsH(gc + 9.7), gr = .10 + .16 * pmsH(gc + 4.4);
+    float chip = (1. - smoothstep(gr * .7, gr, length(gf * vec2(1., 1.35)))) * step(.985 - .30 * sand - .02 * yard, gh) * clamp(1. - px * 14., 0., 1.);
+    c = mix(c, mix(vec3(.12), vec3(.40, .37, .32), pmsH(gc + 8.8)), chip * .85); pH += chip * .0045;
+  }
+#endif
   float worn = step(1.5, uP.w), old = 0.;
   if (worn > .5) {   // uP.w = 2, car park of blocks A and B: islands of the dark top layer on the pale coat below, red soil, dust (site photos)
     float isle = pmsN(pW.xz * vec2(.17, .30) + 13.) * .50 + pmsN(pW.xz * 1.15 + 3.) * .24 + pmsN(pW.xz * 4.7) * .16 + pmsN(pW.xz * 13.) * .10;
@@ -471,9 +521,11 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     c = mix(c, vec3(.085, .125, .035) * (.7 + .7 * pmsN(pW.xz * 17.)), soil * .85 * smoothstep(.50, .64, sn + .30 * (186.35 - pW.z)));
   }
   // long cracks, and crazing where the old top layer gives way
-  float ck = abs(pmsN(pW.xz * .42 + 2.2 * pmsN(pW.xz * .9)) - .5) + abs(pmsN(pW.zx * 2.6 + 9.) - .5) * .05;
-  float cf = clamp(1. - px * 7., 0., 1.);
-  c *= 1. - .5 * cf * smoothstep(.40, .6, pmsN(pW.xz * .11 + 31.)) * (1. - smoothstep(.005, .018, ck)) * (1. - fill);
+  float ck = abs(pmsN(pW.xz * .42 + 2.2 * pmsN(pW.xz * .9) + .30 * pmsN(pW.xz * 3.1 + 7.)) - .5) + abs(pmsN(pW.zx * 2.6 + 9.) - .5) * .05;
+  float cr = cf * smoothstep(.40, .6, pmsN(pW.xz * .11 + 31.)) * smoothstep(.36, .56, pmsN(pW.xz * .45 + 83.)) * (1. - fill);
+  c *= 1. - .62 * cr * (1. - smoothstep(.004, .016, ck));
+  c = mix(c, c * 1.12, cr * smoothstep(.012, .022, ck) * (1. - smoothstep(.022, .05, ck)));              // worn, paler lips
+  pH += cf * (fill * .0035 + (fill - core) * .0030 + old * .0060) - cr * .0055 * (1. - smoothstep(.002, .022, ck));
 #ifndef PMS_LIGHT_GROUND
   float cz = max(old * .95, smoothstep(.55, .68, pmsN(pW.xz * .10 + 31.) * .7 + mid * .3)) * cf * (1. - fill);
   if (cz > .01) {
@@ -483,6 +535,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
       if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
     }
     c *= 1. - cz * (.06 + .40 * smoothstep(.30, .62, pmsN(pW.xz * 1.9 + 3.)) * (1. - smoothstep(.01, .075, (d2 - d1) * .5)));
+    pH -= cz * .0030 * (1. - smoothstep(.0, .09, (d2 - d1) * .5));
   }
 #endif
   float marks = 0.;
@@ -726,37 +779,58 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
   float crk = abs(pmsN(pW.xz * .62 + 1.6 * pmsN(pW.xz * 1.7 + 3.)) - .5) + abs(pmsN(pW.zx * 3.4) - .5) * .06;
   c *= 1. - .48 * nearF * smoothstep(.46, .6, pmsN(pW.xz * .19 + 12.)) * (1. - smoothstep(.006, .02, crk));
   diffuseColor.rgb = c; pRough = mix(mix(.74, .42, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.))), .34, damp * .7);
-} else if (uP.x > .5) { // v13 interlocking pavers (uP.x = 1): 20 x 10 cm stretcher bond, red bands (uCA) on grey (uCB)
+} else if (uP.x > .5) { // interlocking pavers 20 x 10 cm in stretcher bond, red (uCA) on grey (uCB): every brick lies a little differently, has round
+  // edges and its own shade; sand and moss in the joints, hollows and water stains (photos of the brick paths of December 2026)
+  // uP.y = 0: red bands; > 0: red diamonds, direction of the path; < 0: diamonds, laid along the texture coordinates (3.2 m)
   vec2 q = vec2(pW.x, -pW.z);
-  if (uP.y != 0.) q = vec2(q.x * cos(uP.y) + q.y * sin(uP.y), q.y * cos(uP.y) - q.x * sin(uP.y));
-  float rowf = q.y / .1, row = floor(rowf);
-  float xs = q.x / .2 + fract(row * .5), ci = floor(xs);
-  float fa = clamp(1. - fwidth(rowf) * 1.2, 0., 1.);
-  float joint = 1. - pmsBand(fract(xs), .04, .96) * pmsBand(fract(rowf), .08, .92);
+  if (uP.y < 0.) q = pUv * 3.2;
+  else if (uP.y > 0.) q = vec2(q.x * cos(uP.y) + q.y * sin(uP.y), q.y * cos(uP.y) - q.x * sin(uP.y));
+  float rowf = q.y / .1, row = floor(rowf), xs = q.x / .2 + fract(row * .5), ci = floor(xs), aa = fwidth(rowf);
+  vec2 cell = vec2(ci, row);
+  float fa = clamp(1.25 - aa * 1.3, 0., 1.), top = step(.5, pN.y);
   float stripe = step(fract((ci * .2 + row * .1) / 2.4), .3);
-  if (uP.y != 0.) { vec2 k = abs(fract(vec2(ci * .2 + .1, row * .1 + .05) / 1.6) - .5); stripe = step(abs(k.x + k.y - .36), .07); }   // red diamonds; uP.y = direction of the path
-  vec3 c = mix(uCB, uCA, stripe) * (.82 + .36 * pmsH(vec2(ci, row) + 7.));
-  c = mix(mix(uCB, uCA, .3), c, fa);                                   // far away: the average
-  c = mix(c, c * vec3(.34, .33, .30), joint * .9 * fa);
-  c = mix(c, uCB * .5, smoothstep(.5, .8, pmsF(q * .4)) * .35);
-  diffuseColor.rgb = c; pRough = .82;
+  if (uP.y != 0.) { vec2 k = abs(fract(vec2(ci * .2 + .1, row * .1 + .05) / 1.6) - .5); stripe = step(abs(k.x + k.y - .36), .07); }
+  float h1 = pmsH(cell + 7.), h2 = pmsH(cell + 3.1), big = pmsF(q * .33 + 11.), low = pmsN(q * .55 + 40.);
+  vec2 d = vec2((fract(xs) - .5) * .2, (fract(rowf) - .5) * .1), e = vec2(.1, .05) - abs(d);           // metres from the middle, to the edges
+  float rag = pmsN(q * 60.) * fa, gap = min(e.x, e.y) - .0022 * rag, w = max(aa * .07, .0012);
+  float joint = 1. - smoothstep(.0030 - w, .0030 + w, gap);
+  float moss = smoothstep(.44, .60, big + .10 * (low - .5));                                         // damp corners turn green
+  vec3 c = mix(uCB, uCA, stripe) * (.76 + .40 * h1) * mix(vec3(1.05, .98, .91), vec3(.94, 1., 1.06), h2);
+  c *= 1. + fa * .22 * (pmsN(q * 150.) - .5);
+  c = mix(c, vec3(.235, .205, .160) * (.8 + .4 * low), .16 + .30 * smoothstep(.35, .75, pmsN(q * 1.35 + 5.)));   // dust and trodden soil
+  c *= 1. - .30 * step(.955, h2) * (1. - .5 * h1);                                                   // single dark bricks
+  c = mix(c, vec3(.085, .105, .045), moss * fa * (.18 + .62 * (1. - smoothstep(.004, .020, gap + .010 * (rag - .5)))));
+  float damp = smoothstep(.55, .72, low * .6 + big * .5) * .8;
+  c *= mix(vec3(1.), vec3(.56, .54, .52), damp);
+  c = mix(mix(uCB, uCA, .3) * mix(vec3(.90, .86, .80), vec3(.62, .66, .50), moss * .5) * (1. - .35 * damp), c, fa);        // far away: the average
+  c = mix(c, mix(vec3(.150, .125, .092), vec3(.050, .068, .024), moss) * (.7 + .6 * rag), joint * fa);
+  diffuseColor.rgb = c; pRough = mix(.88, .50, damp * .8 * (1. - joint));
+  vec3 wx = dFdx(pW), wy = dFdy(pW); vec2 qx = dFdx(q), qy = dFdy(q); float det = sign(qx.x * qy.y - qx.y * qy.x);
+  vec2 n = (vec2(pmsH(cell + 1.7), pmsH(cell + 5.3)) - .5) * .13 + sign(d) * (1. - smoothstep(.003, .011, e)) * .60 * (1. - joint) + (vec2(low, pmsN(q.yx * .55 + 9.)) - .5) * .16;
+  if (top > .5) pLeafN = (normalize(wx * qy.y - wy * qx.y) * n.x + normalize(wy * qx.x - wx * qy.x) * n.y) * det * fa;
 } else
-{ // v12 lake footpath: stamped concrete, irregular flagstones of ~0.4 m (voronoi), dark joints, stains
+{ // v12 lake footpath: stamped concrete, irregular flagstones of ~0.4 m (voronoi) with round edges, moss and sand in the joints, stains
   vec2 b = vec2(pW.x, -pW.z) * 2.4;
-  vec2 ib = floor(b), fb = fract(b), id = ib;
+  vec2 ib = floor(b), fb = fract(b), id = ib, r1 = vec2(0.), r2 = vec2(0.);
   float d1 = 9., d2 = 9.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 g = vec2(float(i), float(j));
-    vec2 o = vec2(pmsH(ib + g), pmsH(ib + g + 17.3));
-    float d = length(g + o - fb);
-    if (d < d1) { d2 = d1; d1 = d; id = ib + g; } else if (d < d2) d2 = d;
+    vec2 o = vec2(pmsH(ib + g), pmsH(ib + g + 17.3)), r = g + o - fb;
+    float d = length(r);
+    if (d < d1) { d2 = d1; r2 = r1; d1 = d; r1 = r; id = ib + g; } else if (d < d2) { d2 = d; r2 = r; }
   }
   vec3 base = diffuseColor.rgb;
-  vec3 c = base * (.86 + .28 * pmsH(id + 3.7));
-  float fa = clamp(1. - fwidth(b.x) * .8, 0., 1.);
-  c = mix(c, vec3(.07, .07, .065), (1. - smoothstep(.018, .05, (d2 - d1) * .5)) * .8 * fa);
-  c = mix(c, base * .55, smoothstep(.5, .8, pmsF(b * .146)) * .35);
-  diffuseColor.rgb = c; pRough = .85;
+  float fa = clamp(1. - fwidth(b.x) * .8, 0., 1.), gap = (d2 - d1) * .5, big = pmsF(b * .146), moss = smoothstep(.40, .62, pmsF(b * .11 + 21.));
+  vec3 c = base * (.80 + .36 * pmsH(id + 3.7)) * mix(vec3(1.05, .99, .92), vec3(.95, 1., 1.04), pmsH(id + 9.2));
+  c *= 1. + fa * .20 * (pmsN(b * 9.) - .5) + fa * .14 * (pmsN(b * 40.) - .5);
+  c = mix(c, base * .52, smoothstep(.5, .8, big) * .42);
+  c = mix(c, vec3(.085, .105, .045), moss * fa * .55 * (1. - smoothstep(.02, .15, gap + .06 * (pmsN(b * 7.) - .5))));
+  c = mix(c, mix(vec3(.12, .105, .08), vec3(.045, .060, .022), moss), (1. - smoothstep(.018, .05, gap)) * .85 * fa);
+  diffuseColor.rgb = c; pRough = mix(.88, .62, smoothstep(.5, .8, big));
+  if (pN.y > .5) {
+    vec2 n = normalize(r2 - r1 + 1e-4) * (1. - smoothstep(.022, .062, gap)) * smoothstep(.0, .02, gap) * .55 + (vec2(pmsH(id + 1.7), pmsH(id + 5.3)) - .5) * .09;
+    pLeafN = vec3(n.x, 0., -n.y) * fa;
+  }
 }
 #else
   if (uP.z > 0.) { // v16 clipped hedges and shrubs: single leaves of uP.z metres, each with its own tint and tilt
@@ -886,8 +960,14 @@ roughnessFactor = mix(roughnessFactor, .04, pPud);
 
 // after #include <normal_fragment_maps>: wind ripples on water (uP.x = strength)
 export const FRAG_NORMAL = /* glsl */`
-#if PMS_KIND == 0
-if (uP.z + uP.x > 0.) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
+#if PMS_KIND == 0 || PMS_KIND == 19
+if (uP.z + uP.x > 0. || PMS_KIND == 19) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
+#endif
+#if PMS_KIND == 5
+{ // cracks, filled squares and the broken top layer are really lower or higher (pH, metres)
+  vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition), ra = cross(vy, normal), rb = cross(normal, vx); float det = dot(vx, ra);
+  normal = normalize(abs(det) * normal - sign(det) * (clamp(dFdx(pH), -.004, .004) * ra + clamp(dFdy(pH), -.004, .004) * rb));
+}
 #endif
 #if PMS_SURF > 0
 {
