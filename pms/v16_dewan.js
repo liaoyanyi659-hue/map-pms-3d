@@ -96,7 +96,7 @@ export function buildDewan(root, M, patch, K, H) {
 
   // covered way from the porch over the lane to the admin block, and from the side door to Cafe Akademik
   const a = toWorld(PORCH.u1 - 0.1, 0), b = toWorld(HL + 25, 0);
-  addWalkwaySegment(root, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, arched: true });
+  addWalkwaySegment(root, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, arched: true, posts: [0.25, 2.15] });
   const s = toWorld(SIDE_DOOR.u, -HW - 0.75);
   addWalkwaySegment(root, s[0], -s[1], 114.9, 249, M, { bright: true, width: 2.4 });
 }

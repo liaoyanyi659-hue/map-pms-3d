@@ -97,7 +97,8 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, a
   }
   const kerb = (line, h) => kerbLine(B, M, line, h);
   kerb([OUTER[5], OUTER[6], OUTER[7], OUTER[0], OUTER[1], OUTER[2], OUTER[3], OUTER[4]]);      // open to the forecourt
-  kerb([[-26.8, roadEdge(-26.8)], INNER[2], INNER[1], INNER[0], ...INNER.slice(5).reverse(), [-32.8, roadEdge(-32.8)]]);   // open to the campus road
+  kerb([[-26.8, roadEdge(-26.8)], INNER[2], [-23.1, INNER[2][1]]]);
+  kerb([INNER[1], INNER[0], ...INNER.slice(5).reverse(), [-32.8, roadEdge(-32.8)]]);   // open to the campus road
   kerb([[-26.8, roadEdge(-26.8)], [-4.9, roadEdge(-4.9)]], 0.4);
   kerb([[-33.5, roadEdge(-33.5)], [-32.8, roadEdge(-32.8)]], 0.4);
 
@@ -116,7 +117,8 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, a
   }
   for (let i = 0; i <= 6; i++) line(-49.6 + i * 5.6, 36.8, 0.1, 2.3);       // parallel ones along the gate wall
   for (const i of [0, 2, 3, 5]) car(-46.8 + i * 5.6, 36.8, i % 2 ? Math.PI : 0, i * 7 + 2);
-  for (const i of [0, 1, 3, 4]) car(-24.3 + i * 2.9, 51.3, -Math.PI / 2, i * 5 + 3);          // in the shed
+  for (const i of [0, 1, 2]) car(-21.4 + i * 3.1, 51.4, -Math.PI / 2, i * 5 + 3);             // in the shed, between its posts
+  B.box(M.asphalt, 8.7, TOP, 1.9, -18.6, TOP / 2, 48.7);                                      // way in from the lot
   for (let u = -90; u < -26; u += 4.5) line(u, 22, 2, 0.12);
   // arrows: in and out, traffic keeps left
   for (const [u, v, s] of [[-17, 28.6, -1], [-17, 24.2, 1]]) {

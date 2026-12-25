@@ -221,29 +221,34 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), s = h / 8;
     for (let c = 0; c < 4; c++) for (let i = 0; i < 8; i++) {
       const x = c * w / 4, y = i * s, k = 0.75 + 0.5 * rnd();
-      g.fillStyle = lit ? `rgb(${205 * k | 0},${178 * k | 0},${138 * k | 0})` : `rgb(${52 * k | 0},${66 * k | 0},${73 * k | 0})`; g.fillRect(x, y, w / 4, s);
-      g.fillStyle = lit ? 'rgba(20,14,8,0.6)' : `rgba(196,208,210,${0.25 + 0.3 * rnd()})`; g.fillRect(x, y, w / 4, s * 0.24);
+      g.fillStyle = lit ? `rgb(${205 * k | 0},${178 * k | 0},${138 * k | 0})` : `rgb(${50 * k | 0},${57 * k | 0},${56 * k | 0})`; g.fillRect(x, y, w / 4, s);
+      g.fillStyle = lit ? 'rgba(20,14,8,0.6)' : `rgba(196,202,198,${0.2 + 0.32 * rnd()})`; g.fillRect(x, y, w / 4, s * 0.17);
       g.fillStyle = 'rgba(4,7,9,0.6)'; g.fillRect(x, y + s * 0.84, w / 4, s * 0.16);
       const sky = g.createLinearGradient(x,y,x+s*.45,y+s);
       sky.addColorStop(0,'rgba(202,233,243,.23)'); sky.addColorStop(.65,'rgba(46,68,75,.04)');
       sky.addColorStop(1,'rgba(7,11,19,.38)');
       g.fillStyle = sky; g.fillRect(x,y,w/4,s);
-      g.fillStyle = lit ? '#29201a' : '#c8c7bb';
-      g.fillRect(x,y,3,s); g.fillRect(x+3,y+4,4,9); g.fillRect(x+w/4-5,y+4,5,9);
       g.fillStyle = lit ? '#55352a' : '#92a9ac'; g.fillRect(x+6,y+s*.77,w/4-12,1.5);
     }
   };
   const map = makeCanvasTex(256, 256, draw(false)), glow = makeCanvasTex(256, 256, draw(true));
-  for (const t of [map, glow]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const clips = makeCanvasTex(4, 32, (g) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 4, 32); g.fillStyle = '#8d8d88'; g.fillRect(0, 20, 4, 12); });      // the holders of the blades along every upright, as in the photo of block B
+  for (const t of [map, glow, clips]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const tiles = M.brightRedRoof.clone(); patch(tiles, { kind: K.METAL_DECK, p: [0, 0, 0, 1] });          // sheets pressed like roof tiles (photos of A and B)
   const make = (m) => {
     const n = m.name.replace('KAM_', '');
-    if (n === 'Roof') return M.brightRedRoof;
+    if (n === 'Roof') return tiles;
+    if (n === 'Lamp') return M.lampTube;
     if (n.startsWith('Glass')) {
-      m.color.set({ Glass: 0xffffff, GlassDark: 0xb4bcc0, GlassCurtain: 0xe0a49c }[n]); m.map = map; m.roughness = 0.4; m.metalness = 0.05;
+      m.color.set({ Glass: 0xffffff, GlassDark: 0xb4bcc0, GlassCurtain: 0xe6c6c4, GlassWash: 0xffffff }[n]); m.map = map; if (n === 'GlassWash') m.color.setRGB(2.1, 2.2, 2.1);      // the washrooms have pale frosted blades (photo of block A)
+      m.roughness = 0.4; m.metalness = 0.05;
       if (n !== 'GlassDark') { m.emissive.set(0xffd9a0); m.emissiveMap = glow; m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }
       patch(m, { kind: K.GENERIC });
-    } else if (n === 'Cream' || n === 'Salmon') { if (n === 'Salmon') m.color.set(0xdeb3a1); patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.13 : 0.1, 0, 0, 0], s: 'plaster' }); }      // rain streaks; the pink measured in three site photos
+    } else if (n === 'Cream' || n === 'Salmon') { if (n === 'Salmon') m.color.set(0xdfab95); patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.055 : 0.05, 0, 0, 1], a: [113.6, 154.6, 0.62], s: 'hostel' }); }      // rain streaks; the pink measured in four site photos; the wall of the washrooms is worn, most of all at block A (a = its place)
+    else if (n === 'RoofOld') { m.color.set(0x4b2b27); patch(m, { kind: K.METAL_DECK, p: [0, 0, 0, 2] }); }
     else if (n === 'RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; patch(m, { kind: K.METAL_DECK }); }
+    else if (n === 'BrickOld') patch(m, { kind: K.PAVING, p: [1, 0.001, 0, 0], a: [0.2, 0.098, 0.078], b: [0.185, 0.165, 0.142] });
+    else if (n === 'Frame') { m.map = clips; patch(m, { kind: K.GENERIC }); }
     else if (n === 'Brick') patch(m, { kind: K.PAVING, p: [1, 0.33, 0, 0], a: [0.3, 0.105, 0.08], b: [0.27, 0.25, 0.22] });
     else if (n === 'Chain') {                                                        // wire netting
       m.map = makeCanvasTex(128, 128, (g, w) => {
@@ -251,7 +256,7 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
         for (let i = -4; i <= 8; i++) { g.beginPath(); g.moveTo(i * w / 4, 0); g.lineTo((i + 4) * w / 4, w); g.moveTo(i * w / 4, 0); g.lineTo((i - 4) * w / 4, w); g.stroke(); }
       });
       m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; patch(m, { kind: K.GENERIC });
-    } else patch(m, { kind: K.GENERIC, s: { Floor: 'screed', White: 'render', Steel: 'metal', Kerb: 'concrete' }[n] });
+    } else { if (n === 'Leaf' || n === 'Props') m.side = THREE.DoubleSide; if (n === 'Floor') m.color.set(0xb49d86); patch(m, { kind: K.GENERIC, p: /^(White|Bracket|Props)$/.test(n) ? [-0.026, 0, 0, 0] : undefined, s: { Floor: 'screed', White: 'render', Steel: 'metal', Kerb: 'concrete', KerbOld: 'concrete' }[n] }); }      // cement of the floors: warm, as in the site photos; white boards and pipes keep a little warm light at night
     return m;
   };
   const done = new Map(), parts = [];
@@ -261,14 +266,21 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
     const src = o.material, geo = o.geometry;
     geo.applyMatrix4(o.matrixWorld);
     if (!done.has(src)) done.set(src, make(src));
-    if (/Glass|Chain/.test(src.name)) {
-      const [us, vs] = /Chain/.test(src.name) ? [0.3, 0.3] : [1.65, 1.38], p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+    if (/Glass|Chain|Frame/.test(src.name)) {
+      const [us, vs] = /Chain/.test(src.name) ? [0.3, 0.3] : /Frame/.test(src.name) ? [1, 0.1725] : [1.65, 1.38], p = geo.attributes.position, uv = new Float32Array(p.count * 2);
       for (let i = 0; i < p.count; i++) { uv[2 * i] = (p.getX(i) + p.getZ(i)) / us; uv[2 * i + 1] = p.getY(i) / vs; }
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }
     let top = o;
-    while (top && !/^(KAMSIS|COOP|STORE|UTIL|SHELTER|LOT|CARSHED)_/.test(top.name)) top = top.parent;            // see the collections in blender/KAMSIS.blend
-    parts.push({ of: top?.name.split('_')[0] ?? 'KAMSIS', geometry: geo, material: done.get(src), castShadow: /Cream|Salmon|White|Roof$|Floor/.test(src.name) });
+    while (top && !/^(KAMSIS|COOP|STORE|UTIL|SHELTER|LOT|CARSHED|MENLOT|PROPS)_/.test(top.name)) top = top.parent;            // see the collections in blender/KAMSIS.blend
+    const of = top?.name.split('_')[0] ?? 'KAMSIS';
+    if (of === 'KAMSIS' && /Cream|Salmon/.test(src.name)) {                       // uv.x = 1 marks the end wall with the washrooms
+      const p = geo.attributes.position, q = geo.attributes.normal, uv = new Float32Array(p.count * 2);
+      for (let i = 0; i < p.count; i++) uv[2 * i] = Math.abs(q.getZ(i)) > 0.9 && Math.abs(p.getZ(i)) > 26 && p.getX(i) < -6.2 ? 1 : 0;
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+    if (of === 'PROPS') geo.name = top.name.slice(6);
+    parts.push({ of, geometry: geo, material: done.get(src), castShadow: of === 'MENLOT' ? /RoofOld|Rust|Sign|Shutter|Steel/.test(src.name) : /Cream|Salmon|White|Roof$|Floor/.test(src.name) });
   });
   return parts;
 }
@@ -288,6 +300,7 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
 
   const all = root.userData.v16Kamsis ? blenderParts(root.userData.v16Kamsis, M, patch, K, makeCanvasTex) : [], pick = (n) => { const l = all.filter((p) => p.of === n); return l.length ? l : null; };
   const modelled = pick('KAMSIS');
+  root.userData.v16Things = pick('PROPS');                                           // hydrants, notice boards, pots ...: placeThings in v16_props.js
 
   // yellow plates with the block names, one picture for all
   const plates = new THREE.MeshStandardMaterial({ roughness: 0.6, map: makeCanvasTex(1280, 128, (g) => {
@@ -340,10 +353,11 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
   // covered walks from door to door, as on the satellite picture
   const g = new THREE.Group();
   g.name = 'V16_Hostel_Walks';
-  for (const [x0, z0, x1, z1] of WALKS) addWalkwaySegment(g, x0, -z0, x1, -z1, M, { bright: true, width: 2.35 });
+  const men = pick('MENLOT');                                                        // the old walk between A and B is part of it
+  for (const [x0, z0, x1, z1] of WALKS.slice(men ? 1 : 0)) addWalkwaySegment(g, x0, -z0, x1, -z1, M, { bright: true, width: 2.35 });
   for (const { n, F } of HOSTELS) { addGlowPool(g, ...F.P(11.6, 0), 5.5, M); if (n !== '6') addGlowPool(g, ...F.P(19, 0), 6, M); addGlowPool(g, ...F.P(-15, 0), 4.5, M); }
   root.add(g);
-  return { cells: T.cells, mats: [dark, lit, lit], gable, coop: pick('COOP'), store: pick('STORE'), util: pick('UTIL'), shelter: pick('SHELTER'), lot: pick('LOT'), shed: pick('CARSHED') };
+  return { cells: T.cells, mats: [dark, lit, lit], gable, coop: pick('COOP'), store: pick('STORE'), util: pick('UTIL'), shelter: pick('SHELTER'), lot: pick('LOT'), shed: pick('CARSHED'), men };
 }
 
 export function placeHostelProps(S, buf) {

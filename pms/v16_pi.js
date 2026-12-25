@@ -30,7 +30,7 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   clearOldCanopy(root);
 
   const std = (o, p) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }); patch(m, { kind: K.GENERIC, ...p }); return m; };
-  const wall = std({ color: 0xf0e0c6 }), trim = std({ color: 0xd59f80 }), white = M.whiteWall, rail = std({ color: 0x66727c, roughness: 0.5, metalness: 0.15 });
+  const glow = { p: [-0.06, 0, 0, 0] }, wall = std({ color: 0xf0e0c6 }, glow), trim = std({ color: 0xd59f80 }, glow), white = M.whiteWall, rail = std({ color: 0x66727c, roughness: 0.5, metalness: 0.15 });
   const tile = M.tileFloor, inner = std({ color: 0xefdcc2, emissive: 0xefdcc2, emissiveIntensity: 0.14 }), T = textures(makeCanvasTex);
   const lit = (o) => std({ ...o, side: THREE.DoubleSide });
   const cap = std({ map: T.cap, roughness: 0.95 });

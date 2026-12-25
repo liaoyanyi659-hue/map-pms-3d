@@ -173,6 +173,20 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     float streaks=.35+.65*max(0.,1.-fract((pW.y+.04)/3.5));
     diffuseColor.rgb*=1.-uP.x*(.73*(1.-smoothstep(.16,.65,weather))*streaks+.30*wetBase);
     diffuseColor.rgb*=.957+.09*pmsN(faceUV*48.);
+    if(uP.w>.5 && pUv.x>.5){   // end wall with the washrooms (photo of block A): paint flaked off to the white coat, dark runs under the ledges, washed-out pink
+      float how=mix(uCA.z,1.,step(distance(pW.xz,uCA.xy),40.)), far1=clamp(1.-fwidth(faceUV.x)*2.,0.,1.);
+      float n1=pmsN(faceUV*vec2(1.7,2.1)+uSeed*3.), n2=pmsN(faceUV*vec2(6.5,7.5)+11.), n3=pmsN(faceUV*vec2(15.,17.)+3.);
+      float high=smoothstep(6.3,6.4,pW.y), third=high*(1.-smoothstep(7.35,7.95,pW.y+.5*(n1-.5)));      // under the third row of louvres nearly all paint is gone
+      float drop=fract((14.2-pW.y)/2.93)*2.93;                                                  // metres below the ledge over the louvres
+      diffuseColor.rgb=mix(diffuseColor.rgb*mix(vec3(1.),vec3(.83,.79,.73),high*how),vec3(.74,.50,.385),(1.-high)*how*.34*smoothstep(.3,.75,pmsF(faceUV*vec2(.35,.9)+4.)));
+      float cut=n1*.50+n2*.33+n3*.17, edge=mix(.70,.665,high)-.33*third-.07*high*(1.-smoothstep(0.,.5,drop)), off=smoothstep(edge,edge+.02,cut)*how;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.855,.82)*(.92+.12*n3),off*.96);
+      float brown=far1*how*(1.-.6*(1.-high));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.165,.115),brown*.80*smoothstep(.045,.0,abs(cut-edge))*smoothstep(.30,.65,n3));            // dirty rim of the flakes
+      float below=drop-.72, run=smoothstep(.50,.74,pmsN(vec2(faceUV.x*8.5,faceUV.y*.5+2.)))*smoothstep(0.,.08,below)*(1.-smoothstep(.15,1.2,below));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.25,.19,.14),brown*.72*run*(.4+.6*n1));                                        // runs from the sills
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.14,.115),far1*how*.55*(1.-smoothstep(.02,.12+.14*n1,abs(drop-2.93*step(1.4,drop))))*smoothstep(.25,.6,n2));       // mould along the ledges
+    }
     // night: what the lit rooms, the walks and the lamps in the yards throw back onto the hostel walls, a little more near the ground
     pEmit+=diffuseColor.rgb*vec3(1.,.83,.62)*uLamp*(.022+.042*exp(-max(pW.y,0.)*.22))*(.7+.6*pmsN(faceUV*.12+uSeed));
   }
@@ -378,12 +392,25 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   sand = max(sand, (1. - smoothstep(0., .15, side)) * (.25 + .75 * pmsN(pW.xz * .8)) * .62);
   c = mix(c, vec3(.27, .225, .165), sand);
   c = mix(c, c * vec3(.60, .60, .62), smoothstep(.66, .84, pmsN(pW.xz * .16 + 50.)) * .55);     // damp hollows
+  float worn = step(1.5, uP.w), old = 0.;
+  if (worn > .5) {   // uP.w = 2, car park of blocks A and B: islands of the dark top layer on the pale coat below, red soil, dust (site photos)
+    float isle = pmsN(pW.xz * vec2(.17, .30) + 13.) * .50 + pmsN(pW.xz * 1.15 + 3.) * .24 + pmsN(pW.xz * 4.7) * .16 + pmsN(pW.xz * 13.) * .10;
+    old = smoothstep(.455, .50, isle);
+    c = mix(c, vec3(.300, .268, .240) * (.80 + .32 * pmsN(pW.xz * 1.9 + 21.)), (1. - old) * .66);
+    c = mix(c, dark * .80, old * .42);
+    c *= 1. - .30 * smoothstep(.045, .0, abs(isle - .475)) * fine;                              // broken edge of the layer
+    c = mix(c, vec3(.205, .128, .092), smoothstep(.66, .86, pmsN(pW.xz * vec2(.45, .8) + 71.) * .55 + pmsN(pW.xz * 2.3) * .27 + pmsN(pW.xz * 9.) * .18) * .60);
+    vec2 so = (pW.xz - vec2(146.4, 186.7)) / vec2(3.5, 2.1); float sn = pmsN(pW.xz * 1.3 + 5.) * .5 + pmsN(pW.xz * 4.1) * .3 + pmsN(pW.xz * 12.) * .2;
+    float soil = 1. - smoothstep(.62, .92, length(so) + .9 * (sn - .5));                            // washed-out soil with weeds beside the tongue of brick
+    c = mix(c, vec3(.315, .250, .172) * (.72 + .5 * sn), soil * .92); old *= 1. - soil;
+    c = mix(c, vec3(.085, .125, .035) * (.7 + .7 * pmsN(pW.xz * 17.)), soil * .85 * smoothstep(.50, .64, sn + .30 * (186.35 - pW.z)));
+  }
   // long cracks, and crazing where the old top layer gives way
   float ck = abs(pmsN(pW.xz * .42 + 2.2 * pmsN(pW.xz * .9)) - .5) + abs(pmsN(pW.zx * 2.6 + 9.) - .5) * .05;
   float cf = clamp(1. - px * 7., 0., 1.);
   c *= 1. - .5 * cf * smoothstep(.40, .6, pmsN(pW.xz * .11 + 31.)) * (1. - smoothstep(.005, .018, ck)) * (1. - fill);
 #ifndef PMS_LIGHT_GROUND
-  float cz = smoothstep(.55, .68, pmsN(pW.xz * .10 + 31.) * .7 + mid * .3) * cf * (1. - fill);
+  float cz = max(old * .95, smoothstep(.55, .68, pmsN(pW.xz * .10 + 31.) * .7 + mid * .3)) * cf * (1. - fill);
   if (cz > .01) {
     vec2 b = pW.xz * 6.5 + vec2(pmsN(pW.xz * 3.1), pmsN(pW.zx * 3.1 + 5.)) * 1.7, ib = floor(b), fb = fract(b); float d1 = 9., d2 = 9.;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -550,8 +577,9 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   float uAcross = uP.x > .5 ? atan(pW.z - uP.z, uP.y - pW.x) * 100. : dot(pW.xz, pp);
   float vDown = uP.x > .5 ? length(pW.xz - uP.yz) : dot(pW.xz, dd);
   // Standing-seam ribs every 0.30 m perpendicular to eaves
-  float ribPhase = fract(uAcross / .30);
-  float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.4, 0., 1.) * (1. - .8 * smoothstep(35., 100., distance(cameraPosition, pW)));   // from the air the sheets read as one surface
+  float tiled = step(.5, uP.w) * step(uP.w, 1.5), ribW = mix(.30, .22, tiled);          // uP.w = 1: sheets pressed like tiles, 2: old rusty walk roof
+  float ribPhase = fract(uAcross / ribW);
+  float ribAA = clamp(1. - fwidth(uAcross / ribW) * 1.4, 0., 1.) * (1. - .8 * smoothstep(35., 100., distance(cameraPosition, pW)));   // from the air the sheets read as one surface
   float crest = smoothstep(.10, .20, ribPhase) * (1. - smoothstep(.30, .40, ribPhase));
   float trough = smoothstep(.38, .50, ribPhase) * (1. - smoothstep(.62, .74, ribPhase));
   // Individual 1.20 m steel sheets + 4.2 m horizontal lap seams
@@ -571,7 +599,9 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   base = mix(base, base * .62 + vec3(.215, .092, .072), chalk);
   vec3 c = base * (.92 + .15 * shHash) * mix(vec3(.88,.90,.92), vec3(1.10,1.13,1.12), macroVar);
   c *= mix(1., .86 + .20 * crest - .12 * trough, ribAA);
-  c *= 1. - .18 * lapLine;
+  c *= 1. - .18 * lapLine * (1. - tiled);
+  if (tiled > .5) { float cf = vDown / .37, cp = fract(cf), ca = clamp(1.2 - fwidth(cf) * 2.2, 0., 1.); c *= mix(1., .90 + .15 * cp - .34 * (1. - smoothstep(.02, .17, cp)), ca); }
+  if (uP.w > 1.5) c = mix(c, vec3(.30, .075, .055), smoothstep(.52, .74, pmsF(vec2(uAcross * 1.5 + 3., vDown * .5))) * .55 * step(0., dot(cameraPosition - pW, fN)));
   c = mix(c, vec3(.13, .062, .045), streak * .34 * pAge);
   // Subtle sky Fresnel specular sheen on coated metal panels (matches real PMS aerial photos)
   vec3 viewD = normalize(cameraPosition - pW);
@@ -800,8 +830,8 @@ if (uP.z + uP.x > 0.) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
   vec2 dd = pDeck;
   vec2 pp = vec2(-dd.y, dd.x);
   float uAcross = uP.x > .5 ? atan(pW.z - uP.z, uP.y - pW.x) * 100. : dot(pW.xz, pp);
-  float ribAA = clamp(1. - fwidth(uAcross / .30) * 1.6, 0., 1.) * (1. - .8 * smoothstep(35., 100., distance(cameraPosition, pW)));
-  float ribP = fract(uAcross / .30);
+  float ribW = uP.w > .5 && uP.w < 1.5 ? .22 : .30, ribAA = clamp(1. - fwidth(uAcross / ribW) * 1.6, 0., 1.) * (1. - .8 * smoothstep(35., 100., distance(cameraPosition, pW)));
+  float ribP = fract(uAcross / ribW);
   float dRib = smoothstep(.08, .15, ribP) * (1. - smoothstep(.15, .22, ribP))
              - smoothstep(.28, .35, ribP) * (1. - smoothstep(.35, .42, ribP));
   vec3 tEave = vec3(pp.x, 0., pp.y);

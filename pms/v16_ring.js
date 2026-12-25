@@ -53,21 +53,21 @@ const HEP_MID = { x: 83.6, z: -149.4 }, HEP_WING = { k: HEP, a0: 33, a1: 212, r0
 // the library block is straight-sided and narrows to the south: corners and the two ends of its ridge (x, z)
 const LIBRARY = { pts: [[90.2, -59], [108.6, -61.6], [109.4, -48.3], [106.4, -31], [94.8, -29.2], [91, -42.3]], ridge: [[99.6, -52.5], [99.9, -38]], mid: [99.8, -45.2], fl: 4, sh: 3.65, rise: 2.8 };
 // Covered walks that meet the wings, from the satellite picture; HIGH = on tall posts over the loop road
-const HIGH = { overhead: true, width: 3.3, eaveH: 3.95, rise: 1 };
-const LANE = [[87.8, -16.4], [90.5, -25], [89.6, -40.6]];
+const high = (a, b) => ({ overhead: true, width: 3.3, eaveH: 3.95, rise: 1, posts: [a, b] });        // a, b: where the posts stand, in from the two ends
+const LANE = [[88.2, -17.9], [90.5, -25], [89.6, -40.6]];
 const WALKS = (() => {
   const hub = (a, r) => [HUB.x + r * Math.cos(a * RAD), HUB.z + r * Math.sin(a * RAD)], ne = (k) => [90.6 + 36.7 * k, -161.8 - 69.1 * k];
   const round = [[52.6, -201.6], [42.5, -193.6], [34.9, -184.6], [29.2, -173.8], [25.6, -162.6], [24, -154.4]];
   return [
-    [hub(213, 13.4), hub(213, 25.4)], [hub(213, 25.4), hub(213, 34.6), HIGH], [hub(213, 34.6), [35.6, -183]],            // north-west to the arrival porch
-    [[83.9, -163.4], [84.1, -175.4]], [[84.1, -175.4], [84.3, -184.8], HIGH], [[84.3, -184.8], [84.4, -194.4]],          // north to the admin office
-    [ne(0), ne(0.165)], [ne(0.165), ne(0.285), HIGH], [ne(0.285), ne(1), { width: 3 }],                                  // north-east to Cafe Akademik
-    [[85.3, -124.4], [85.2, -114.4], HIGH], [[85.2, -114.4], at(93.5, 64.2)],                                            // south to the Cafe Koi block
+    [hub(213, 13.4), hub(213, 25.4)], [hub(213, 25.4), hub(213, 35.1), high(0.5, 0.6)], [hub(213, 35.1), [35.6, -183]],            // north-west to the arrival porch
+    [[83.9, -163.4], [84.1, -175.4]], [[84.1, -175.4], [84.3, -185.3], high(0.6, 0.6)], [[84.3, -185.3], [84.4, -194.4]],          // north to the admin office
+    [ne(0), ne(0.165)], [ne(0.165), ne(0.285), high(0.5, 0.5)], [ne(0.285), ne(1), { width: 3 }],                                  // north-east to Cafe Akademik
+    [[85.3, -124.4], [85.2, -114.4], high(0.25, 0.6)], [[85.2, -114.4], at(93.5, 64.2)],                                            // south to the Cafe Koi block
     [[67.4, -118.3], at(120, 68), { width: 2.5 }], [at(120, 68), at(120.2, 92), { width: 2.4 }],                         // south-west through the gap between JP and Cafe Koi
     ...round.slice(1).map((q, i) => [round[i], q]),                                                                      // from the walk outside the admin office round the lawn to JP
     [[59.1, -207.2], [51.5, -229.0], { width: 2.6 }],                                                                     // 11:00 north-west link from Admin arcade gap to Building_07 shelter
-    [[152.2, -217.1], [161, -205.8], { width: 2.6 }],                                                                    // from the east corner of Cafe Akademik to JRKV (owner's video)
-    [[85.8, -9.2], [87.8, -16.4], HIGH], [LANE[0], LANE[1]], [LANE[1], LANE[2]],                                         // from the main road over the junction and up the lane beside Cafe Koi (two site photos, satellite)
+    [[152.9, -216.2], [161, -205.8], { width: 2.6 }],                                                                    // from the east corner of Cafe Akademik to JRKV (owner's video)
+    [[85.8, -9.2], LANE[0], high(0.85, 0.65)], [LANE[0], LANE[1]], [LANE[1], LANE[2]],                                         // from the main road over the junction and up the lane beside Cafe Koi (two site photos, satellite)
     [[112.4, -209.3], [116, -209.6]],                                                                                    // and its east end to the north-east walk
   ];
 })();

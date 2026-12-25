@@ -147,7 +147,7 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
   const waterMeshes = [];
   const solid = [];
   (function visit(o) {
-    if (!o.visible || SKIP_MESH.test(o.name)) return;
+    if ((!o.visible && !o.userData.things) || SKIP_MESH.test(o.name)) return;
     if (o.isMesh && !o.isInstancedMesh) {
       const names = [].concat(o.material).map((m) => m.name);
       if (names.includes('MAT_Water') || names.includes('MAT_Pool') || names.includes('MAT_Canal')) waterMeshes.push(o);

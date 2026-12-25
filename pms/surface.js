@@ -16,7 +16,7 @@ for (const kind of maps.keys()) {
 // [file, metres per tile, tone, bump, weathering]
 export const SURF = {
   plaster: ['surf_plaster', 2.3, .12, .6, .55], render: ['surf_plaster', 2.3, .13, .7, .35],
-  facade: ['surf_plaster', 2.3, .13, .65, 0],
+  facade: ['surf_plaster', 2.3, .13, .65, 0], hostel: ['surf_plaster', 2.3, .10, .5, .2],
   concrete: ['surf_concrete', 2.6, .30, .6, .8], screed: ['surf_screed', 2.4, .34, .55, 0],
   metal: ['surf_metal', 1.5, .10, .35, 0], aggregate: ['surf_aggregate', 1.15, .34, .5, 0],
 };

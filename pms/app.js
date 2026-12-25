@@ -4,7 +4,7 @@ import {asset, atlas, surfaceUniforms, loadDetail, bakeShade, compactGeometry} f
 import {icon, badge} from 'pms/icons.js';
 import {findPath} from 'pms/path.js';
 import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS} from 'pms/v16_scene.js';
-import {upgradeAllCampusPrototypes} from 'pms/v16_props.js';
+import {upgradeAllCampusPrototypes, placeThings} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, SEARCH_ALIASES, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {tr, allNames} from 'pms/i18n_text.js';
 import {createWalkController, createTurf, createWalkers} from 'pms/walk.js';
@@ -485,12 +485,14 @@ function setLook(skipPmrem) {
   envSky.material.uniforms.uTint.value.setRGB(...tint);
   envSky.material.uniforms.uEnvK.value = 0.294 / Math.max(avg, 1e-4);
   scene.environmentIntensity = T.hdri[0] * W.hdri * THREE.MathUtils.lerp(1.16 + .17 * daylight, 2.35, nightMix);
+  for (const m of puddles) m.envMapIntensity = scene.environmentIntensity * (1 - .78 * nightMix);        // the night sky is brightened for the walls; still water would show it as bright blue
   sun.intensity = Math.max(.095 * nightMix, sun.intensity);
   const _now = performance.now();
   if (!skipPmrem || !envRT || _now - _pmremT > 95) {
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(envScene, 0, 0.1, 100);
     scene.environment = envRT.texture;
+    for (const m of puddles) m.envMap = envRT.texture;
     _pmremT = _now;
   }
   SHARED.uFogCol.value.setRGB(...skyc[0]);
@@ -587,6 +589,7 @@ const lampFx = {
 
 // ---------------------------------------------------------------- build the world
 const fineFacades=[];
+const puddles = new Set();
 let campusRoot = null;             // walk mode builds its collision world from this
 // v16: car parks, walks and grounds are put together from hundreds of small parts. Parts of one group that share a
 // material become one mesh: the same picture with about half the draw calls
@@ -709,6 +712,14 @@ function setupCampus(root) {
     });
     if(desc.range)fineFacades.push({meshes,box:pick.boxes.get(key),range:desc.range,on:true});
   }
+  for (const m of placeThings(root, S.things)) { if (/Wet/.test(m.material.name)) puddles.add(m.material); fineFacades.push({ meshes: [m], box: new THREE.Box3().setFromObject(m), share: 0.13, on: true }); }       // hydrants, boards, pots: only near the viewer, nearer still on phones
+  // pipes, undersides of the hoods, weeds, old posts and gratings of the hostels: thinner than a dot on the screen from far away, so they are only drawn within
+  // about 350 m (high), 230 m (middle) and 160 m (low, phones). `things` keeps them solid in walk mode
+  root.updateMatrixWorld(true);
+  root.traverse((top) => {
+    const thin = /^V16_Hostel_\w$/.test(top.name) ? /^KAM_(HoodUnder|Bracket|Steel|Leaf)$/ : top.name === 'V16_Kamsis_Grounds' ? /^KAM_(Leaf|RustDark|Wet|BrickOld|Sand|Sign|Steel|Rust|Chain|Dark|GreyDoor|Bracket|Frame)$/ : null;
+    top.traverse((m) => { if (thin && m.isMesh && thin.test(m.material.name)) { m.userData.things = true; fineFacades.push({ meshes: [m], box: new THREE.Box3().setFromObject(m), share: 0.35, on: true }); } });
+  });
   scene.add(root);
   // The campus geometry is fixed in world space. Walkers, weather and routes live outside it.
   root.updateMatrixWorld(true);
@@ -858,7 +869,7 @@ function setupInstances(protoRoot, buf) {
     else if (useLod) for (const p of parts) p.far = standIn(p.geo);
     const rnd = (i, k) => hashStr(name + ':' + i + ':' + k);
     const shapeOf = (i) => { const r = rnd(i, 'shape'); if (PEOPLE.test(name)) return (name.startsWith('PROTO_student') && buf[info.offset + i * S.stride + 1] > 0.15) || r < 0.5 ? 0 : 1;      // indoors all stand
-      if (VEHICLES.test(name)) return r < 0.62 ? 0 : 1;
+      if (VEHICLES.test(name)) return S.looks?.[name]?.[i]?.shape ?? (r < 0.62 ? 0 : 1);
       return shapes.length < 3 ? 0 : r < 0.45 ? 0 : r < 0.75 ? 1 : 2; };   // which tree stands where is an estimate
     // instances by cell, in hashed order so a cell thinned by the quality setting stays even
     const cells = new Map();
@@ -892,7 +903,7 @@ function setupInstances(protoRoot, buf) {
               col.setRGB(1, 1, 1);
             } else if (VEHICLES.test(name)) {
               const c = name === 'PROTO_motorcycle' ? BIKE_PAINT : CAR_PAINT;
-              col.setHex(c[Math.floor(rnd(i, 'c') * c.length)]);
+              col.setHex(S.looks?.[name]?.[i]?.paint ?? c[Math.floor(rnd(i, 'c') * c.length)]);
             } else if (PEOPLE.test(name)) {
               const c = STUDENT_SHIRTS[Math.floor(rnd(i, 's') * STUDENT_SHIRTS.length)];
               col.setRGB(c[0], c[1], c[2]);
@@ -1071,7 +1082,7 @@ const detail = { key: '' };
 function updateDetail(dist) {
   const q = Q || qNow();
   for(const item of fineFacades){
-    const cutoff = Math.min(item.range,q.detail*.52);
+    const cutoff = item.share ? q.detail * item.share : Math.min(item.range,q.detail*.52);
     const visible = item.box.distanceToPoint(camera.position)<cutoff+(item.on?10:-10);
     if(visible!==item.on){
       item.on=visible;

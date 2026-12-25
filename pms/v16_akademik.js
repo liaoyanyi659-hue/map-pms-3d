@@ -42,7 +42,7 @@ const polar = (x, z) => [(Math.atan2(z - MID.z, x - MID.x) / RAD + 360) % 360, M
 
 // Trees, shrubs and lamps that stood where the hall, its covered way or the lane are now
 export function placeAkademikProps(S, buf) {
-  const to = [[111, -216.5, 112.5, -226], [114.8, -214.7, 121.5, -210], [120.5, -233.5, 110.8, -236.5]];
+  const to = [[111, -216.5, 112.5, -226], [114.8, -214.7, 119.7, -210.8], [120.5, -233.5, 109.9, -236.1]];
   for (const [kind, info] of Object.entries(S.instances)) {
     const tree = /TREE_|palm/.test(kind);
     for (let i = 0; i < info.count; i++) {
@@ -108,7 +108,7 @@ export function buildAkademik(root, M, patch, K, H) {
   const path = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.16, 17), M.screed);
   path.position.set(166.8, 0.08, -198.45); path.rotation.y = Math.atan2(0.599, 0.8007); path.receiveShadow = true;
   lot.add(path);
-  addWalkwaySegment(root, ...W(AXIS, R1 + 1.6), e[0], -e[1], M, { bright: true, overhead: true, width: 3.6 });
+  addWalkwaySegment(root, ...W(AXIS, R1 + 1.6), e[0], -e[1], M, { bright: true, overhead: true, width: 3.6, posts: [0.7, 0.75] });
 }
 
 // makeBatch() with helpers for a round plan. Local x of a box = along the curve, local z = towards the middle.

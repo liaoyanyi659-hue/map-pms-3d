@@ -473,6 +473,11 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
   // East roadside parking strip + southern asphalt turnaround pad
   const eastLot = [[-120, 418], [-104.2, 418], [-104.2, 514.5], [-162, 514.5], [-162, 510], [-186, 510], [-186, 493], [-120, 493]];
   poly(M.asphalt, eastLot, 0.22, 0.16);
+  for (let i = 0; i < 7; i++) {                                                    // the trees between the bays and the road stand in pits with a kerb
+    const z = 423 + i * 12.2;
+    B.box(sandPad, 1.6, 0.05, 1.6, -106.5, 0.225, z);
+    for (const s of [-1, 1]) { B.box(M.concreteLight, 1.9, 0.18, 0.14, -106.5, 0.28, z + s * 0.88); B.box(M.concreteLight, 0.14, 0.18, 1.62, -106.5 + s * 0.88, 0.28, z); }
+  }
   kerbLine(B, M, [[-104.2, 418], [-120, 418], [-120, 493], [-186, 493], [-186, 510], [-162, 510], [-162, 514.5]], 0.34);
   const temp = new THREE.Group();
   temp.position.y = 0.09;
@@ -560,14 +565,14 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
     for (const s of [-1, 1]) B.box(M.concreteLight, L, 0.22, 0.45, cx, 0.19, z + s * (w / 2 + 0.4));
   };
   canal(-362, -232.2, 534);
-  canal(-224.2, -103.8, 534);
+  canal(-224.2, -107.9, 534);                                                      // up to the bays beside the road
   canal(-94.2, -20, 531, 5.4);
   // South branch between main road and STP compound (butts cleanly into south bank of east canal)
   B.box(M.concrete, 6.2, 0.14, 52.2, -85.5, 0.11, 560.0);
   B.box(canalWater, 4.2, 0.08, 53.0, -85.5, 0.162, 559.5);
   for (const s of [-1, 1]) B.box(M.concreteLight, 0.4, 0.22, 52.0, -85.5 + s * 2.5, 0.19, 560.2);
   // Low concrete bridge parapets flanking the two road crossings (keep clear of road width!)
-  for (const bx of [-232.2, -224.2, -103.8, -94.8]) B.box(M.concreteLight, 0.36, 0.6, 8.2, bx, 0.38, 534);
+  for (const bx of [-232.2, -224.2, -107.9, -94.8]) B.box(M.concreteLight, 0.36, 0.6, 8.2, bx, 0.38, 534);
 
   // --- 6. Kompleks Sukan north square parking forecourt (replaces bogus U-loop) + Running Track NW straight chute
   poly(M.concreteLight, [[-284, 263], [-208, 263], [-208, 288.5], [-244, 288.5], [-244, 284], [-284, 284]], 0.22, 0.14);

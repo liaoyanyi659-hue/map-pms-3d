@@ -226,7 +226,7 @@ function makePalette(root, patch, K) {
     }), polygonOffset: true, polygonOffsetFactor: -2 }),
     canvas: mk(0xe8e6df, 0.74, 0, { s: null, side: THREE.DoubleSide }),
     paint: mk(0xd2cfc5, 0.8, 0, { s: null, lit: -1 }),   // lines on the car parks, rubbed off in places
-    screed: mk(0x9b8a75, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' }),   // covered-walkway floors
+    screed: mk(0xb49b80, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' }),   // covered-walkway floors
     concreteLight: mk(0xcbc6ba, 0.85, 0, { s: 'concrete' }),
     concreteDark: mk(0x4b4c4a, 0.90, 0, { s: 'concrete' }),
     asphalt: mk(0x837f7a, 0.92, 0, { kind: K.ASPHALT, p: [0, 0, 1, 1], a: [0.125, 0.121, 0.113], s: 'aggregate' }),   // yards and car parks: old, pale, patched
@@ -554,9 +554,11 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
   }
 
   const postR = overhead ? 0.11 : 0.062, zP = W * 0.44, half = roofW * 0.5, rise = ridgeH - eaveH;
+  // tall posts over a road: how far they stand in from the two ends, so that they pass in front of the roof of the low walk that begins there
+  const ends = opts.posts || [0.55, 0.55];
   const bays = overhead ? 1 : Math.max(1, Math.round(L / 3.9));
   for (let i = 0; i <= bays; i++) {
-    const px = overhead ? (i === 0 ? 0.25 : L - 0.25) : (i / bays) * L;
+    const px = overhead ? (i === 0 ? ends[0] : L - ends[1]) : (i / bays) * L;
     for (const s of [-1, 1]) {
       B.rod(opts.plinth ? steel : overhead ? M.steelDark : M.walkPost, [px, 0, s * zP], [px, eaveH, s * zP], postR, 8);
       if (opts.plinth && !overhead && (!opts.free || opts.free(p0.x + (px * dx - s * zP * dz) / L, p0.z + (px * dz + s * zP * dx) / L))) { B.box(opts.plinth, 0.34, 0.92, 0.34, px, 0.46, s * zP); B.box(opts.plinth, 0.43, 0.08, 0.43, px, 0.96, s * zP); }
@@ -1095,7 +1097,7 @@ function buildEast(root, M, patch, K, model) {
   const [E, J] = ['BLD_Building_12', 'BLD_roof_033_jtmk'], side = (x, z) => ((x - RING.x) * -lane[1] + (z - RING.z) * lane[0] < 7.7 ? E : J);
   for (const [key, g] of Object.entries(placeCourt(model, M, patch, K, makeCanvasTex, RING, 'V16_East_Court', side, eastLight))) root.getObjectByName(key)?.add(g);
   const ry = Math.atan2(lane[0] - lane[1] * 0.036, lane[1] + lane[0] * 0.036) - Math.PI / 2;
-  for (const [q, s, seed] of [[73.5, 1.62, 4], [79.6, 1.55, 9], [95.4, 1.62, 7], [101.3, 1.58, 11], [107.4, 1.6, 14]].map(([q, o, k]) => [q, 6.9 + (q - 88) * 0.036 + o, k])) { const [x, z] = along(q, s); addParkedCar(root, x, -z, ry + (seed % 2 ? Math.PI : 0), seed); }
+  for (const [q, s, seed] of [[73.5, 1.62, 4], [79.6, 1.55, 9], [95.4, 1.62, 7], [101.3, 1.58, 11]].map(([q, o, k]) => [q, 6.55 + (q - 88) * 0.036 + o, k])) { const [x, z] = along(q, s); addParkedCar(root, x, -z, ry + (seed % 2 ? Math.PI : 0), seed); parked.at(-1).at.y = 0.25; }
   for (const [x, z, k] of [[170, -153.2, 0.36], [169.9, -145.6, 0.3], [165.8, -121.6, 0.34]]) greens.push({ parent: root, at: new THREE.Vector3(x, 0.06, z), ry: x * 7, s: k });
   for (const [q, s] of [[87.7, 2.4], [89, 13.2]]) { const [x, z] = along(q, s); addGlowPool(root, x, z, 5, M); }
   for (const [a, r] of [[12, 85], [44, 86], [56, 86]]) addGlowPool(root, RING.x + r * Math.cos(a * Math.PI / 180), RING.z + r * Math.sin(a * Math.PI / 180), 5.5, M);
@@ -1103,10 +1105,13 @@ function buildEast(root, M, patch, K, model) {
 const greens = [], visitors = [];                      // visitors: students standing in a room, in the measures of the room's group
 const addVisitor = (parent, kind, x, y, z, ry) => visitors.push({ parent, kind, at: new THREE.Vector3(x, y, z), ry });
 const palms = [[86.35, 70.6, 1.3], [86.25, 61.4, 4.1]].map(([x, z, ry]) => ({ at: new THREE.Vector3(x, 0.06, z), ry, s: 0.8 }));      // coconut palms between the main road and its walk (photo; place estimated)
-function addParkedCar(parent, bx, by, ry, seed) { parked.push({ parent, at: b2t(bx, by, 0.13), ry: ry + Math.PI * 0.5, seed }); }
+function addParkedCar(parent, bx, by, ry, seed, look) { parked.push({ parent, at: b2t(bx, by, 0.13), ry: ry + Math.PI * 0.5, seed, look }); }      // look: { kind, shape, paint } of a car seen on a photo
 function placeCarsAndPeople(S, buf) {
-  buf = placeList(S, buf, 'PROTO_car_hatchback', parked.filter((c) => c.seed % 3));
-  buf = placeList(S, buf, 'PROTO_car_mpv', parked.filter((c) => c.seed % 3 === 0));
+  for (const kind of ['PROTO_car_hatchback', 'PROTO_car_mpv']) {
+    const list = parked.filter((c) => (c.look?.kind ?? (c.seed % 3 ? 'PROTO_car_hatchback' : 'PROTO_car_mpv')) === kind), n = S.instances[kind]?.count ?? 0;
+    list.forEach((c, i) => { if (c.look) ((S.looks ??= {})[kind] ??= {})[n + i] = c.look; });
+    buf = placeList(S, buf, kind, list);
+  }
   for (const kind of ['PROTO_seated_male', 'PROTO_seated_female']) buf = placeList(S, buf, kind, seated.filter((p) => p.kind === kind));
   for (const kind of ['PROTO_student_male', 'PROTO_student_female']) buf = placeList(S, buf, kind, visitors.filter((p) => p.kind === kind));
   buf = placeList(S, buf, 'TREE_Broadleaf', greens);
@@ -2344,14 +2349,15 @@ function remakeHEPandCentralHub(root, M) {
   const arr = new THREE.Group();
   arr.position.set(27.9, 0, -188.2);
   arr.rotation.y = Math.atan2(-10.8, 16.2);
-  addBox(arr, 18.6, 0.20, 5.6, 0, 0.10, 0, M.tileFloor, false);
-  for (const sx of [-8.8, -4.4, 0, 4.4, 8.8]) for (const sz of [-2.3, 2.3]) {
+  addBox(arr, 15.7, 0.20, 5.6, 1.45, 0.10, 0, M.tileFloor, false);
+  for (const sx of [-5.9, -2.2, 1.5, 5.2, 8.8])                                     // from the kerb of the road on
+    for (const sz of [-2.3, 2.3]) {
     addBox(arr, 0.26, 3.50, 0.26, sx, 1.75, sz, M.whiteWall);
   }
-  const arrRoof = makeArchedRoof(19.6, 6.6, 1.50, M.brightRedRoof, false, 20);
-  arrRoof.position.set(0, 3.45, 0);
+  const arrRoof = makeArchedRoof(16.7, 6.6, 1.50, M.brightRedRoof, false, 20);
+  arrRoof.position.set(1.45, 3.45, 0);
   arr.add(arrRoof);
-  for (const lx of [-4.5, 4.5]) { addBox(arr, 2.2, 0.08, 0.16, lx, 3.65, 0, M.lampTube, false); for (const d of [-1.6, 1.6]) addWalkLamp(arr, lx + d, 3.6, 0); }
+  for (const lx of [-2.6, 5.5]) { addBox(arr, 2.2, 0.08, 0.16, lx, 3.65, 0, M.lampTube, false); for (const d of [-1.6, 1.6]) addWalkLamp(arr, lx + d, 3.6, 0); }
   hub.add(arr);
 
   root.add(hub);
@@ -2402,6 +2408,7 @@ function buildExtraCampusCarParks(root, M, patch, K) {
   };
 
   // --- A. EXACT PHOTO 1 CAR PARK (node 14->265 between Building 14, Building 13/Pool, and walkway 374-375!) ---
+  const inXY = (p, x, y) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
   const p1Poly = [
     [-53.5, 136.0],
     [-36.5, 163.0],
@@ -2433,15 +2440,16 @@ function buildExtraCampusCarParks(root, M, patch, K) {
   addStripe(-33.4, 142.8, 0.14, 27.5, 0);
   // Dashed driving aisle centerline down bx = -29.5 + twin-arm parking lamps & night pools
   for (let by = 125.0; by <= 155.0; by += 4.5) addStripe(-29.5, by, 0.14, 2.0, 0);
-  const addLotLamp = (bx, by) => {
+  const addLotLamp = (bx, by) => {                                                // between two bays, on a concrete foot
+    addBox(g, 0.42, 0.5, 0.42, bx, 0.25, -by, M.concrete, false);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 6.0, 8), M.steelDark);
     pole.position.copy(b2t(bx, by, 3.0)); pole.castShadow = true; g.add(pole);
     addBox(g, 2.0, 0.08, 0.12, bx, 6.02, -by, M.steelDark, false);
     for (const s of [-0.85, 0.85]) addBox(g, 0.42, 0.08, 0.18, bx + s, 5.96, -by, M.lampTube, false);
     addGlowPool(g, bx, -by, 11.0, M, 0.18);
   };
-  addLotLamp(-29.5, 134.0);
-  addLotLamp(-29.5, 150.0);
+  addLotLamp(-38.5, 134.5);
+  addLotLamp(-38.5, 151.0);
 
   // --- B. ADMIN / DEWAN BESAR STAFF CAR PARK (around dead-end lanes 259->260 & 261->264, Photo #5 left side!) ---
   const admPoly = [
@@ -2452,20 +2460,18 @@ function buildExtraCampusCarParks(root, M, patch, K) {
     [27.5, 270.0],
   ];
   buildPolyLot(admPoly, 0); // open south onto entry road 397->259->261!
+  eachTriangle(root, 'Drains', (x, z) => !inXY(p1Poly, x, -z) && !inXY(admPoly, x, -z));      // drains of the lanes that ran on under the lots
   for (let by = 247.5; by <= 294.0; by += 2.75) {
-    addStripe(32.0, by, 4.8, 0.12, 0);
+    if (by < 279) addStripe(32.0, by, 4.8, 0.12, 0);                                // the edge of the lot runs in at the north end; the row along the hall is the one of the base model
     addStripe(48.5, by, 4.8, 0.12, 0);
-    addStripe(61.5, by, 4.8, 0.12, 0);
     if (by < 292.0) {
-      if (seed % 3 === 0) addParkedCar(g, 32.0, by + 1.38, 0, seed);
+      if (seed % 3 === 0 && by < 276) addParkedCar(g, 32.0, by + 1.38, 0, seed);
       if (seed % 4 === 1) addParkedCar(g, 48.5, by + 1.38, Math.PI, seed + 1);
-      if (seed % 3 === 2) addParkedCar(g, 61.5, by + 1.38, Math.PI, seed + 2);
     }
     seed++;
   }
-  addLotLamp(42.0, 258.0);
-  addLotLamp(42.0, 282.0);
-  addLotLamp(55.5, 270.0);
+  addLotLamp(34.9, 258.5);
+  addLotLamp(34.9, 277.75);
 
   root.add(g);
 }
@@ -3207,21 +3213,38 @@ export function patchInstancesBuffer(S, buf) {
 // Trees, shrubs and lamps that ended up on a road, a car park, a covered walk or a drain stand on the nearest lawn instead (every place was checked
 // from above); air conditioners whose wall is gone are taken away. [x, z, new x, new z], without a new place: taken away
 const SETTLE = {
-  TREE_Broadleaf: [[-29.5, 234.5, -25.5, 234.5], [-228.9, 294.8, -230.7, 301.6], [-46.5, -162, -49.5, -163.8], [60.5, -243.5, 65.5, -243.5], [31.6, -274.4, 27.1, -274.4], [22.5, -250, 25, -254.3],
+  TREE_Broadleaf: [[-29.5, 234.5, -25.5, 234.5], [-228.9, 294.8, -230.7, 301.6], [-46.5, -162, -49.5, -163.8], [60.5, -243.5, 65.5, -243.5], [31.6, -274.4, 27.7, -275.8], [22.5, -250, 26.5, -258], [22.5, -276, 26.7, -277.7],
+    // crowns that stood in a roof, a wall or a street lamp
+    [212.1, 21.5, 211.6, 21.5], [264.5, 85.7, 264.3, 86.1], [98.8, 122.5, 97.7, 121.4], [150.3, 63.4, 150.7, 63.5], [-81.2, 128, -83.5, 129], [-79.6, 76.2, -78.6, 76.2], [206.5, -118.5, 205.4, -117.4], [272.5, -188, 271.6, -187.6],
+    [127, -194.4, 127.2, -193.9], [80.1, -189.5, 80.3, -188.6], [71.2, -187.6, 73.7, -185.1], [250.1, -111.4, 250.1, -112.4], [-16, -234.5, -15.5, -234.5],
     [284.4, -115.7, 283.1, -117.9], [-16.5, -165, -15.1, -163.6], [-33.5, -166.5, -30.7, -163.7], [112, -22.5, 111.5, -24.4], [-29.2, 356.6, -26.7, 356.6], [-226.4, 326.2, -224.6, 333], [-30.8, 352.6, -31.6, 351.3],
-    [-310, 512.5, -310.5, 510.6], [122, -304, 117.8, -308.2]],
+    [-310, 512.5, -310.5, 510.6], [122, -304, 117.8, -308.2], [136.9, 168.1, 132.6, 161.4, 1.4, 0.56], [135.6, 175.5, 80.2, 185.4]],      // the last two: photos of blocks A and B
   PROTO_coconut_palm: [[86.3, 70.6, 92.3, 70.6], [86.3, 61.4, 91.8, 61.4], [31.4, -245.8, 28.6, -243], [52.5, -246.7, 52.5, -237.2], [35.4, -290.2, 40.4, -298.9], [63.8, -252, 65.8, -252], [52.3, -263.9], [27.7, -251.2, 26.2, -251.2]],
-  PROTO_shrub: [[-21.5, 179.3, -20.2, 180.1], [146.1, 120.4, 147.1, 122.1], [290.2, 74.8, 288.9, 75.5], [152.6, 118.5, 154.4, 120.3], [217.6, 164.2, 218.3, 164.9], [204.8, -264.4, 202.9, -257.2], [29.7, -34.2, 29.7, -35.2],
+  PROTO_shrub: [[148.2, -10, 147.6, -9.7], [-21.5, 179.3, -20.2, 180.1], [146.1, 120.4, 147.1, 122.1], [290.2, 74.8, 288.9, 75.5], [152.6, 118.5, 154.4, 120.3], [217.6, 164.2, 218.3, 164.9], [204.8, -264.4, 202.9, -257.2], [29.7, -34.2, 29.7, -35.2],
     [35.6, -30.7, 35.2, -32.1], [148.5, -117.9, 148.5, -116.4], [161.1, -52.6, 159.2, -53.1], [11.8, -92, 11.3, -90.1], [105, -135.4, 106.3, -136.2], [-77.6, 414.1, -75.6, 414.1], [-77.6, 407.3, -75.6, 407.3], [-38.6, 300.4, -39.4, 303.3]],
-  SM_StreetLamp: [[54.8, -148.5, 56.8, -148.5], [65.3, -131.1, 61, -123.7], [-223.3, 532.7, -223.3, 529.2], [79.5, -179.8, 80.4, -176.4]],
+  SM_StreetLamp: [[54.8, -148.5, 56.8, -148.5], [65.3, -131.1, 61, -123.7, 2.24 + Math.PI], [-256.6, 282.5, -255.7, 284.6], [-223.3, 532.7, -223.3, 529.2], [79.5, -179.8, 80.4, -176.4], [123.4, 183.9, 96.6, 194.33, 0], [155.7, 183.9, 96.6, 194.33, Math.PI]],      // the last two: one post with two arms (photo of block A)
+  PROTO_student_male: [[163.2, 183.6, 163.2, 181.4]],
+  PROTO_student_female: [[-111.4, 551.3, -111.4, 548.2]],
+  PROTO_motorcycle: [[95.68, 16.91, 95.77, 16.95], [96.27, 21.12, 96.37, 21.16], [96.51, 22.8, 96.65, 23], [268.16, 122.98, 268.26, 122.98], [266.41, 120.07, 266.51, 120.11], [263.79, 115.7, 263.5, 115.5], [271.23, 128.08, 271.33, 128.08],
+    [280.02, -74.36, 280.12, -74.36], [278.86, -72.09, 278.86, -71.89], [285, 57.29, 285.1, 57.29], [282.05, 54.23, 282.15, 54.23], [277.92, 49.95, 277.87, 49.9], [278.5, 50.6, 278.62, 50.72]],      // handlebars that ran into each other
   PROTO_ac_unit: [[238.2, -10.2], [197.4, -120.4], [255, -241.9], [252.4, -32.9], [249.4, -28.3], [246.8, -24.4], [91, 7.2]],
 };
+// height of the floor under students who stood in a slab, a drain cover or above the ground: x, z, y
+const FEET = [[6.1, -19.4, 0.22], [31.7, -31.5, 0.18], [-35, -54.5, 0.13], [-263.9, 282.1, 0.22], [-77.7, 412.7, 0.15], [-77.5, 409.2, 0.13], [181.4, 91, 0.13], [11.3, -16.4, 0.22], [29.9, -33.5, 0.13], [10.8, -17, 0.22], [33, -31.7, 0.13],
+  [157.8, -49.3, 0.18], [159.8, -50.4, 0.155], [-43.9, -192.7, 0.13], [54.9, -187.7, 0.14], [47.6, -195, 0.11], [-231.6, 295.2, 0.215], [-230.6, 297.2, 0.36], [-37.6, -223.4, 0.18], [-66.1, -225, 0.12], [-66.6, -225.7, 0.12], [208.5, -261.9, 0.13], [207.5, -262.7, 0.13], [206.3, -263.3, 0.13]];
 function settleProps(S, buf) {
+  for (const kind of ['PROTO_student_male', 'PROTO_student_female']) {
+    const info = S.instances[kind];
+    for (let i = 0; info && i < info.count; i++) {
+      const o = info.offset + i * S.stride, f = buf[o + 1] > -2 && FEET.find(([x, z]) => Math.hypot(x - buf[o], z - buf[o + 2]) < 0.08);
+      if (f) buf[o + 1] = f[2];
+    }
+  }
   for (const [kind, list] of Object.entries(SETTLE)) {
     const info = S.instances[kind];
     for (let i = 0; info && i < info.count; i++) {
       const o = info.offset + i * S.stride, to = buf[o + 1] > -2 && list.find((t) => Math.hypot(t[0] - buf[o], t[1] - buf[o + 2]) < 0.25);
-      if (to) { if (to.length > 2) { buf[o] = to[2]; buf[o + 2] = to[3]; } else buf[o + 1] = -40; }
+      if (to) { if (to.length > 2) { buf[o] = to[2]; buf[o + 2] = to[3]; if (to.length > 4) { buf[o + 4] = Math.sin(to[4] / 2); buf[o + 6] = Math.cos(to[4] / 2); buf[o + 3] = buf[o + 5] = 0; } if (to.length > 5) buf[o + 7] = to[5]; } else buf[o + 1] = -40; }
     }
   }
   return buf;
@@ -3246,6 +3269,62 @@ function clearOldPartsInside(root, hallName, hx, hz, names) {
     }
     if (keep.length < idx.count) o.geometry.setIndex(keep);
   });
+}
+
+// The kerbs of the base model ran on across side roads and in front of the parking bays: they are cut there and an edging of concrete level with the
+// road takes their place, with a short ramp where the car park lies lower. Every place was measured on the finished map (road or car park on both
+// sides of the kerb). [x0, z0, x1, z1, height on the left, on the right, ends that get a stop: 1 the first, 2 the second; 4: mouth of a road, no edging]
+const OPEN_KERBS = [
+  [-67.13, 115.53, -86.7, 120.66, 0.25, 0.25, 3], [61.24, -297.38, 61.54, -249.32, 0.25, 0.25, 1], [61.55, -249.52, 60.99, -243.58, 0.13, 0.25, 0], [60.23, -242.68, 56.95, -238.37, 0.12, 0.25, 1], [42.13, -273.18, 43.73, -244.03, 0.13, 0.25, 2], [38.53, -244.25, 36.98, -272.89, 0.13, 0.25, 1],
+  [-101.69, 551.07, -101.9, 531.34, 0.25, 0.25, 3], [-87.13, 84.44, -87.15, 85.77, 0.25, 0.25, 6], [-235.13, 550.01, -235.05, 552.59, 0.25, 0.25, 4], [-267.87, 547.14, -237.57, 547.62, 0.25, 0.25, 1], [-237.77, 547.61, -232.73, 547.81, 0.25, 0.25, 2], [-240.24, 552.5, -240.32, 550.18, 0.25, 0.25, 4],
+  [-235.28, 552.87, -237.87, 552.79, 0.25, 0.25, 5], [-240.01, 552.75, -237.67, 552.79, 0.25, 0.25, 4], [-208.06, 550.56, -207.94, 553.16, 0.25, 0.25, 4], [-207.86, 555.16, -206.65, 582.89, 0.25, 0.25, 3], [-178.93, 592.19, -171.19, 592.38, 0.25, 0.25, 3], [-208.2, 553.4, -210.79, 553.37, 0.25, 0.25, 4],
+  [-210.59, 553.37, -212.95, 553.34, 0.25, 0.25, 4], [-213.25, 550.8, -213.14, 553.16, 0.25, 0.25, 4], [-107, 551.97, -107.49, 550.98, 0.25, 0.25, 5], [-239.44, 283.05, -238.54, 318.12, 0.25, 0.25, 1], [-238.57, 317.93, -237.31, 322.49, 0.21, 0.25, 0], [-237.42, 322.34, -232.86, 324.92, 0.21, 0.25, 0],
+  [-233.05, 324.87, -219.59, 324.77, 0.21, 0.25, 0], [-219.79, 324.78, -217.19, 324.76, 0.21, 0.25, 2], [133.12, 112.12, 98.04, 115.72, 0.25, 0.25, 3], [80.67, 50.04, 80.37, 42.05, 0.13, 0.25, 3], [79.24, 11.83, 78.98, 4.84, 0.13, 0.25, 3], [238.77, 70.33, 235.29, 68.64, 0.25, 0.22, 1], [226.6, 69.63, 225.43, 70.32, 0.25, 0.22, 2],
+  [216.32, 75.65, 209.08, 79.89, 0.25, 0.22, 1], [169.11, 98.27, 178.2, 94.04, 0.22, 0.25, 3], [189.77, 88.66, 209.16, 79.63, 0.22, 0.25, 1], [155.54, 102.44, 148.84, 104.39, 0.25, 0.22, 3], [162.55, -44.44, 173.52, -58.81, 0.25, 0.22, 1], [-17.08, -61.98, -17.66, -62.61, 0.13, 0.25, 1], [-17.53, -62.46, -28.25, -76.41, 0.13, 0.25, 0],
+  [-32.33, -81.28, -28.26, -76.16, 0.25, 0.13, 0], [181.3, -80.19, 186.4, -87.95, 0.22, 0.25, 1], [256.32, -375.2, 267.17, -368.69, 0.25, 0.25, 2], [-86.54, 85.9, -87.15, 84.21, 0.25, 0.25, 5], [125.99, -449.92, 123.78, -451.28, 0.25, 0.25, 4], [291.28, 36.62, 290.38, -9.07, 0.22, 0.25, 3], [264.56, 148.04, 257.58, 156.05, 0.25, 0.22, 1],
+  [172.34, 194.41, 164.32, 195.44, 0.25, 0.22, 1], [127.53, -452.2, 126.21, -449.97, 0.25, 0.25, 4], [174.16, -426.15, 204.09, -407.59, 0.25, 0.25, 3], [254.08, -376.59, 256.49, -375.09, 0.25, 0.25, 1],
+];
+function openKerbs(root, M) {
+  let mesh = null;
+  root.getObjectByName('Kerbs')?.traverse((o) => { if (o.isMesh && o.geometry.index) mesh = o; });
+  if (!mesh) return;
+  const { position: P, normal: N, uv: U } = mesh.geometry.attributes, p = Array.from(P.array), n = Array.from(N.array), w = Array.from(U.array), B = makeBatch();
+  let tri = Array.from(mesh.geometry.index.array);
+  for (const [x0, z0, x1, z1, ya, yb, ends] of OPEN_KERBS) {
+    const L = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / L, dz = (z1 - z0) / L, next = [];
+    const along = (i) => (p[i * 3] - x0) * dx + (p[i * 3 + 2] - z0) * dz, off = (i) => Math.abs((p[i * 3 + 2] - z0) * dx - (p[i * 3] - x0) * dz);
+    for (let t = 0; t < tri.length; t += 3) {
+      const c = [tri[t], tri[t + 1], tri[t + 2]];
+      if (off(c[0]) > 0.4 || off(c[1]) > 0.4 || off(c[2]) > 0.4) { next.push(...c); continue; }
+      const a = c.map(along);
+      if (Math.max(...a) <= 0 || Math.min(...a) >= L) { next.push(...c); continue; }
+      for (const s of [-1, 1]) {                                                    // what is left before the opening, then behind it
+        const ring = [], d = a.map((v) => (s < 0 ? -v : v - L));
+        for (let k = 0; k < 3; k++) {
+          const m = (k + 1) % 3;
+          if (d[k] >= 0) ring.push(c[k]);
+          if ((d[k] >= 0) === (d[m] >= 0)) continue;
+          const f = d[k] / (d[k] - d[m]), i = c[k], j = c[m];
+          for (let q = 0; q < 3; q++) { p.push(p[i * 3 + q] * (1 - f) + p[j * 3 + q] * f); n.push(n[i * 3 + q] * (1 - f) + n[j * 3 + q] * f); }
+          for (let q = 0; q < 2; q++) w.push(w[i * 2 + q] * (1 - f) + w[j * 2 + q] * f);
+          ring.push(p.length / 3 - 1);
+        }
+        for (let k = 2; k < ring.length; k++) next.push(ring[0], ring[k - 1], ring[k]);
+      }
+    }
+    tri = next;
+    const hi = Math.max(ya, yb) + 0.004, lo = Math.min(ya, yb) + 0.004, s = ya < yb ? 1 : -1, fall = hi - lo > 0.02 ? 0.17 + (hi - lo) * 6 : 0;      // s: side of the ramp
+    const strip = (mat, o0, y0, o1, y1) => {
+      const q = [[0, o0, y0], [L, o0, y0], [L, o1, y1], [0, o1, y1]].map(([a, o, y]) => [x0 + dx * a + dz * o, y, z0 + dz * a - dx * o]), g = new THREE.BufferGeometry(), order = o1 > o0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+      g.setAttribute('position', new THREE.Float32BufferAttribute(order.flatMap((i) => q[i]), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(order.flatMap((i) => [q[i][0] * 0.3, q[i][2] * 0.3]), 2)); g.computeVertexNormals(); B.put(mat, g);
+    };
+    if (!(ends & 4)) strip(M.concrete, -0.17, hi, 0.17, hi);
+    if (fall) strip(M.asphalt, 0.17 * s, hi, fall * s, lo);
+    const ry = Math.atan2(-dz, dx);
+    for (const [bit, x, z] of [[1, x0, z0], [2, x1, z1]]) if (ends & bit) B.box(M.concreteLight, 0.1, 0.36, 0.24, x, 0.23, z, 0, ry);
+  }
+  mesh.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); mesh.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); mesh.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(w, 2)); mesh.geometry.setIndex(tri);
+  const g = new THREE.Group(); g.name = 'V16_Kerb_Openings'; B.flush(g, '', [M.concrete, M.asphalt]); root.add(g);
 }
 
 // Main v16 entry point called inside setupCampus(root) BEFORE pick.nodes / pick.boxes are indexed
@@ -3291,6 +3370,7 @@ export function applyV16CampusFixes(root, patch, K) {
   buildNorthBlocks(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
   buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addWalkLamp, addGlowPool });
+  openKerbs(root, M);
   // the small parts of data/hep.glb have been copied to their places (kitPart): the patterns themselves must not stay in the middle of HEP
   for (const o of root.userData.v16Hep ? [...root.userData.v16Hep.children] : []) if (/^(LAKE|POOL|SUKAN|REFUSE|GATE)_/.test(o.name)) o.removeFromParent();
 
@@ -3320,7 +3400,7 @@ export function applyV16CampusFixes(root, patch, K) {
 
   // === #01 Main-road continuous east-side covered walkway (Blok A -> Cafeteria -> Blok 1 -> B25 -> Cafe Koi) ===
   addWalkwayChain(walkGroup, [[96.8, -127.6], [91.0, -127.0], [90.8, -117.4]], M, { kerb: 'left' });
-  addWalkwaySegment(walkGroup, 90.8, -117.4, 90.8, -108.6, M, { overhead: true });
+  addWalkwaySegment(walkGroup, 90.8, -117.4, 90.8, -108.6, M, { overhead: true, posts: [0.6, 0.6] });
   addWalkwayChain(walkGroup, [
     [90.8, -108.6], [90.2, -80.2], [89.6, -66.5], [88.4, -36.0], [87.1, -9.8],
   ], M, { kerb: 'left', gaps: [[88.8, 80.3]] });
@@ -3330,7 +3410,7 @@ export function applyV16CampusFixes(root, patch, K) {
   addWalkwaySegment(walkGroup, 87.1, -9.8, 85.8, 9.2, M, { width: 2.15, kerb: 'left' });
 
   // === #07 Overhead cross-road canopies (the walks round Coop Mart and Bizz Mall are in v16_kamsis.js) ===
-  addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true });
+  addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true, posts: [0.25, 2.05] });
 
   // the covered walks left from the base model had no lamps and a red underside: tubes and bare metal sheets like those of the others (number and places of the lamps are estimates)
   for (const [x0, y0, x1, y1] of [[11.1, -51.4, 22.4, -24.6], [51.8, 229, 59.2, 216.2], [196.7, 38.3, 204.4, 47.9], [205.3, -173, 202.4, -165]]) {
