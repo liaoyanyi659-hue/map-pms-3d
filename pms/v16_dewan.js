@@ -98,7 +98,7 @@ export function buildDewan(root, M, patch, K, H) {
   const a = toWorld(PORCH.u1 - 0.1, 0), b = toWorld(HL + 25, 0);
   addWalkwaySegment(root, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, arched: true, posts: [0.25, 2.15] });
   const s = toWorld(SIDE_DOOR.u, -HW - 0.75);
-  addWalkwaySegment(root, s[0], -s[1], 114.9, 249, M, { bright: true, width: 2.4 });
+  addWalkwaySegment(root, s[0], -s[1], 116.2, 249, M, { bright: true, width: 2.4, pads: [null, [1.1, 0.35]] });       // the hall floor runs at a slant there
 }
 
 function buildShell(B, M, { pane, louv, glassDoor, sign }) {

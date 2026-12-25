@@ -162,7 +162,8 @@ const slab = (kit, F, mat, u0, u1, v0, v1, y = 0.12) => {
 };
 const M0 = (kit) => kit.M.concrete;
 export const airUnit = (kit, F, u, v, y, du, dv) => {
-  const [x, z] = F.P(u + du * 0.2, v + dv * 0.2), [fx, fz] = F.P(u + du * 0.36, v + dv * 0.36), [ox, oz] = F.D(du, dv), ry = Math.atan2(ox, oz);
+  const [ox, oz] = F.D(du, dv), ry = Math.atan2(ox, oz), [px, pz] = kit.pier(...F.P(u, v), ox, oz);     // on the pier between two windows
+  const [x, z, fx, fz] = [px + ox * 0.2, pz + oz * 0.2, px + ox * 0.36, pz + oz * 0.36];
   kit.B.box(kit.M.whiteWall, 0.84, 0.56, 0.3, x, y, z, 0, ry);
   kit.B.box(kit.M.steelDark, 0.46, 0.42, 0.02, fx, y, fz, 0, ry);
 };
@@ -237,6 +238,7 @@ function buildHouse(kit, o) {
 // timber front door with a window beside it, under a small canopy
 function frontDoor(kit, F, u, v) {
   const { M } = kit, put = (mat, w, h, d, du, y, o) => { const [x, z] = F.P(u + du, v - o); kit.B.box(mat, w, h, d, x, y, z, 0, F.ry); };
+  kit.cover(...F.P(u, v), ...F.D(0, -1), 1.3, 2.69);
   put(M.whiteWall, 2.5, 2.4, 0.1, 0, 1.2, 0.05);
   put(M.brownRail, 1.0, 2.08, 0.06, -0.62, 1.2, 0.12);
   put(M.glass, 1.0, 1.15, 0.05, 0.6, 1.5, 0.11);
@@ -253,6 +255,7 @@ function buildShed(kit, s) {
   else if (s.style === 'win') kit.door(long === 'u' ? F.P(0, d - e) : F.P(a - e, 0), long === 'u' ? F.D(0, 1) : F.D(1, 0));
   else {
     const [x, z] = F.P(-1, d - e + 0.03);
+    kit.cover(x, z, ...F.D(0, 1), 1.0, 2.3);
     kit.B.box(M.shutter, 1.7, 2.15, 0.07, x, 1.2, z, 0, F.ry);
     slab(kit, F, M.concrete, -a, a, d - e, d + 1.6, 0.1);
   }

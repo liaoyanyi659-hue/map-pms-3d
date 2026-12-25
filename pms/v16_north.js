@@ -180,6 +180,7 @@ function openings(kit, F, b) {
   const put = (mat, w, h, d, u, v, y) => { const [x, z] = F.P(u, v); B.box(mat, w, h, d, x, y, z, 0, F.ry); };
   for (const [u, s] of b.shutters) {
     const v = face(u, s);
+    kit.cover(...F.P(u, v), ...F.D(0, s), 2.05, 3.5);
     put(M.whiteWall, 4.0, 3.5, 0.12, u, v + s * 0.06, 1.75);
     put(M.shutter, 3.5, 3.2, 0.12, u, v + s * 0.12, 1.65);
     put(M.steelDark, 3.7, 0.3, 0.3, u, v + s * 0.2, 3.36);

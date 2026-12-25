@@ -69,6 +69,9 @@ uniform vec3 uCA, uCB;
 float pRough = -1.0;
 vec2 pDeck = vec2(1., 0.);   // v16: down-slope direction of a metal roof sheet
 float pSmooth = 0.;        // v16: 1 on glass and frames, where the wall texture stops
+#if PMS_KIND == 1
+float pDir = 1., pWinW = 0.; vec3 pWinN = vec3(0., 1., 0.);   // v16 windows with depth: sun that reaches this point of the recess, and the face seen there
+#endif
 vec3 pLeafN = vec3(0.);   // v16: tilt of the single leaf (hedges, shrubs, crowns)
 vec3 pEmit = vec3(0.0);
 vec3 pWaterN = vec3(0.0, 1.0, 0.0);   // v13: world normal of the wind ripples (lake reflections)
@@ -96,6 +99,7 @@ float pmsF(vec2 p) {
 float pmsBand(float x, float lo, float hi) { float w = max(fwidth(x), 1e-5); return clamp((x - lo) / w + .5, 0., 1.) * clamp((hi - x) / w + .5, 0., 1.); }
 // the same with a given pixel footprint: for fract() values, whose own derivative jumps where they wrap
 float pmsBandW(float x, float lo, float hi, float w) { return clamp((x - lo) / w + .5, 0., 1.) * clamp((hi - x) / w + .5, 0., 1.); }
+float pmsBox(vec2 q, vec2 lo, vec2 hi, vec2 w) { return pmsBandW(q.x, lo.x, hi.x, w.x) * pmsBandW(q.y, lo.y, hi.y, w.y); }
 // painted line of half width hw at distance d; fades to its coverage when thinner than a pixel
 float pmsLine(float d, float hw) { float w = max(fwidth(d), 1e-5); return clamp((hw - d) / w + .5, 0., 1.) * min(1., 2. * hw / w + .15); }
 // 0 in the middle of a tile, 0.5 on the joint
@@ -213,7 +217,8 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   // v11: uCA = slab band / trim colour, uP.x = band height (storeys); uP.y = 1: mosque arches
   // (uP.z = storey m, uP.w = bay m)
   // v16: + 2000 on u marks the back wall of an open gallery (makeKit in v16_ring.js): lamps under its ceiling at night
-  float slim = step(3500., pUv.x), gal = step(1500., pUv.x) - slim, u = pUv.x - 2000. * gal - 4000. * slim, v = 1. - pUv.y;   // + 4000: a row of single narrow windows
+  float slim = step(3500., pUv.x), gal = step(1500., pUv.x) - slim, u = pUv.x - 2000. * gal - 4000. * slim;
+  float wk = max(floor((pUv.y + 8.) / 16.), 0.), v = 1. - (pUv.y - 16. * wk);   // wk: direction of u and length of a bay (wall in makeKit); 0 = not told, windows stay flat   // + 4000: a row of single narrow windows
   float wm = 1. - step(.5, abs(pN.y));
   float bay = step(.05, u) * wm;
   float fu = fract(u), fv = fract(v);
@@ -230,7 +235,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     wall = mix(wall, vec3(dot(wall, vec3(.4, .4, .2))) * vec3(1.12, .97, .88) + .03, low * (.12 + .55 * smoothstep(.50, .72, bare)));
   }
   wall = mix(wall, vec3(.075, .085, .06), (1.-smoothstep(.1,1.3,pW.y)) * (.35 + .65 * pmsN(vec2(hc, pW.y) * 1.5)) * .8 * pAge);
-  vec3 c; float glow; float cur = 0.; vec3 curC = vec3(1.);
+  vec3 c; float glow; float cur = 0., panes = 0.; vec3 curC = vec3(1.);
   vec3 cell = vec3(floor(u), floor(v), uSeed * 101.);
   if (uP.y > .5) {
     float stm = max(uP.z, 1.), bym = uP.w;
@@ -272,39 +277,88 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     // thin black runs that start under every pale band and fade out half a storey lower
     float thin = smoothstep(.56, .80, pmsN(vec2(hc * 5.2 + uSeed * 9., floor(v + .06) * 5.1)) * .7 + pmsN(vec2(hc * 17., pW.y * .22)) * .3);
     wall = mix(wall, vec3(.10, .092, .08), thin * smoothstep(.30, .98, fv) * wm * step(.5, v) * (.25 + .35 * pAge) * aa);
-    float frame = pmsBandW(fuw, .17, .83, wu) * pmsBandW(fvw, .27, .74, wv) * bay;
-    float glass = pmsBandW(fuw, .19, .81, wu) * pmsBandW(fvw, .30, .715, wv) * bay;
-    float sill = pmsBandW(fuw, .15, .85, wu) * pmsBandW(fvw, .255, .285, wv) * bay;
+    // v16: windows with depth. The eye ray is followed into the wall: opening, frame 15 cm behind the plaster, louvres 5 cm behind the frame, blinds, room.
+    // All in window units (fuw, fvw); pm = window units per metre. Beyond 60-120 m it flattens to the painted window.
+    vec2 wp = vec2(fuw, fvw), ww = vec2(wu, wv), lo = vec2(.165, .285), hi = vec2(.835, .745), wo = wp, wg = wp, slope = vec2(0.), pm = vec2(.31, .28), eye = vec2(0.);
+    float n3 = step(.5, wk) * step(dot(pW - cameraPosition, pN), 0.) * bay * aa * (1. - smoothstep(60., 120., distance(cameraPosition, pW))), hole = pmsBox(wp, lo, hi, ww) * bay, side = 0., sgn = 1.;
+    vec2 s0 = vec2(.15, .255), s1 = vec2(.85, .285), sh = vec2(0.);                                        // the sill
+    if (plan > .5 && plan < .88) { if (fu < .5) s1.x = 9.; else s0.x = -9.; }                               // one sill under a pair
+    if (n3 > 0.) {
+      float q = floor((wk - 1.) * .5); sgn = 1. - 2. * (wk - 1. - 2. * q);
+      pm = vec2(sgn * (plan > .5 ? 1.8235 : uP.w > .5 ? .6875 : 1.) / (2.4 + .2 * q), (uP.w > .5 ? 1.6786 : 1.) * v / max(pW.y, .01));
+      vec3 E = normalize(pW - cameraPosition);
+      eye = vec2(dot(E.xz, tg), E.y) / max(-dot(E, pN), .12); slope = eye * pm;
+      float D = .15 * n3, t = D;
+      wo = wp + slope * D; wg = wo + slope * .05 * n3; sh = slope * .07 * n3;
+      side = hole * (1. - pmsBox(wo, lo, hi, ww));
+      vec2 sg = vec2(slope.x < 0. ? -1. : 1., slope.y < 0. ? -1. : 1.), hit = (mix(lo, hi, step(0., sg)) - wp) * sg / max(abs(slope), 1e-4);
+      vec3 T = vec3(tg.x, 0., tg.y), sn = hit.x < hit.y ? T * -sg.x * sgn : vec3(0., -sg.y, 0.);
+      if (side > .5) t = clamp(min(hit.x, hit.y), 0., D);
+      pWinN = side > .5 ? sn : pN; pWinW = hole;
+      vec2 fr = wp - sh; float sil = pmsBox(wp, s0 + min(sh, 0.), s1 + max(sh, 0.), ww), front = pmsBox(fr, s0, s1, ww);
+      if (sil > .5) { pWinN = front > .5 ? pN : abs(fr.y - .27) > .015 ? vec3(0., -sg.y, 0.) : T * -sg.x * sgn; pWinW = sil; }
+      #if NUM_DIR_LIGHTS > 0
+      vec3 S = (vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz; float sz = dot(S, pN);
+      if (sz > .02) {
+        vec2 sun = vec2(dot(S.xz, tg), S.y) / max(sz, .1) * pm, soft = ww + .012, away = sun * .07 * n3;
+        pDir = mix(1., pmsBox(wp + slope * t + sun * t, lo - .5 * soft, hi + .5 * soft, soft), hole);
+        pDir *= 1. - pmsBox(wp, s0 - max(away, 0.), s1 - min(away, 0.), soft) * (1. - hole);                // the sill's shadow on the wall
+        pDir = mix(pDir, 1., sil);
+      }
+      #endif
+    }
+    float open = pmsBox(wo, vec2(.19, .30), vec2(.81, .715), ww), bw = .07 + .05 * real;
+    float bars = max(pmsBandW(fract((wo.x - .19) / pane), 0., bw, wu / pane), real * pmsBandW(wo.y, .50, .52, wv));
+    float back = pmsBox(wg, vec2(.19, .30), vec2(.81, .715), ww), barsG = max(pmsBandW(fract((wg.x - .19) / pane), 0., bw, wu / pane), real * pmsBandW(wg.y, .50, .52, wv));
+    float face = hole * (1. - side), frame = face * max(1. - open, bars), glass = face - frame, cheek = glass * max(1. - back, barsG); glass -= cheek;
+    float sill = pmsBox(wp, s0 + min(sh, 0.), s1 + max(sh, 0.), ww) * bay, lip = pmsBox(wp - sh, s0, s1, ww);
     // v12: dark glass louvres onto an unlit room, a curtain behind about half (pms_shaders.facade)
-    float slat = fract(v * 30.);
-    float gx = (fuw - .19) / .62;
+    vec2 wc2 = wg + slope * .12 * n3;                                                                       // blinds hang 12 cm behind the louvres
+    float gx = clamp((wc2.x - .19) / .62, 0., 1.), gv = v + (wg.y - wp.y) / (uP.w > .5 ? 1.6786 : 1.), slat = fract(gv * 30.), sa = clamp(1.3 - fwidth(v) * 75., 0., 1.);
     float h1 = pmsH3(cell + 11.3), h2 = pmsH3(cell + 23.1), h3 = pmsH3(cell + 37.7), h4 = pmsH3(cell + 53.9);
     float cov = h2 < .35 ? 1. : h2 < .6 ? step(gx, .3 + .35 * h3) : h2 < .8 ? step(.7 - .35 * h3, gx)
       : max(step(gx, .22), step(.78, gx));
     cur = step(h1, mix(clamp(.25 + .6 * uShare, .3, .8), .16, real)) * cov;
     curC = PMS_CUR[int(min(h4 * 8., 7.))];
     curC = mix(curC, vec3(dot(curC, vec3(.35))) * vec3(1.08, 1., .88) + .12, .8 * real);                    // teaching blocks: pale blinds, no strong colours
-    vec3 louv = mix(vec3(.049, .074, .092), vec3(.02, .032, .043), smoothstep(.64, .715, fvw));
+    vec3 louv = mix(vec3(.049, .074, .092), vec3(.02, .032, .043), smoothstep(.64, .715, wg.y));
     louv = mix(louv, curC * .32 * mix(1., .78 + .22 * sin(gx * 6.2832 * 18.), aa), cur);
-    louv = mix(louv, vec3(.10, .11, .12), step(slat, .12) * .5 * aa);
-    louv = mix(louv, louv * vec3(.62, .55, .5), real * (1. - cur));                                           // nearly black panes
-    float mull = max(step(fract((fuw - .19) / pane), .07 + .05 * real), real * pmsBandW(fvw, .50, .52, wv));
-    // v16: the reveal, a shaded line where the window sits back into the wall, deepest under the head
-    float reveal = clamp(pmsBandW(fuw, .158, .842, wu) * pmsBandW(fvw, .262, .765, wv) * bay - frame, 0., 1.);
-    wall *= 1. - reveal * (fvw > .74 ? .62 : .30) * aa;
-    pSmooth = max(frame, glass) * aa;
-    c = mix(wall, vec3(.74, .74, .70), frame);
-    c = mix(c, vec3(.78, .78, .74), sill);
-    c = mix(c, mix(louv, vec3(.74, .74, .70), mull), glass);
+    louv = mix(louv, vec3(dot(louv, vec3(.3, .5, .2))) * mix(vec3(.88, .96, 1.), vec3(.44, .45, .45), real), max(real, .6) * (1. - cur));                                           // nearly black panes
+    // the glass blades lean outwards: seen from below the gaps open up, from above they close; about half of the windows are shut
+    float lean = h3 < .5 ? 1.3 : 4.5, away2 = lean - eye.y, pitch = .033 / max(pm.y / (uP.w > .5 ? 1.6786 : 1.), .1);
+    float reach = (away2 > 0. ? slat : 1. - slat) * pitch / max(abs(away2), .02), blade = mix(1., mix(.72, step(reach, .1 / lean), sa), n3), rim = mix(.12, smoothstep(.13, .07, slat), sa);
+    // the room: ceiling with rows of lamps, back wall, floor (estimate)
+    float roomL = 1.;
+    if (n3 > 0. && glass > 0.) {
+      float hgt = pitch * 30., at = fract(gv), z = eye.y > 0. ? (.93 - at) * hgt / max(eye.y, 1e-3) : (at - .03) * hgt / max(-eye.y, 1e-3), zz = min(z, 6.5);
+      float along = dot(pW.xz, tg) + eye.x * zz, tube = smoothstep(.16, .05, abs(fract(zz / 2.1 - .3) - .5) * 2.1) * smoothstep(.62, .55, abs(fract(along / 2.6) - .5) * 2.6);
+      roomL = z < 6.5 ? (eye.y > 0. ? .85 - .05 * zz + 1.9 * tube : .42) : .78 - .22 * smoothstep(.4, 0., at);
+      roomL = mix(1., roomL, n3 * (1. - cur));
+    }
+    louv = mix(louv * (.30 + .30 * roomL), louv * (1.12 + .25 * (1. - slat)), blade);
+    louv = mix(louv, vec3(.10, .115, .12), rim * mix(.5, .8, n3) * aa * (1. - .5 * cur));
+    // the painted shade round the frame, for walls and distances without real depth
+    float reveal = clamp(pmsBox(wp, vec2(.158, .262), vec2(.842, .765), ww) * bay - hole, 0., 1.);
+    wall *= 1. - reveal * (fvw > .74 ? .62 : .30) * aa * (1. - n3);
+    pSmooth = max(hole, sill) * aa;
+    vec3 white = vec3(.74, .74, .70);
+    c = mix(wall, white, face);
+    c = mix(c, mix(wall, vec3(.70, .68, .63), .55) * .92, side);                                             // the cut through the wall, painted lighter
+    c *= 1. - hole * (1. - side) * n3 * (.42 * smoothstep(.075, 0., hi.y - wo.y) + .16 * smoothstep(.05, 0., min(wo.x - lo.x, hi.x - wo.x)));   // less sky in the corners of the recess
+    c = mix(c, white * .52, cheek);
+    c = mix(c, louv, glass);
+    c = mix(c, vec3(.78, .78, .74) * mix(eye.y > 0. ? .62 : 1., 1., max(lip, 1. - n3)) * (1. - .35 * smoothstep(.45, .8, pmsN(vec2(hc * 6., pW.y * 2.))) * pAge), sill);
     c = mix(mix(wall, vec3(.28, .29, .29), .32 * bay), c, aa);
     float skyShare=pow(1.-clamp(dot(normalize(cameraPosition-pW),pN),0.,1.),3.);
-    pEmit+=uFogCol*vec3(.47,.74,.98)*glass*(1.-mull)*aa*(.045+.15*skyShare)*(1.-.6*real);
-    pRough=mix(.88,.22,glass*(1.-mull)*aa);
-    c *= 1. - .45 * glass * smoothstep(.655, .715, fvw) * aa;
-    glow = mix(.27, glass * (1. - mull) * (.75 + .25 * smoothstep(.4, .6, slat)), aa);
+    glass *= 1. - sill;
+    panes = glass * aa;
+    pEmit+=uFogCol*mix(vec3(.47,.74,.98), vec3(.62,.74,.84), .55+.2*real)*glass*aa*(.045+.15*skyShare)*(1.-.6*real)*mix(1., mix(.2, 1.1, blade), n3);
+    pRough=mix(.88,.22,glass*aa);
+    c *= 1. - .45 * glass * smoothstep(.655, .715, wg.y) * aa * (1. - n3);
+    glow = mix(.27, glass * roomL * mix(.75 + .25 * smoothstep(.4, .6, slat), mix(1., .82, blade), sa) + n3 * (.20 * side * (1. - sill) + .05 * (frame + cheek)), aa);   // a lit room also lights the cut through the wall
   }
   diffuseColor.rgb = c;
-  pEmit += c * vec3(1., .85, .66) * uLamp * (.012 + .034 * exp(-max(pW.y, 0.) * .25)) * (1. - pSmooth);      // night: light thrown back from the yards
+  pEmit += c * vec3(1., .85, .66) * uLamp * (.012 + .034 * exp(-max(pW.y, 0.) * .25)) * (1. - panes);      // night: light thrown back from the yards
   float lit = step(pmsH3(cell), uWindows * uShare) * bay;
   vec3 wc = pmsH3(cell + 3.7) > .7 ? vec3(1., .72, .42) : vec3(.80, .90, 1.);
   wc = mix(wc, wc * curC * 2.5, cur * .7);                         // v12: light through the curtain
@@ -841,6 +895,9 @@ if (uP.z + uP.x > 0.) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
   normal = normalize(normal + mat3(viewMatrix) * (sT * sn.x + sB * sn.y));
 }
 #endif
+#if PMS_KIND == 1
+if (pWinW > 0.) normal = normalize(mix(normal, mat3(viewMatrix) * pWinN, pWinW));
+#endif
 #if PMS_KIND == 9
   { vec2 gn = mix((gBump.rg * 2. - 1.) * 1.5, (gSoil.rg * 2. - 1.) * 1.2, gBare) * gNear;
     normal = normalize(normal + mat3(viewMatrix) * vec3(gn.x, 0., -gn.y)); }
@@ -905,6 +962,13 @@ if (uLamp > .01) {
   if (ln.y < -.3) lf = (dot(ln, pN) < 0. ? .2 : .42) * near;      // less on the red back of a single sheet
   totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .84, .6) * (ls.a * lf * uLamp * PMS_LAMP);
 }
+#endif
+`;
+
+// after #include <lights_fragment_end>: the shadow that a window opening throws on its own frame and panes
+export const FRAG_DIRECT = /* glsl */`
+#if PMS_KIND == 1
+reflectedLight.directDiffuse *= pDir; reflectedLight.directSpecular *= pDir;
 #endif
 `;
 

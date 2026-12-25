@@ -216,6 +216,7 @@ function patch(mat, spec, o = {}) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + SH.FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SH.FRAG_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + SH.FRAG_EMIT)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SH.FRAG_DIRECT)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + SH.FRAG_SHADE)
       .replace('#include <opaque_fragment>', SH.FRAG_MIRROR + SH.FRAG_HAZE + '\n#include <opaque_fragment>');
     if (leafy) sh.fragmentShader = sh.fragmentShader

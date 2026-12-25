@@ -70,7 +70,7 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCa
   const door = (x, z, dx, dz) => kit.door(at(x, z), FX.D(dx, dz));
   door(-66.5, 29.3, 0, 1); door(-84.7, 9.2, 0, -1); door(-8.1, 12, 1, 0); door(-8.1, -18, 1, 0); door(-53, -11, -1, 0); door(-13.4, 32.5, 0, 1);
   const box = (mat, w, h, d, x, y, z) => { const [px, pz] = at(x, z); B.box(mat, w, h, d, px, y, pz, 0, FX.ry); };
-  for (const x of [-51, -44, -33, -25, -15]) { box(M.whiteWall, 4, 3.5, 0.12, x, 1.75, -47.64); box(M.shutter, 3.5, 3.2, 0.12, x, 1.65, -47.56); box(M.steelDark, 3.7, 0.3, 0.3, x, 3.36, -47.5); }
+  for (const x of [-51, -44, -33, -25, -15]) { kit.cover(...at(x, -47.64), ...FX.D(0, 1), 2.05, 3.5); box(M.whiteWall, 4, 3.5, 0.12, x, 1.75, -47.64); box(M.shutter, 3.5, 3.2, 0.12, x, 1.65, -47.56); box(M.steelDark, 3.7, 0.3, 0.3, x, 3.36, -47.5); }
   for (const x of [-92, -76, -58, -44]) airUnit(kit, FX, x, 29.3, 4.1, 0, 1);
   for (const z of [-32, -2]) airUnit(kit, FX, -53, z, 4.1, -1, 0);
   for (const x of [-48, -20]) airUnit(kit, FX, x, -64.8, 4.0, 0, -1);
@@ -178,7 +178,7 @@ function eastSide({ kit, root, G, M, box, slab, slope, post, poly, door }) {
   for (let z = -61; z <= 9.5; z += 5.4) post(35.3, z, 2.95);
   slope(44.5, 61, 4.7, 9.8, [3.7, 3.7, 2.9, 2.9]); for (const x of [45, 50.2, 55.4, 60.6]) post(x, 9.4, 2.95);
   slab(M.screed, 3.6, 0.18, 71, 37.2, 0.09, -26); slab(M.screed, 22, 0.18, 5.3, 50, 0.09, 7.5);
-  for (const z of [-52, -41, -30, -19]) { box(M.whiteWall, 0.12, 3.4, 4, 39.14, 1.7, z); box(M.shutter, 0.12, 3.1, 3.5, 39.06, 1.6, z); box(M.steelDark, 0.3, 0.3, 3.7, 39.0, 3.26, z); }
+  for (const z of [-52, -41, -30, -19]) { kit.cover(...at(39.14, z), ...FX.D(-1, 0), 2.05, 3.4); box(M.whiteWall, 0.12, 3.4, 4, 39.14, 1.7, z); box(M.shutter, 0.12, 3.1, 3.5, 39.06, 1.6, z); box(M.steelDark, 0.3, 0.3, 3.7, 39.0, 3.26, z); }
   door(39.2, -8, -1, 0); door(53, 4.5, 0, 1); door(62.8, -4, 1, 0); door(12, 6.5, 0, 1); door(22.3, -3.6, 1, 0); door(3.2, -20, -1, 0);
   // wing on the campus road: doors with a small flat canopy, a store at its far end
   for (const [x, s] of [[30, 1], [63, 1], [20, -1], [69, -1]]) { const z = s > 0 ? 36.8 : 17.2; door(x, z, 0, s); box(M.redFascia, 3.2, 0.14, 1.5, x, 2.95, z + s * 0.75); }

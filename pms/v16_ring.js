@@ -53,22 +53,22 @@ const HEP_MID = { x: 83.6, z: -149.4 }, HEP_WING = { k: HEP, a0: 33, a1: 212, r0
 // the library block is straight-sided and narrows to the south: corners and the two ends of its ridge (x, z)
 const LIBRARY = { pts: [[90.2, -59], [108.6, -61.6], [109.4, -48.3], [106.4, -31], [94.8, -29.2], [91, -42.3]], ridge: [[99.6, -52.5], [99.9, -38]], mid: [99.8, -45.2], fl: 4, sh: 3.65, rise: 2.8 };
 // Covered walks that meet the wings, from the satellite picture; HIGH = on tall posts over the loop road
-const high = (a, b) => ({ overhead: true, width: 3.3, eaveH: 3.95, rise: 1, posts: [a, b] });        // a, b: where the posts stand, in from the two ends
+const high = (a, b, ...pads) => ({ overhead: true, width: 3.3, eaveH: 3.95, rise: 1, posts: [a, b], pads });        // a, b: where the posts stand, in from the two ends; pads: concrete up to the kerb
 const LANE = [[88.2, -17.9], [90.5, -25], [89.6, -40.6]];
 const WALKS = (() => {
   const hub = (a, r) => [HUB.x + r * Math.cos(a * RAD), HUB.z + r * Math.sin(a * RAD)], ne = (k) => [90.6 + 36.7 * k, -161.8 - 69.1 * k];
   const round = [[52.6, -201.6], [42.5, -193.6], [34.9, -184.6], [29.2, -173.8], [25.6, -162.6], [24, -154.4]];
   return [
-    [hub(213, 13.4), hub(213, 25.4)], [hub(213, 25.4), hub(213, 35.1), high(0.5, 0.6)], [hub(213, 35.1), [35.6, -183]],            // north-west to the arrival porch
-    [[83.9, -163.4], [84.1, -175.4]], [[84.1, -175.4], [84.3, -185.3], high(0.6, 0.6)], [[84.3, -185.3], [84.4, -194.4]],          // north to the admin office
-    [ne(0), ne(0.165)], [ne(0.165), ne(0.285), high(0.5, 0.5)], [ne(0.285), ne(1), { width: 3 }],                                  // north-east to Cafe Akademik
-    [[85.3, -124.4], [85.2, -114.4], high(0.25, 0.6)], [[85.2, -114.4], at(93.5, 64.2)],                                            // south to the Cafe Koi block
-    [[67.4, -118.3], at(120, 68), { width: 2.5 }], [at(120, 68), at(120.2, 92), { width: 2.4 }],                         // south-west through the gap between JP and Cafe Koi
+    [hub(213, 13.4), hub(213, 25.4)], [hub(213, 25.4), hub(213, 35.1), high(0.5, 0.6, [3.7, 3.6], [0.85, 0.95])], [hub(213, 35.1), [35.6, -183]],            // north-west to the arrival porch
+    [[83.9, -163.4], [84.1, -175.4]], [[84.1, -175.4], [84.3, -185.3], high(0.6, 0.6, [3.6, 3.7], [1.1, 0.95])], [[84.3, -185.3], [84.4, -194.4]],          // north to the admin office
+    [ne(0), ne(0.165)], [ne(0.165), ne(0.285), high(0.5, 0.5, [2.4, 1.8], [1.65, 2.25])], [ne(0.285), ne(1), { width: 3, open: [[114.9, -210.3]] }],                                  // north-east to Cafe Akademik
+    [[85.3, -124.4], [85.2, -114.4], high(0.25, 0.6, [2.25, 1.95, 1.35], [2.5, 2.8])], [[85.2, -114.4], at(93.5, 64.2)],                                            // south to the Cafe Koi block
+    [[68.2, -120.07], at(120, 68), { width: 2.5 }], [at(120, 68), at(120.2, 92), { width: 2.4 }],                         // south-west through the gap between JP and Cafe Koi
     ...round.slice(1).map((q, i) => [round[i], q]),                                                                      // from the walk outside the admin office round the lawn to JP
     [[59.1, -207.2], [51.5, -229.0], { width: 2.6 }],                                                                     // 11:00 north-west link from Admin arcade gap to Building_07 shelter
-    [[152.9, -216.2], [161, -205.8], { width: 2.6 }],                                                                    // from the east corner of Cafe Akademik to JRKV (owner's video)
-    [[85.8, -9.2], LANE[0], high(0.85, 0.65)], [LANE[0], LANE[1]], [LANE[1], LANE[2]],                                         // from the main road over the junction and up the lane beside Cafe Koi (two site photos, satellite)
-    [[112.4, -209.3], [116, -209.6]],                                                                                    // and its east end to the north-east walk
+    [[152.9, -216.2], [161, -205.8], { width: 2.6, more: [0, 0.6] }],                                                                    // from the east corner of Cafe Akademik to JRKV (owner's video)
+    [[85.8, -9.2], LANE[0], high(0.85, 0.65, [1.15, 2.7], [1.4, 0.3])], [LANE[0], LANE[1]], [LANE[1], LANE[2]],                                         // from the main road over the junction and up the lane beside Cafe Koi (two site photos, satellite)
+    [[111.6, -210.84], [115.84, -209.32], { inset: [0.9, 1.95] }],                                                                                    // and its east end to the north-east walk
   ];
 })();
 
@@ -340,6 +340,27 @@ export function makeKit(B, M, wallMat, ringRoof) {
     for (const i of flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) { s.p.push(...p[i]); s.n.push(...(ns ? ns[i] : [N.x, N.y, N.z])); s.t.push(...uv[i]); }
   };
   let wallNo = 0;
+  const late = [], doors = [], known = [];                                         // walls are drawn at the end (done), when all doors are known
+  // something stands in front of the wall at (x, z), facing (ox, oz): no window within `half` metres of it on the ground floor, uprights there start at height `top`
+  const cover = (x, z, ox, oz, half, top) => doors.push([x, z, ox, oz, half, top]);
+  // metres along this stretch of wall for a point in front of it, or -1
+  const along = (g, x, z, ox, oz) => {
+    const ux = (g.q[0] - g.p[0]) / g.d, uz = (g.q[1] - g.p[1]) / g.d, t = (x - g.p[0]) * ux + (z - g.p[1]) * uz;
+    return t >= 0 && t <= g.d && Math.abs((x - g.p[0]) * uz - (z - g.p[1]) * ux) < 0.7 && ox * g.out[0] + oz * g.out[2] > 0.7 ? g.s + t : -1;
+  };
+  // the nearest place between two windows that has no upright (wall units hang there); the point itself if there is none
+  const pier = (x, z, ox, oz) => {
+    for (const w of known) for (const g of w.segs) {
+      const s = g.win ? along(g, x, z, ox, oz) : -1;
+      if (s < 0) continue;
+      const free = Array.from({ length: Math.max(0, w.bays - 1) }, (_, i) => (i + 1) * w.L / w.bays).filter((b) => w.ribsAt.every((q) => Math.abs(q[0] - b) > 0.5));
+      if (!free.length) return [x, z];
+      const b = free.reduce((m, c) => (Math.abs(c - s) < Math.abs(m - s) ? c : m)), h = w.segs.find((q) => b <= q.s + q.d + 1e-6), k = (b - h.s) / h.d;
+      const o = (x - g.p[0]) * g.out[0] + (z - g.p[1]) * g.out[2];
+      return [h.p[0] + (h.q[0] - h.p[0]) * k + h.out[0] * o, h.p[1] + (h.q[1] - h.p[1]) * k + h.out[2] * o];
+    }
+    return [x, z];
+  };
   // wall along a line of points; side = +1: outside is to the left of the walking direction as seen from above
   // ribs: a white upright at every bay from the ground to the eaves (photos of the curved blocks)
   // style 'slim': one narrow window in every bay; 'end': end wall with one row of windows near its first end (photo of JTMK)
@@ -354,10 +375,13 @@ export function makeKit(B, M, wallMat, ringRoof) {
     const len = [0];
     for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const L = len[len.length - 1], bays = Math.max(1, Math.round(L / 3.2)), u0 = 1 + 40 * wallNo++ + (gal ? 2000 : slim ? 4000 : 0), h = fl * sh;
+    // for the depth of the windows (KIND 1 in shaders.js): which way u runs along the wall and how long a bay is, as whole steps of 16 on v
+    const code = 16 * (1 + (side < 0 ? 1 : 0) + 2 * Math.min(7, Math.max(0, Math.round((L / bays - 2.4) / 0.2))));
+    const segs = [], ribsAt = [];
     for (let i = 1; i < pts.length; i++) {
       const [p, q] = [pts[i - 1], pts[i]], d = len[i] - len[i - 1], out = [side * (q[1] - p[1]) / d, 0, -side * (q[0] - p[0]) / d];
       const win = style === 'win' || end && i === 2, ua = win ? u0 + len[i - 1] / L * bays : 0, ub = win ? u0 + len[i] / L * bays - (end ? 0.001 : 0) : 0;
-      quad(wallMat, [[p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], [p[0], h, p[1]]], out, [[ua, 1], [ub, 1], [ub, 1 - fl], [ua, 1 - fl]]);
+      segs.push({ p, q, out, win, ua, ub, V: 1 + (win ? code : 0), s: len[i - 1], d });
       const tp = Math.max(top(...p), h), tq = Math.max(top(...q), h);             // plain wall up to the roof
       if (tp > h + 0.02 || tq > h + 0.02) quad(wallMat, [[p[0], h, p[1]], [q[0], h, q[1]], [q[0], tq, q[1]], [p[0], tp, p[1]]], out, [[0, 1 - fl], [0, 1 - fl], [0, 1 - fl - (tq - h) / sh], [0, 1 - fl - (tp - h) / sh]]);
       for (let f = 1; f <= fl; f++) band(M.whiteWall, p, q, out, f * sh - 0.17, f * sh + 0.17, 0.1);
@@ -371,12 +395,33 @@ export function makeKit(B, M, wallMat, ringRoof) {
     // white uprights at both ends and every fourth bay, or at every bay
     const n = style === 'win' ? ribs ? bays : Math.max(1, Math.round(bays / 4)) : 1;
     for (let i = 0; i <= n; i++) {
-      const s = Math.min(L - 0.22, Math.max(0.22, L * i / n));
+      const s = Math.min(L - 0.22, Math.max(0.22, L * (n > 1 ? Math.round(i * bays / n) / bays : i / n)));     // always between two windows
       let j = 1; while (j < len.length - 1 && len[j] < s) j++;
       const t = (s - len[j - 1]) / (len[j] - len[j - 1]), p = pts[j - 1], q = pts[j], d = len[j] - len[j - 1];
       const x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t, ox = side * (q[1] - p[1]) / d, oz = -side * (q[0] - p[0]) / d, y = Math.max(h, top(x, z));
-      B.box(M.whiteWall, ribs ? 0.32 : 0.42, y, ribs ? 0.24 : 0.16, x + ox * (ribs ? 0.1 : 0.06), y / 2, z + oz * (ribs ? 0.1 : 0.06), 0, Math.atan2(ox, oz));
+      ribsAt.push([s, y, x + ox * (ribs ? 0.1 : 0.06), z + oz * (ribs ? 0.1 : 0.06), Math.atan2(ox, oz)]);
     }
+    known.push({ segs, L, bays, ribsAt });
+    late.push(() => {
+      const at = [];                                                               // doors and shutters in this wall: [metres along it, half width, height]
+      for (const g of segs) for (const [x, z, ox, oz, half, topY] of doors) { const s = along(g, x, z, ox, oz); if (s >= 0) at.push([s, half, topY]); }
+      const bay = L / bays, cut = (b) => at.some(([s, half]) => (b + 0.12) * bay < s + half && (b + 0.88) * bay > s - half);   // no half windows beside a door
+      for (const g of segs) {
+        const P = (s, y) => [g.p[0] + (g.q[0] - g.p[0]) * s / g.d, y, g.p[1] + (g.q[1] - g.p[1]) * s / g.d], U = (s) => g.ua + (g.ub - g.ua) * s / g.d;
+        const put = (a, b, f0, f1, win) => quad(wallMat, [P(a, f0 * sh), P(b, f0 * sh), P(b, f1 * sh), P(a, f1 * sh)], g.out,
+          win ? [[U(a), g.V - f0], [U(b), g.V - f0], [U(b), g.V - f1], [U(a), g.V - f1]] : [[0, 1 - f0], [0, 1 - f0], [0, 1 - f1], [0, 1 - f1]]);
+        const b0 = Math.floor(g.s / bay + 1e-6), b1 = Math.ceil((g.s + g.d) / bay - 1e-6) - 1;
+        let hit = false;
+        if (g.win && at.length) for (let b = b0; b <= b1; b++) hit ||= cut(b);
+        if (!hit) { put(0, g.d, 0, fl, g.win); continue; }
+        if (fl > 1) put(0, g.d, 1, fl, true);
+        for (let b = b0; b <= b1; b++) put(Math.max(0, b * bay - g.s), Math.min(g.d, (b + 1) * bay - g.s), 0, 1, !cut(b));
+      }
+      for (const [s, y, x, z, ry] of ribsAt) {                                      // an upright in the middle of a door stands on its canopy
+        const y0 = Math.max(0, ...at.map(([d, half, topY]) => (Math.abs(d - s) < half - 0.2 ? topY : 0)));
+        if (y > y0) B.box(M.whiteWall, ribs ? 0.32 : 0.42, y - y0, ribs ? 0.24 : 0.16, x, (y + y0) / 2, z, 0, ry);
+      }
+    });
   };
   // projecting strip between two points: front, top and underside
   const band = (mat, p, q, out, y0, y1, pr, back = 0) => {
@@ -394,6 +439,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
   const column = (x, z, ry, y0, y1, w = 0.38) => B.box(M.whiteWall, w, y1 - y0, w, x, (y0 + y1) / 2, z, 0, ry);
   // way in: glass doors under a small concrete canopy
   const door = ([x, z], [ox, oz]) => {
+    cover(x, z, ox, oz, 1.8, 3.04);
     const ry = Math.atan2(ox, oz), P = (s, o) => [x + oz * s + ox * o, z - ox * s + oz * o];
     const put = (mat, w, h, d, s, y, o) => { const [px, pz] = P(s, o); B.box(mat, w, h, d, px, y, pz, 0, ry); };
     put(M.whiteWall, 3.5, 2.72, 0.14, 0, 1.36, 0.05);
@@ -429,6 +475,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
     for (let j = 1; j < R.length; j++) for (const [a, d] of [[a0, -1], [a1, 1]]) edge(pt(a, R[j - 1], lift), pt(a, R[j], lift), [-d * Math.sin(a * RAD), 0, d * Math.cos(a * RAD)]);
   };
   const done = () => {
+    late.splice(0).forEach((f) => f());
     for (const [mat, s] of soup) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(s.p, 3));
@@ -440,7 +487,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
   };
   const flush = B.flush;
   B.flush = (...a) => { done(); flush(...a); };
-  return { B, M, quad, wall, band, flat, parapet, column, door, roof };
+  return { B, M, quad, wall, band, flat, parapet, column, door, cover, pier, roof };
 }
 
 const arc = (a0, a1, r, step = 5) => {

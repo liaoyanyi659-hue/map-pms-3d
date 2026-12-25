@@ -24,17 +24,19 @@ const insideBuilding = (x, z, m) => BLOCKS.some(({ F }) => { const [u, v] = F.in
   || (([u, v]) => Math.abs(u) < 17 + m && v > -29 - m && v < 21.4 + m)(MALL.inv(x, z));
 
 // covered walks, from the satellite picture (x, z)
-const MAIN = [[91.1, 64.6], [143, 61.5], [168.3, 55], [182, 48.5], [194, 39], [210.5, 27.6], [232.4, 9], [234.8, -3], [262.9, -38.1], [264.1, -42]];
+const MAIN = [[90.95, 64.6], [143, 61.5], [168.3, 55], [182, 48.5], [194, 39], [210.5, 27.6], [232.4, 9], [234.8, -3], [262.9, -38.1], [264.66, -43.8]];
 // a side walk starts beside the walk it leaves, between two of its posts
-const from = ([x, z], [u, v], d = 1.5) => { const L = Math.hypot(u - x, v - z); return [[x + (u - x) / L * d, z + (v - z) / L * d], [u, v]]; };
+const from = ([x, z], [u, v], d = 1.35) => { const L = Math.hypot(u - x, v - z); return [[x + (u - x) / L * d, z + (v - z) / L * d], [u, v]]; };
 const OVER = [[167.1, -106.5], [188, -95.5], [197, -89.1], [202.5, -86], [214.1, -82.6]];                          // the walk; its second piece spans the road
 const LINES = [
-  MAIN, [[256.7, -49.3], [266, -42.9], [286.6, -35.9]], from([281.45, -37.65], MALL.P(-1, -28.6)),
-  from([173.4, 52.6], WEST.P(MOUTH[0], -MOUTH[1])), from([173.4, 52.6], [171.6, 46.2]), from([198.9, 35.6], EAST.P(MOUTH[0], -MOUTH[1])), from([192.5, 40.2], [177.6, 16.6]),
+  MAIN, [[256.7, -49.3], [266, -42.9], [288, -35.42]], from([281.45, -37.65], MALL.P(-1, -28.6)),
+  from([173.4, 52.6], WEST.P(MOUTH[0], -MOUTH[1])), from([173.4, 52.6], [171.4, 45.48]), from([198.9, 35.6], EAST.P(MOUTH[0], -MOUTH[1])), from([192.5, 40.2], [177.6, 16.6]),
   from([221.45, 18.3], [217.2, 13.4]), [[212.4, -17.4], [217.6, -37.8]], OVER.slice(0, 2), OVER.slice(2), [[166.6, -109.2], [165.05, -106]], [[162.4, -99.4], [161.8, -94.7]],     // the last two: at both sides of the lane (owner's video)
  
   [WEST.P(...MOUTH), [186, 87.6]], [[187.6, 100.5], [190.6, 107]], [EAST.P(...MOUTH), [222.5, 66.4]], [[225.3, 79.4], [231.8, 90.4]],
 ];
+// what the plain list above cannot say, by the end point of the piece: posts kept out of the walk it runs into, floor or concrete up to the next one
+const JOIN = { '264.66,-43.8': { inset: [0, 2] }, '190.6,107': { inset: [0, 1.9] }, '231.8,90.4': { inset: [0, 1.9] }, '171.4,45.48': { more: [0, 0.6] }, '217.2,13.4': { more: [0, 0.6] }, '217.6,-37.8': { pads: [[0.35, 1.15], [1.3, 0.4]] } };
 const HIGH = [[[186, 87.6], [187.6, 100.5]], [[222.5, 66.4], [225.3, 79.4]], OVER.slice(1, 3)];     // over the road
 const SEGMENTS = [...LINES, ...HIGH, [[124.3, -10.7], [126.8, 7]]].flatMap((l) => l.slice(1).map((p, i) => [...l[i], ...p]));
 
@@ -410,8 +412,8 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
 
   const g = new THREE.Group();
   g.name = 'V16_Kamsis_Grounds';
-  for (const l of LINES) for (let i = 1; i < l.length; i++) addWalkwaySegment(g, l[i - 1][0], -l[i - 1][1], l[i][0], -l[i][1], M, { bright: true, width: 2.35 });
-  HIGH.forEach(([a, b], i) => addWalkwaySegment(g, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, width: 2.6, posts: [[0.6, 0.95], [0.65, 0.95], [0.8, 0.6]][i] }));
+  for (const l of LINES) for (let i = 1; i < l.length; i++) addWalkwaySegment(g, l[i - 1][0], -l[i - 1][1], l[i][0], -l[i][1], M, { bright: true, width: 2.35, ...JOIN[l[i].join()] });
+  HIGH.forEach(([a, b], i) => addWalkwaySegment(g, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, width: 2.6, posts: [[0.6, 0.95], [0.65, 0.95], [0.8, 0.6]][i], pads: [[[2.25, 3.3], [5.35, 4.4]], [[4.6, 5.65], [3.15, 2.45]], [[2.85, 3.05], [3.1, 3]]][i] }));
 
   const B = makeBatch(), temp = new THREE.Group(), TOP = 0.22;
   temp.position.y = TOP - 0.13;

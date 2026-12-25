@@ -543,8 +543,19 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
   const roofMat = opts.bright ? M.brightRedRoof : M.redRoof;
   const B = makeBatch(), steel = opts.plinth?.userData.post || M.steelDark;
 
+  // where two walks meet: `more` = extra floor beyond the two ends; `inset` = how far the posts stand in from them, so that none stands in the
+  // middle of the other walk; `open` = places [x, z] where another walk comes in, no post there; `pads` = concrete from the end to a kerb or
+  // a slanting floor, [length on the left, on the right, start], under a high roof inwards, at a low walk outwards
+  const more = opts.more || [0, 0], inset = opts.inset || [0, 0], open = opts.open || [];
+  const world = (x, z) => [p0.x + (x * dx - z * dz) / L, p0.z + (x * dz + z * dx) / L];
+  (opts.pads || []).forEach((pad, e) => {
+    if (!pad) return;
+    const [l, r, a = -0.3] = pad, x0 = e ? L : 0, s = (e ? -1 : 1) * (overhead ? 1 : -1), w = (opts.padW || W) / 2;
+    const geo = new THREE.ExtrudeGeometry(new THREE.Shape([[a, -w], [l, -w], [r, w], [a, w]].map(([x, z]) => new THREE.Vector2(x0 + s * x, -z))), { depth: 0.186, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2); B.put(M.screed, geo);
+  });
   if (!overhead && opts.floor !== false) {
-    B.box(M.screed, L + 0.45, 0.18, W, L * 0.5, 0.09, 0);
+    B.box(M.screed, L + 0.45 + more[0] + more[1], 0.18, W, (L + more[1] - more[0]) * 0.5, 0.09, 0);
     if (opts.kerb) {
       const side = opts.kerb === 'left' ? -1 : 1;
       // low concrete wall between the walk and the lawn at the road, open where a crossing comes in
@@ -556,12 +567,14 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
   const postR = overhead ? 0.11 : 0.062, zP = W * 0.44, half = roofW * 0.5, rise = ridgeH - eaveH;
   // tall posts over a road: how far they stand in from the two ends, so that they pass in front of the roof of the low walk that begins there
   const ends = opts.posts || [0.55, 0.55];
-  const bays = overhead ? 1 : Math.max(1, Math.round(L / 3.9));
+  const bays = overhead ? 1 : Math.max(1, Math.round((L - inset[0] - inset[1]) / 3.9)), at = (i) => inset[0] + i / bays * (L - inset[0] - inset[1]);
   for (let i = 0; i <= bays; i++) {
-    const px = overhead ? (i === 0 ? ends[0] : L - ends[1]) : (i / bays) * L;
+    const px = overhead ? (i === 0 ? ends[0] : L - ends[1]) : at(i);
     for (const s of [-1, 1]) {
+      const [wx, wz] = world(px, s * zP);
+      if (open.some(([x, z]) => Math.hypot(x - wx, z - wz) < 0.6)) continue;
       B.rod(opts.plinth ? steel : overhead ? M.steelDark : M.walkPost, [px, 0, s * zP], [px, eaveH, s * zP], postR, 8);
-      if (opts.plinth && !overhead && (!opts.free || opts.free(p0.x + (px * dx - s * zP * dz) / L, p0.z + (px * dz + s * zP * dx) / L))) { B.box(opts.plinth, 0.34, 0.92, 0.34, px, 0.46, s * zP); B.box(opts.plinth, 0.43, 0.08, 0.43, px, 0.96, s * zP); }
+      if (opts.plinth && !overhead && (!opts.free || opts.free(wx, wz))) { B.box(opts.plinth, 0.34, 0.92, 0.34, px, 0.46, s * zP); B.box(opts.plinth, 0.43, 0.08, 0.43, px, 0.96, s * zP); }
       else if (!overhead) B.box(M.steelDark, 0.2, 0.03, 0.2, px, 0.195, s * zP);
     }
     B.box(steel, 0.09, 0.09, W * 0.90, px, eaveH - 0.05, 0);
@@ -587,12 +600,12 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
       under.position.set(L * 0.5, eaveH - 0.04, 0); under.castShadow = false;
       g.add(under);
       const rib = [-0.94, -0.55, 0, 0.55, 0.94].map((t) => [eaveH - 0.08 + Math.cos(t * Math.PI * 0.5) * up, t * half]);
-      for (let i = 0; i <= bays; i++) for (let k = 0; k < 4; k++) B.bar(steel, [i / bays * L, ...rib[k]], [i / bays * L, ...rib[k + 1]], 0.06);
+      for (let i = 0; i <= bays; i++) for (let k = 0; k < 4; k++) B.bar(steel, [at(i), ...rib[k]], [at(i), ...rib[k + 1]], 0.06);
       // site photos: purlins run the whole length under the sheets, and every rib has a second, lower curve tied to it by short struts
       const on = (t, d) => [eaveH - d + Math.cos(t * Math.PI * 0.5) * up, t * half];
       for (const t of [-0.8, -0.58, -0.36, -0.13, 0.13, 0.36, 0.58, 0.8]) { const [y, z] = on(t, 0.07); B.box(steel, L + 0.4, 0.045, 0.045, L * 0.5, y, z); }
       for (let i = 0; i <= bays; i++) {
-        const x = i / bays * L, low = [-0.86, -0.43, 0, 0.43, 0.86].map((t) => on(t, 0.27)), high = [-0.65, -0.22, 0.22, 0.65].map((t) => on(t, 0.09));
+        const x = at(i), low = [-0.86, -0.43, 0, 0.43, 0.86].map((t) => on(t, 0.27)), high = [-0.65, -0.22, 0.22, 0.65].map((t) => on(t, 0.09));
         for (let k = 0; k < 4; k++) { B.bar(steel, [x, ...low[k]], [x, ...low[k + 1]], 0.04); B.bar(steel, [x, ...low[k]], [x, ...high[k]], 0.028); B.bar(steel, [x, ...high[k]], [x, ...low[k + 1]], 0.028); }
       }
     }
@@ -2531,7 +2544,7 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
   // (the car park beside the women's hostels is in v16_kamsis.js)
 
   // Satellite Photo 10: Complete Kamsis continuous red covered walkway spines (Blok A->B->C->D & Blok 1->2->3->4->Bizz Mall!)
-  addWalkwayChain(det, [[96.5, -125.5], [148.0, -119.5], [198.0, -105.0], [241.0, -87.0]], M, { bright: true, width: 2.35 });
+  addWalkwayChain(det, [[96.5, -125.5], [148.0, -119.5], [198.0, -105.0], [241.0, -87.0]], M, { bright: true, width: 2.35, open: [[152, 119.4], [190, 106.2]] });
 
   root.add(det);
 }
@@ -3399,8 +3412,9 @@ export function applyV16CampusFixes(root, patch, K) {
   walkGroup.name = 'V16_Walkways';
 
   // === #01 Main-road continuous east-side covered walkway (Blok A -> Cafeteria -> Blok 1 -> B25 -> Cafe Koi) ===
-  addWalkwayChain(walkGroup, [[96.8, -127.6], [91.0, -127.0], [90.8, -117.4]], M, { kerb: 'left' });
-  addWalkwaySegment(walkGroup, 90.8, -117.4, 90.8, -108.6, M, { overhead: true, posts: [0.6, 0.6] });
+  addWalkwaySegment(walkGroup, 96.6, -125.5, 90.9, -126.1, M, { kerb: 'left', inset: [1.6, 1.15] });        // in line with the walk along the hostels
+  addWalkwaySegment(walkGroup, 90.9, -126.1, 90.8, -117.4, M, { kerb: 'left', inset: [1.15, 0] });
+  addWalkwaySegment(walkGroup, 90.8, -117.4, 90.8, -108.6, M, { overhead: true, posts: [0.6, 0.6], pads: [[1.15, 1.25], [2.55, 2.45]] });
   addWalkwayChain(walkGroup, [
     [90.8, -108.6], [90.2, -80.2], [89.6, -66.5], [88.4, -36.0], [87.1, -9.8],
   ], M, { kerb: 'left', gaps: [[88.8, 80.3]] });
@@ -3410,10 +3424,14 @@ export function applyV16CampusFixes(root, patch, K) {
   addWalkwaySegment(walkGroup, 87.1, -9.8, 85.8, 9.2, M, { width: 2.15, kerb: 'left' });
 
   // === #07 Overhead cross-road canopies (the walks round Coop Mart and Bizz Mall are in v16_kamsis.js) ===
-  addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true, posts: [0.25, 2.05] });
+  addWalkwaySegment(walkGroup, 243.0, -85.4, 252.2, -76.5, M, { overhead: true, posts: [0.25, 2.05], pads: [null, [4.05, 4.4]], padW: 2.6 });
+
+  // two old ones that ended in the lawn: both satellite pictures show none between JPH and Pusat Islam, and only one (v16_ring.js) north-west of the admin office
+  const beside = (x, z, a, b, c, d) => { const u = c - a, w = d - b, t = Math.min(1, Math.max(0, ((x - a) * u + (z - b) * w) / (u * u + w * w))); return Math.hypot(x - a - t * u, z - b - t * w) < 2.3; };
+  eachTriangle(root, 'Walkways', (x, z) => !beside(x, z, 10.6, 52.5, 22.4, 24.6) && !beside(x, z, 51.4, -229.6, 62.6, -209.4));
 
   // the covered walks left from the base model had no lamps and a red underside: tubes and bare metal sheets like those of the others (number and places of the lamps are estimates)
-  for (const [x0, y0, x1, y1] of [[11.1, -51.4, 22.4, -24.6], [51.8, 229, 59.2, 216.2], [196.7, 38.3, 204.4, 47.9], [205.3, -173, 202.4, -165]]) {
+  for (const [x0, y0, x1, y1] of [[196.7, 38.3, 204.4, 47.9], [205.3, -173, 202.4, -165]]) {
     const B = makeBatch(), g = new THREE.Group(), L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.floor(L / 4.8)), tilt = Math.atan2(0.2, 1.5);
     g.position.set(x0, 0, -y0); g.rotation.y = Math.atan2(y1 - y0, x1 - x0);
     for (const s of [-1, 1]) B.plane(M.walkUnder, L, 1.5, L / 2, 2.87, s * 0.74, 0, Math.PI / 2 + s * tilt);

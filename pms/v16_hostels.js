@@ -25,7 +25,7 @@ const door = (n, u) => HOSTELS.find((h) => h.n === n).F.P(u > 0 && IN_BLENDER.in
 const WALKS = [
   [...door('A', 13.6), ...door('B', 13.6)], [...door('B', -14.8), ...door('C', -14.8)], [...door('C', 13.6), ...door('D', 13.6)], [...door('1', 13.6), ...door('2', 13.6)], [...door('3', 13.6), ...door('2', -14.8)],
   [214.1, -82.6, 256.7, -49.3], [...door('4', 13.6), 237.2, -61.6], [...door('5', 13.6), 239.6, -64.4],
-  [251.4, 77.6, ...door('6', 13.6)], [110.3, 125.6, 110.1, 128], [151.7, 120.6, 152.4, 123.2], [191.9, 108.6, 192.8, 111],
+  [251.4, 77.6, ...door('6', 13.6)], [110.45, 123.9, 110.1, 128], [151.15, 118.57, 152.4, 123.2], [191.28, 106.94, 192.8, 111],        // the last three run into the long walk: posts clear of it
 ];
 const offWalk = (x, z) => WALKS.reduce((best, [a, b, c, d]) => {
   const k = Math.min(1, Math.max(0, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))), r = Math.hypot(x - a - k * (c - a), z - b - k * (d - b));
@@ -354,7 +354,7 @@ export function buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addW
   const g = new THREE.Group();
   g.name = 'V16_Hostel_Walks';
   const men = pick('MENLOT');                                                        // the old walk between A and B is part of it
-  for (const [x0, z0, x1, z1] of WALKS.slice(men ? 1 : 0)) addWalkwaySegment(g, x0, -z0, x1, -z1, M, { bright: true, width: 2.35 });
+  WALKS.forEach(([x0, z0, x1, z1], i) => { if (i || !men) addWalkwaySegment(g, x0, -z0, x1, -z1, M, { bright: true, width: 2.35, inset: i > 8 ? [1.9, 0] : undefined, open: i === 5 ? [[239.1, -64.4]] : undefined }); });
   for (const { n, F } of HOSTELS) { addGlowPool(g, ...F.P(11.6, 0), 5.5, M); if (n !== '6') addGlowPool(g, ...F.P(19, 0), 6, M); addGlowPool(g, ...F.P(-15, 0), 4.5, M); }
   root.add(g);
   return { cells: T.cells, mats: [dark, lit, lit], gable, coop: pick('COOP'), store: pick('STORE'), util: pick('UTIL'), shelter: pick('SHELTER'), lot: pick('LOT'), shed: pick('CARSHED'), men };
