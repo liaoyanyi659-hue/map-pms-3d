@@ -1,4 +1,4 @@
-# PMS 3D Campus Map (Unofficial) · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V17 (Unofficial) · 莫占沙理工学院 3D 校园地图
 
 An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
 
@@ -8,6 +8,14 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 ---
 
 ## Features · 核心功能
+
+### V17 · 找地点、规划路线和手机体验
+
+- On phones the bottom bar opens the map, routes, photo tour, saved places and settings. The route summary leaves most of the map visible. Open **Details** to edit the trip, compare alternatives or copy the link. Place cards keep directions and favourites near the top.
+- Search and route filters share aliases across Chinese, English and Malay. The main gate (`#p=gate`) is separate from the admin office. The car parks outside and inside the gate (`#p=parking_outer`, `#p=parking_inner`) follow the existing satellite-based layout in `pms/v16_carpark.js`. The gate pin follows the model based on site photos in `pms/v16_scene.js`.
+- **位置估算**　校门路线接到校内路口，距校门标记约 25 米。两处停车场的路线接入点也为估算。请按现场标示通行。
+- The 64 route choices use existing network points. Gate directions end at the junction about 25 m inside campus. Both parking access points are estimates. Shared route points do not establish that two places have the same physical entrance. No new walkways, parking bays or entrances have been inferred.
+- Sky, water colour, wall relief, roof sheen, shade and night lighting are visual estimates. On phones, nearby entrance lights are approximated from the existing lamp positions using a small lookup texture. The transition to night uses the same shaders as daytime. Desktops retain individual lights. No new images or models are needed.
 
 - **Real-Site 3D Campus Landmarks（实景建筑建模）**
   - Reconstructed campus landmarks based on on-site & aerial photography: **Main Gate** (black granite monument, 3 flagpoles & guardhouse), **Dewan Besar**, **JP / JPA / Library teaching ring** (curved wings with open corridors), **Pusat Islam** (prayer hall, front porch with canopy over the road, foyer, open courtyard & lakeside vehicle shed), **HEP & Central Circular Red Walkway Ring**, **JPH / Ivory Inn & Tasik PMS Lake Jetty** (barrel canopies & open viewing deck), **Kompleks Sukan** (mast-hung entrance canopy, louvred hall & rear store), **JRKV Fan Complex & 2-Storey Circular Rotunda**, **JKM Industrial Workshops**, **Cafeteria & Cafe Akademik**, **Swimming Pool**, **Kamsis Hostels**, and **campus car parks**.

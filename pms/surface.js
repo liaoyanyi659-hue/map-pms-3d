@@ -15,8 +15,8 @@ for (const kind of maps.keys()) {
 // v16 close-up surfaces for everything that used to be one flat colour. Each picture packs R,G = bump, B = tone.
 // [file, metres per tile, tone, bump, weathering]
 export const SURF = {
-  plaster: ['surf_plaster', 2.3, .12, .6, .55], render: ['surf_plaster', 2.3, .13, .7, .35],
-  facade: ['surf_plaster', 2.3, .13, .65, 0], hostel: ['surf_plaster', 2.3, .10, .5, .2],
+  plaster: ['surf_plaster', 2.3, .145, .69, .55], render: ['surf_plaster', 2.3, .15, .78, .35],
+  facade: ['surf_plaster', 2.3, .16, .74, 0], hostel: ['surf_plaster', 2.3, .13, .6, .2],
   concrete: ['surf_concrete', 2.6, .30, .6, .8], screed: ['surf_floor', 2.2, .30, .9, 0], paint: ['surf_plaster', 2.3, .08, .4, .2], tiles: ['surf_floor', 2.9, .12, .12, 0],
   metal: ['surf_metal', 1.5, .10, .35, 0], worn: ['surf_metal', 1.1, .22, .5, .4], sheet: ['surf_metal', 2.9, .17, .25, 0], aggregate: ['surf_aggregate', 1.15, .34, .5, 0],
 };
@@ -115,21 +115,21 @@ export function bakeLamps(heads, box, cell = 4, reach = 14) {
   return t;
 }
 let packed = false;
-function loadPacks(wake) {
+function loadPacks(wake, mobile) {
   if (packed) return;
   packed = true;
   for (const [file, u] of packs) new T.TextureLoader().load(asset('data/' + file + '.jpg'), t => {
     t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.anisotropy = 8;
+    t.anisotropy = mobile ? 4 : 8;
     u.value.dispose();
     u.value = t;
     wake();
   });
 }
 const loaded = new Set();
-export function loadDetail(distance,quality,wake) {
+export function loadDetail(distance,quality,wake,mobile) {
   if(distance > 310) return;
-  loadPacks(wake);                       // 0.6 MB in all: every quality step gets them
+  loadPacks(wake,mobile);                // 0.6 MB in all: every quality step gets them
   for(const [kind,key] of maps) {        // the lawn (0.23 MB) for everyone, asphalt and roof tiles from the middle step up
     if(loaded.has(kind) || (kind !== 9 && !quality.shadow)) continue;
     loaded.add(kind);

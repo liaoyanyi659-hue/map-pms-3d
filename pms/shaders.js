@@ -51,8 +51,12 @@ uniform sampler2D uSurf; uniform vec4 uSP;   // metres per tile, tone, bump, wea
 vec3 sT = vec3(1., 0., 0.), sB = vec3(0., 1., 0.), sPk = vec3(.5); float sNear = 0.;
 #endif
 uniform float uSel, uSeed, uShare, uLit;
+#ifdef PMS_ENTRANCES
+uniform sampler2D uEntranceAt;
+#endif
 #ifdef PMS_SHADE
 uniform sampler2D uShade; uniform vec4 uShadeBox; uniform float uShadeOn;
+float pOcclusion = 0.;
 // v16 share of the sky that roofs and walls near this point hide (0 = open field). uShade: r = height straight above,
 // g = mean height within 2.5 m, b = within 9 m, each / 25.5 m; walls look at the ground half a step in front of them
 float pmsShade() {
@@ -61,7 +65,9 @@ float pmsShade() {
   float near = max(h.g - .15, 0.), far = max(h.b - .3, 0.), up = max(h.r, 0.);
   float roof = smoothstep(.35, 1.2, h.r);                                  // standing under something: open sides let light in
   float side = near / (near + 3.2) * (1. - .55 * roof), wide = far / (far + 9.), over = roof * 9. / (9. + up * up) * (1. - .6 * (1. - abs(pN.y)));   // weaker on walls, where the edge of an eave is only half caught
-  return min(.88, uShadeOn * (1. - (1. - .85 * side) * (1. - .55 * wide) * (1. - .55 * over)));
+  // Separate the narrow contact shadow from the broad ambient shade.
+  float contact = near / (near + 1.1) * (1. - smoothstep(.15, 1.5, pW.y));
+  return min(.87, uShadeOn * (1. - (1. - .87 * side) * (1. - .52 * wide) * (1. - .55 * over) * (1. - .14 * contact)));
 }
 #endif
 uniform vec4 uP;
@@ -783,9 +789,9 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
 { // lake and pool water
   float patchTone = pmsN(pW.xz * .05);
   if (uP.x < .5) {
-    // Muted olive-grey lake bed. The existing sky reflection supplies the blue.
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.061,.081,.065), .76) * (.75 + .5 * patchTone);
-    pRough = .105 + .085 * uWet;
+    // Broad olive-green colour variation still reads from above on phones without a reflection pass.
+    diffuseColor.rgb = mix(vec3(.026,.054,.047),vec3(.068,.095,.061),patchTone);
+    pRough = .105 + .055 * patchTone + .085 * uWet;
   } else {
     diffuseColor.rgb *= .85 + .3 * patchTone;
     pRough = .06;
@@ -818,7 +824,9 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   // Individual 1.20 m steel sheets + 4.2 m horizontal lap seams
   float sheetId = floor(uAcross / 1.20);
   float lapId = floor(vDown / 4.2);
-  float shHash = pmsH(vec2(sheetId + uSeed * 19.3, lapId * 3.1 + floor(dd.x * 8.)));
+  // A sheet smaller than a screen pixel should converge to the mean paint colour.
+  float sheetAA = 1. - smoothstep(.38, 1.5, fwidth(uAcross) / 1.20);
+  float shHash = mix(.5, pmsH(vec2(sheetId + uSeed * 19.3, lapId * 3.1 + floor(dd.x * 8.))), sheetAA);
   float lapF = fract(vDown / 4.2);
   float lapLine = (1. - smoothstep(.0, .028, lapF)) * clamp(1. - fwidth(vDown / 4.2) * 2., 0., 1.);
   // Rainwater runoff streaks down slope + gentle macro weathering
@@ -844,7 +852,7 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   float crease = smoothstep(.18, .55, length(fwidth(pN)));
   c = mix(c, base * .76 + vec3(.06, .03, .02), crease * .52);
   diffuseColor.rgb = c;
-  pRough = clamp(mix(.44, .26, crest * ribAA) + .12 * streak - .06 * shHash, .20, .72);
+  pRough = clamp(mix(.41, .265, crest * ribAA) + .12 * streak + .09 * chalk - .07 * shHash, .23, .72);
 }
 #elif PMS_KIND == 17
 { // flags: uP.x 0 Jalur Gemilang, 1 Pahang (white over black), 2 plain navy
@@ -1041,13 +1049,11 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
   }
 }
 #endif
-#if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 6 || PMS_KIND == 20
-  #ifdef PMS_SHADE
-  diffuseColor.rgb *= 1. - .42 * pmsShade() * (1. - smoothstep(.2, 2., pW.y));      // sunlit ground beside a wall gets a little less too
+#ifdef PMS_SHADE
+  pOcclusion = pmsShade();
+  #if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 6 || PMS_KIND == 20
+    diffuseColor.rgb *= 1. - .46 * pOcclusion * (1. - smoothstep(.2, 2., pW.y));
   #endif
-#endif
-#ifdef PMS_MIRROR
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.058, .062, .040), .80);
 #endif
 pEmit += vec3(.02, .62, .50) * uSel * (.085 + .024 * sin(uTime * 2.));
 diffuseColor.rgb *= 1. - .38 * pWetF - .2 * pPud;
@@ -1132,7 +1138,7 @@ if (pN.y > .5) {
 // after #include <aomap_fragment>: corners, courtyards and the space under roofs get less light from the sky
 export const FRAG_SHADE = /* glsl */`
 #ifdef PMS_SHADE
-{ float sh = 1. - pmsShade(); reflectedLight.indirectDiffuse *= sh; reflectedLight.indirectSpecular *= sh; }
+{ float sh = 1. - pOcclusion; reflectedLight.indirectDiffuse *= sh; reflectedLight.indirectSpecular *= sh; }
 #endif
 `;
 
@@ -1149,7 +1155,23 @@ if (uLamp > .01) {
   float lf = max(smoothstep(.12, .4, lr - pW.y) * (1. - smoothstep(5.8, 6.8, lr)), 1. - smoothstep(2.6, 3.4, pW.y));
   lf *= (1. - smoothstep(.2, .5, ln.y) * smoothstep(1.6, 2.3, pW.y)) * (.6 + .4 * max(ln.y, 0.));
   if (ln.y < -.3) lf = (dot(ln, pN) < 0. ? .2 : .42) * near;      // less on the red back of a single sheet
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .84, .6) * (ls.a * lf * uLamp * PMS_LAMP);
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .81, .54) * (ls.a * lf * uLamp * PMS_LAMP * (1.08 + .22 * ls.a));
+  #ifdef PMS_ENTRANCES
+  // Same 4 m cells as bakeLamps. Recover lamp position relative to the surface
+  // so its light falls continuously across triangles and fades before the grid cutoff.
+  vec2 dims = vec2(textureSize(uEntranceAt,0));
+  vec2 cell = (pW.xz - uShadeBox.xy) * .25;
+  vec2 index = clamp(floor(cell),vec2(0.),dims-1.);
+  vec4 lightAt = texelFetch(uEntranceAt,ivec2(index),0);
+  if (lightAt.a > 0.) {
+    vec2 delta = (index + .5 - cell)*4. + (lightAt.rg*255.-128.)*.125;
+    vec3 toLamp = vec3(delta.x,lightAt.b*(255./16.)-pW.y,delta.y);
+    float d2 = dot(toLamp,toLamp);
+    float incidence = max(0.,dot(ln,toLamp)*inversesqrt(d2+.04));
+    float gain = lightAt.a * (1.-smoothstep(49.,121.,d2)) / (2. + d2);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(1.,.71,.41) * (uLamp*gain*(2. + 11.*incidence));
+  }
+  #endif
 }
 #endif
 `;
@@ -1169,6 +1191,12 @@ totalEmissiveRadiance += pEmit;
 // app.js mirror), mixed in by the Fresnel term and bent a little by the ripples
 export const FRAG_MIRROR = /* glsl */`
 #ifdef PMS_MIRROR
+if (pN.y > .5) {
+  // Sky at grazing angles. Keep the real mirror on desktop, fade to the sky on mobile.
+  float grazing = 1. - clamp(dot(normalize(cameraPosition - pW), pWaterN), 0., 1.);
+  outgoingLight = mix(outgoingLight, uFogCol * vec3(.60,.78,.94),
+    (.035 + .42 * grazing * grazing) * (1. - uMirrorOn));
+}
 if (uMirrorOn > .001 && pN.y > .5) {
   vec4 rc = uMirrorMat * vec4(pW, 1.);
   vec2 ruv = rc.xy / rc.w + pWaterN.xz * .2;
@@ -1294,16 +1322,18 @@ uniform vec3 uCol;
 uniform vec3 uColCov;
 varying float vD; varying float vS; varying float vCov;
 void main() {
-  float edge = smoothstep(1., .75, abs(vS));
+  float edge = 1. - smoothstep(.82, 1., abs(vS));
+  float rim = smoothstep(.55,.80,abs(vS));
   vec3 baseC = mix(uCol, uColCov, step(.5, vCov));
   if (uHidden > .5) {
-    float dash = step(.45, fract(vD / (uHalfW * 2.5) - uTime * .3));
-    gl_FragColor = vec4(baseC * 1.18 + .12, .46 * edge * dash);
+    float dash = step(.27, fract(vD / (uHalfW * 3.2) - uTime * .3));
+    gl_FragColor = vec4(mix(baseC,vec3(1.),rim), edge * mix(.24,.94,dash));
   } else {
-    float s = fract(vD / (uHalfW * 5.) - uTime * .9 - abs(vS) * .35);
-    float chev = smoothstep(0., .12, s) * smoothstep(.5, .32, s);
-    vec3 c = mix(baseC * 1.28, vec3(1.) * 2.15, chev * .62);
-    gl_FragColor = vec4(c, (.76 + .24 * chev) * edge);
+    // vD increases toward the destination. Keep the tip ahead of both wings.
+    float s = fract(vD / (uHalfW * 5.) - uTime * .9 + abs(vS) * .28);
+    float chev = smoothstep(0., .08, s) * (1. - smoothstep(.13,.21,s));
+    vec3 c = mix(baseC, vec3(1.), max(rim,chev*.82));
+    gl_FragColor = vec4(c, .98 * edge);
   }
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

@@ -293,7 +293,7 @@ export function setV16Night(lampK, winK) {
   }
   for (const l of _nightLights) {
     l.intensity = lampK * (l.userData.maxInt || 26);
-    l.visible = on;
+    l.visible = on && !l.userData.bakedEntrance;
   }
 }
 
