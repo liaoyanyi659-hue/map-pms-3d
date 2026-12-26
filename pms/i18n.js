@@ -31,7 +31,7 @@ export const STR = {
     compareLbl: '实景对照', tapZoom: '点击照片放大', modelDetail: '建模细节',
     toHere: '到这里去', fromHere: '从这里出发',
     openNow: '营业 / 开放中', closedNow: '当前非营业时间',
-    aboutBtn: '非官方示意 · V17',
+    aboutBtn: '非官方示意 · V18',
     topView: '俯视', view3d: '3D',
     walkTitle: '第一人称地面漫游',
     walkExit: '退出漫游',
@@ -92,7 +92,7 @@ export const STR = {
     compareLbl: 'REAL PHOTO', tapZoom: 'Tap photo to zoom', modelDetail: '3D Model Notes',
     toHere: 'Directions Here', fromHere: 'Start From Here',
     openNow: 'Open now', closedNow: 'Closed now',
-    aboutBtn: 'Unofficial · V17',
+    aboutBtn: 'Unofficial · V18',
     topView: 'Top', view3d: '3D',
     walkTitle: 'First-Person Ground Walk',
     walkExit: 'Exit Walk',
@@ -153,7 +153,7 @@ export const STR = {
     compareLbl: 'FOTO SEBENAR', tapZoom: 'Ketik foto untuk zum', modelDetail: 'Butiran Model',
     toHere: 'Pergi ke Sini', fromHere: 'Mula dari Sini',
     openNow: 'Dibuka sekarang', closedNow: 'Tutup sekarang',
-    aboutBtn: 'Tidak rasmi · V17',
+    aboutBtn: 'Tidak rasmi · V18',
     topView: 'Atas', view3d: '3D',
     walkTitle: 'Mod Jalan Kaki Aras Tanah',
     walkExit: 'Keluar Mod Jalan',
@@ -282,6 +282,17 @@ export const SEARCH_ALIASES = {
   kamsis: 'hostel dorm asrama blok 宿舍',
   tasik: 'lake pond tasik jetty 湖 码头',
 };
+
+// Keep 2D, offline and 3D lookups consistent, including local spellings.
+export const canon2 = v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ');
+export const canon = s=>canon2(s).replace(/\bblock(?=\s|[a-d1-6]\b)/g,'blok').replace(/ /g,'');
+export function campusSearchTerms(scene,id,key,tr) {
+  const p=scene.places[id],o=scene.objects[key],name=p?.name||o?.label||'';
+  return [p?.ms,o?.label_ms,o?.number,o?.roof_id,key,id,SEARCH_ALIASES[id||key],
+    o?.function==='hostel' && 'asrama hostel 宿舍 kamsis',
+    ...LANGS.flatMap(l=>[tr(name,l),pinLabel(id,key,l,''),o?.number&&tr('建筑 {0}',l,o.number)])]
+    .filter(Boolean).map(canon);
+}
 
 // Parse Chinese hours tuples (e.g. ['周一至周四', '08:30–16:30 / 17:00–19:00']) against live Malaysia time (UTC+8)
 const DAY_MAP = { 周日: 0, 周一: 1, 周二: 2, 周三: 3, 周四: 4, 周五: 5, 周六: 6 };

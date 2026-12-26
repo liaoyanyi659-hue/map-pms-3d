@@ -1,4 +1,5 @@
 const paths={
+ share:'M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2',
  map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
  search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5',
  route:'M12 2 22 12 12 22 2 12zM9 15v-4h7m-3-3 3 3-3 3',
@@ -31,3 +32,98 @@ const paths={
 };
 export const icon=(id,size=20)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" fill="none" aria-hidden="true"><path d="${paths[id]||paths.pin}"/></svg>`;
 export const badge=(id,kind)=>`<span class="badge ${kind}">${icon(id==='library'?id:kind,15)}</span>`;
+
+// QR Model 2, version 6-M, byte mode. A campus link uses at most 96 ASCII
+// bytes. All encoding is local, including the four error-correction blocks.
+export function campusQR(url) {
+  const bytes=new TextEncoder().encode(url);
+  if(bytes.length>106)return null;
+  const data=[0x40 | bytes.length>>4];
+  let nibble=bytes.length&15;
+  for(const b of bytes){data.push(nibble<<4 | b>>4);nibble=b&15}
+  data.push(nibble<<4);
+  for(let pad=0;data.length<108;pad++)data.push(pad%2?17:236);
+
+  function mul(x,y) {
+    let z=0;
+    for(;y;y>>=1){if(y&1)z^=x;x=(x<<1)^((x&128)?0x11d:0)}
+    return z;
+  }
+  let poly=[1],power=1;
+  for(let i=0;i<16;i++){
+    const next=[...poly,0];
+    poly.forEach((c,j)=>next[j+1]^=mul(c,power));
+    poly=next;power=mul(power,2);
+  }
+  const blocks=[];
+  for(let i=0;i<108;i+=27){
+    const part=data.slice(i,i+27),check=Array(16).fill(0);
+    for(const b of part) {
+      const f=check.shift()^b;check.push(0);
+      for(let j=0;j<16;j++)check[j]^=mul(f,poly[j+1]);
+    }
+    blocks.push([...part,...check]);
+  }
+  const words=[];
+  for(let j=0;j<43;j++) for(const block of blocks)words.push(block[j]);
+
+  const n=41,base=Array.from({length:n},()=>Array(n).fill(null));
+  for(let j=0;j<n;j++)base[6][j]=base[j][6]=!(j%2);
+  for(const [cx,cy] of [[3,3],[37,3],[3,37],[34,34]]){
+    const alignment=cx===34,r=alignment?2:4;
+    for(let y=cy-r;y<=cy+r;y++) for(let x=cx-r;x<=cx+r;x++){
+      if(x<0||x>=n||y<0||y>=n)continue;
+      const d=Math.max(Math.abs(y-cy),Math.abs(x-cx));
+      base[y][x]=alignment?d!==1:d!==2&&d!==4;
+    }
+  }
+  base[n-8][8]=true;
+  function fill(mask){
+    const grid=base.map(r=>r.slice());
+    let rem=mask<<10;
+    for(let i=14;i>=10;i--) if(rem>>i&1)rem^=0x537<<(i-10);
+    const fmt=((mask<<10)|rem)^0x5412;
+    for(let i=0;i<15;i++){
+      const dark=!!(fmt>>i&1);
+      grid[i<6?i:i<8?i+1:n-15+i][8]=dark;
+      grid[8][i<8?n-1-i:i===8?7:14-i]=dark;
+    }
+    let bit=0,up=true;
+    for(let right=n-1;right>0;right-=2){
+      if(right===6)right--;
+      for(let i=0;i<n;i++)for(const x of [right,right-1]){
+        const y=up?n-1-i:i;
+        if(grid[y][x]!==null)continue;
+        const a=x*y;
+        const flip=[(y+x)%2,y%2,x%3,(y+x)%3,(Math.floor(y/2)+Math.floor(x/3))%2,
+          a%2+a%3,(a%2+a%3)%2,((y+x)%2+a%3)%2][mask]===0;
+        const dark=!!(words[bit>>3]>>(7-bit%8)&1);
+        grid[y][x]=dark!==flip;bit++;
+      }
+      up=!up;
+    }
+    return grid;
+  }
+  function score(grid){
+    let points=0,dark=0;
+    for(let i=0;i<n;i++){
+      const row=grid[i];
+      for(let j=0;j<n;j++){
+        if(row[j]) dark++;
+        if(i&&j&&row[j]===row[j-1]&&row[j]===grid[i-1][j]&&row[j]===grid[i-1][j-1])points+=3;
+      }
+      for(const line of [row,grid.map(r=>r[i])]){
+        const bits=line.map(Number).join('');
+        for(const m of bits.matchAll(/0{5,}|1{5,}/g))points+=m[0].length-2;
+        points+=40*(bits.match(/(?=00001011101|10111010000)/g)||[]).length;
+      }
+    }
+    return points+10*Math.floor(Math.abs(dark*20/(n*n)-10));
+  }
+  let best=null,penalty=Infinity;
+  for(let i=0;i<8;i++){
+    const grid=fill(i),s=score(grid);
+    if(s<penalty){penalty=s;best=grid}
+  }
+  return best;
+}

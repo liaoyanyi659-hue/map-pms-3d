@@ -288,12 +288,12 @@ export function setV16Night(lampK, winK) {
     else if (kind === 'glass') m.emissiveIntensity = paneK;
     else if (kind === 'louver') m.emissiveIntensity = winK * 1.15;
     else if (kind === 'room') m.emissiveIntensity = m.userData.v16Day + (m.userData.v16Lit - m.userData.v16Day) * Math.min(1, lampK);
-    else if (kind === 'sign') m.emissiveIntensity = 0.16 + lampK * 0.78;
+    else if (kind === 'sign') m.emissiveIntensity = 0.16 + lampK * (m.userData.gatePanel ? 0.22 : 0.78);
     else if (kind === 'pool') { m.opacity = lampK * 0.40; m.visible = on; }
   }
   for (const l of _nightLights) {
     l.intensity = lampK * (l.userData.maxInt || 26);
-    l.visible = on && !l.userData.bakedEntrance;
+    l.visible = !l.userData.bakedEntrance;  // stable desktop light count, zero intensity by day
   }
 }
 
@@ -1704,11 +1704,12 @@ function gateSign(g, M, patch, K) {
     c.font = '700 50px system-ui, sans-serif'; c.fillStyle = '#4b4a48'; c.fillText('MUADZAM SHAH', W / 2, 313, 620);
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, roughness: 0.5, emissive: new THREE.Color(0xffecc6), emissiveMap: tex, emissiveIntensity: 0.16 });
-  m.userData.v16Night = 'sign'; patch(m, { kind: K.GENERIC });
+  m.userData.v16Night = 'sign'; m.userData.gatePanel = true; patch(m, { kind: K.GENERIC });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.155), m); face.position.set(-5.19, 1.31, 1.42); face.rotation.y = -Math.PI / 2; g.add(face);
   for (const z of [0.2, 2.8]) addBox(g, 0.1, 0.06, 0.6, -5.34, 0.3, z, M.lampTube, false);
   addGlowPool(g, -6.6, Z, 7.6, M, 0.2); addGlowPool(g, 1.1, 0, 9.5, M, 0.28);
-  addNightLight(g, -6.6, 2.8, Z, 28, 44, 0xffd28c);
+  // Balance the facade lamp with the lit panel so the crest remains legible.
+  addNightLight(g, -6.6, 2.8, Z, 16, 44, 0xffd9a1);
 }
 
 // === PHOTO REMAKE 1 (HIGH-DETAIL): Main Gate + Arched Black Granite Sign + Ornate Piers + Openwork Silver Lattice Gates + Guardhouse + Paved Forecourt ===
@@ -3342,7 +3343,9 @@ function openKerbs(root, M) {
 }
 
 // Main v16 entry point called inside setupCampus(root) BEFORE pick.nodes / pick.boxes are indexed
-export function applyV16CampusFixes(root, patch, K) {
+// Give the 2D planner a chance to handle touch and redraw between areas.
+// Keep the order fixed: later builders depend on the previous areas' materials.
+export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   _pendingPools = [];
   _pendingAnchors = [];
   const M = makePalette(root, patch, K);
@@ -3353,39 +3356,47 @@ export function applyV16CampusFixes(root, patch, K) {
 
   // #04 JPH / IVORY INN + red metal roof + lakefront covered jetty & pier
   fixJPH(root, M, patch, K);
+  await yieldUI();
 
   // #06 Pusat Islam: prayer hall, courtyard annex, porches, motorcycle shed and the canopy over the road
   buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, makeHipRoof, addWalkLamp, addGlowPool, addNightLight, addWalkAnchor });
 
   // #08 Cafeteria
   fixCafeteria(root, M, patch, K);
+  await yieldUI();
 
   // 15-Photo & Satellite 8-12 Campus Landmark Remakes & Full Car Parks
   upgradeMainGateAndEntryLawn(root, M, patch, K);
   buildDewan(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, roomMat, computeOBB, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
   buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, sitDown, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
   remakeHEPandCentralHub(root, M);
+  await yieldUI();
   buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
   replaceKamsisCourtWithSeatingLawn(root, M);
   upgradeJP_JTMK_Kamsis(root, M, patch, K);
+  await yieldUI();
   const east = root.userData.v16Hep?.getObjectByName('EAST_Court');                 // garden of the east wings and court of JTMK
   east?.removeFromParent();
   buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east });
   if (east) buildEast(root, M, patch, K, east);
   buildAdmin(root, M, patch, K, { makeBatch, addWalkLamp, addGlowPool });
   upgradeAcademicAndWorkshops(root, M, patch, K);
+  await yieldUI();
   buildPusatIslamJPHCarPark(root, M, patch, K);
   buildExtraCampusCarParks(root, M, patch, K);
   remakeKompleksSukan(root, M, patch, K);
   buildQuarters(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
+  await yieldUI();
   const hostelLook = buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
   buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool, addNightLight });
+  await yieldUI();
   buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, eachTriangle });
   buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle });
   buildNorthBlocks(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlowPool });
   buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkwaySegment, addWalkLamp, addGlowPool });
   openKerbs(root, M);
+  await yieldUI();
   // the small parts of data/hep.glb have been copied to their places (kitPart): the patterns themselves must not stay in the middle of HEP
   for (const o of root.userData.v16Hep ? [...root.userData.v16Hep.children] : []) if (/^(LAKE|POOL|SUKAN|REFUSE|GATE)_/.test(o.name)) o.removeFromParent();
 
@@ -3408,6 +3419,7 @@ export function applyV16CampusFixes(root, patch, K) {
   // Globally unify ALL campus roofs (Hostels, Academic, Admin, Bizz Mall, Coop Mart, Sukan, Walkways)
   // and strip ALL crinkled straight-skeleton ridge worms from MAT_RoofTrim while keeping crisp white eaves!
   unifyAllCampusRoofs(root, M);
+  await yieldUI();
 
   // #01, #05, #07 Continuous Hostel & Main-Road Covered Walkways + High Overhead Cross-Road Red Canopies
   const walkGroup = new THREE.Group();
@@ -3447,6 +3459,7 @@ export function applyV16CampusFixes(root, patch, K) {
   walkGroup.add(kerbSlab);
   root.add(walkGroup);
   flushGlowPools(root, M);
+  await yieldUI();
   addGroundDetails(root, M);
 }
 

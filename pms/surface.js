@@ -33,7 +33,8 @@ export function surfaceUniforms(kind, surf) {
 // lamps = [x, z, height] of the lamps under the covered walks: their light on the ground goes into the free fourth channel (FRAG_LAMPS)
 export function bakeShade(renderer, root, box, pxPerM, ring = 6, lamps = []) {
   const w = Math.round(box.z * pxPerM), h = Math.round(box.w * pxPerM), hidden = [];
-  const target = (samples = 0) => new T.WebGLRenderTarget(w, h, {samples, depthBuffer:true, magFilter:T.LinearFilter, minFilter:T.LinearFilter, generateMipmaps:false});
+  // The final fullscreen pass and the lamp quads never test depth.
+  const target = (samples = 0) => new T.WebGLRenderTarget(w, h, {samples, depthBuffer:samples>0, magFilter:T.LinearFilter, minFilter:T.LinearFilter, generateMipmaps:false});
   // the heights are drawn with smooth edges: a stepped roof edge showed as tall dark teeth on every wall that runs at an angle to the picture
   const raw = target(ring > 4 ? 4 : 2), out = target(), scene = new T.Scene(), parent = root.parent;
   const cam = new T.OrthographicCamera(-box.z / 2, box.z / 2, box.w / 2, -box.w / 2, 1, 200);
