@@ -331,11 +331,20 @@ async function fetchBuf(url, onProg) {
   return out.buffer;
 }
 
+const loading = $('#loading'), retry = $('#loadRetry');
+function loadProgress(text) {
+  // Another resource may still be streaming after a parallel request failed.
+  if (retry.hidden) $('#loadText').textContent = text;
+}
 function fail(msg) {
-  if (window.pmsStart) return window.pmsStart.fallback();
-  if (!$('#loadText')) return toast(msg);
+  loading.classList.remove('done');
+  loading.inert = false;
+  $('#campus3d').inert = true;
+  if (!loading.isConnected) document.body.append(loading);
+  loading.querySelector('.bar').hidden = true;
   $('#loadText').textContent = msg;
-  $('#loadBar').style.background = '#ff6a5a';
+  retry.textContent = tx('重试 3D');
+  retry.hidden = false;
 }
 
 // ---------------------------------------------------------------- renderer, scene, camera, controls
@@ -1168,7 +1177,7 @@ async function prepareShaders(fresh) {
   const passes = mirror.rt ? [null, mirror.rt] : [null];
   const total=batches.length*passes.length;
   let compiled = 0;
-  if (!ready) window.pmsStart.progress('正在准备光影…');
+  if (!ready) loadProgress(tx('正在准备光影…'));
   const note = ready && setTimeout(() => toast(tx('正在准备画面…'), 60000), 500);
   try {
     for (const rt of passes) for (const part of batches) {
@@ -1181,7 +1190,7 @@ async function prepareShaders(fresh) {
       if (!ready) {
         const progress = ++compiled/total;
         $('#loadBar').style.width = (78 + 21 * progress) + '%';
-        window.pmsStart.progress('正在准备光影…','',' '+Math.floor(100*progress)+'%');
+        loadProgress(tx('正在准备光影…') + ' ' + Math.floor(100 * progress) + '%');
       }
     }
   } catch (e) { console.warn('shaders', e); }
@@ -1202,10 +1211,11 @@ function watchContext() {
     // Restore only the original named trip, never a GPS coordinate or camera following it.
     if(tracking && destById.has(tracking.from) && destById.has(tracking.to))
       history.replaceState(null,'',routeHash(tracking.from,tracking.to));
-    const fallback=()=>{
-      const u=new URL(location.href);
-      u.searchParams.set('lite','1');
-      location.replace(u);
+    const fallback = () => {
+      if (wantsLocation) stopLocation(false);
+      if ($('#shareDialog').open) $('#shareDialog').close();
+      renderer.setAnimationLoop(null);
+      fail(tx('3D 画面已中断，请关闭其他网页或应用后重试。'));
     };
     const was = lostInfo(), now = Date.now(), times = (was.times || []).filter((x) => now - x < 180000);
     if (times.length >= 2)return fallback();
@@ -1850,12 +1860,6 @@ function wireExplore(){
   $$('.close').forEach(b=>b.innerHTML=icon('close'));
   $('#freshGuide').onclick=()=>{renderGuide();openSheet('guide')};
   $('#guideSearch').onclick=()=>showList();
-  $('#openLite').onclick=$('#openQuick').onclick=()=>{
-    const u=new URL(location.href);
-    u.searchParams.set('lite','1');
-    if(!/^#[rpo]=/.test(u.hash))u.hash='';
-    location.href=u;
-  };
   $('#home').onclick=()=>homeView();
   $('#mobileHome').onclick=()=>homeView();
   $('#mobileRoute').onclick=()=>openSheet('route');
@@ -1883,7 +1887,7 @@ function wireExplore(){
     b.innerHTML=`<i style="background-position:${i/(viewpoints.length-1)*100}% 0"></i><span>${esc(tourLabel(i,state.lang,name,ms)[0])}</span>`;b.onclick=()=>showScene(i);$('#shots').appendChild(b);
   });
   addEventListener('keydown',e=>{
-    if(window.pmsStart || $('#shareDialog').open || e.target.matches('input,select,textarea') || e.ctrlKey || e.altKey || e.metaKey)return;
+    if(!ready || $('#shareDialog').open || e.target.matches('input,select,textarea') || e.ctrlKey || e.altKey || e.metaKey)return;
     if(e.key==='/'){e.preventDefault();showList();$('#search').focus()}
     if($('#sheet-scene').classList.contains('open') && $('#photoViewer').hidden){
       if(e.key==='ArrowRight')$('#next').click();
@@ -2896,15 +2900,19 @@ function frame(now) {
 
 // ---------------------------------------------------------------- start
 async function main() {
-  state.lang=window.pmsStart.lang;
+  document.documentElement.lang = {zh:'zh-CN',en:'en',ms:'ms'}[state.lang];
+  $('#loading strong').textContent = tx('PMS 3D 校园地图');
+  loadProgress(tx('正在加载…'));
   const prog = { campus: 0, protos: 0, inst: 0 };
   const WGT = { campus: 0.5, protos: 0.3, inst: 0.2 };
   const upd = () => {
     const p = Object.keys(WGT).reduce((a, k) => a + WGT[k] * prog[k], 0);
     $('#loadBar').style.width = (p * 62).toFixed(0) + '%';
-    window.pmsStart.progress('正在加载校园 3D 模型… {0}%', (p * 100).toFixed(0));
+    loadProgress(tx('正在加载校园 3D 模型… {0}%', (p * 100).toFixed(0)));
   };
-  S = await window.pmsStart.data;
+  const data = await fetch(asset(DATA + 'scene.json?v=18'));
+  if (!data.ok) throw new Error('scene.json: HTTP ' + data.status);
+  S = await data.json();
   R = S.routes;
   if (S.lawn_box) {                       // v12 lawn mask: tree shade and trodden grass (GRASS shader)
     const [x0, y0, sx, sy] = S.lawn_box;
@@ -2926,7 +2934,7 @@ async function main() {
     oldKamsis ? null : fetchBuf(DATA + 'kamsis.glb', () => {}).catch((e) => (console.warn('kamsis.glb', e), null)),
   ]);
   performance.mark('pms-assets-ready');
-  window.pmsStart.progress('正在解压模型…');
+  loadProgress(tx('正在解压模型…'));
   watchContext();
   const { loader, draco } = modelLoader();
   const [campus,protos,hep,kamsis] = await Promise.all([loader.parseAsync(cb, DATA),loader.parseAsync(pb, DATA),hb && loader.parseAsync(hb, DATA),kb && loader.parseAsync(kb, DATA)]);
@@ -2934,7 +2942,7 @@ async function main() {
   if (kamsis) campus.scene.userData.v16Kamsis = kamsis.scene;
   draco.dispose();
   $('#loadBar').style.width = '70%';
-  window.pmsStart.progress('正在搭建场景…');
+  loadProgress(tx('正在搭建场景…'));
   await new Promise((r) => setTimeout(r, 0));
 
   performance.mark('pms-models-ready');
@@ -2967,7 +2975,6 @@ async function main() {
   SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6, IS_MOBILE ? 4 : 6, V16_WALK_LAMPS);
   campusRoot.remove(under); under.geometry.dispose();
   await yieldUI();
-  state.lang=window.pmsStart.lang;
   buildLabels();
   buildRouteGraph();
   wireUI();
@@ -2980,6 +2987,7 @@ async function main() {
   // compile shaders before the first frame (avoids a long stall on the first draw)
   performance.mark('pms-scene-ready');
   await prepareShaders(false);          // with the lake reflection: it draws without tone mapping and needs its own variants
+  if (renderer.getContext().isContextLost() || !retry.hidden) return;
   ready = true;
   $('#loadBar').style.width = '100%';
   const openHash = () => {
@@ -3027,17 +3035,15 @@ async function main() {
     if (m[1] === 'o' && Object.hasOwn(S.objects,id) && !S.objects[id].gone) { if (state.sel !== id || state.selPlace) select(id, null); return true; }
     return false;
   };
-  window.pmsStart.ready((lang,from,to,selectedMode,held)=>{
-    if (state.lang!==lang) setLanguage(lang);
-    renderer.setAnimationLoop(frame);
-    addEventListener('hashchange', openHash);
-    if (!openHash() && held && from && from!=='gate') {
-      mode=selectedMode;
-      for(const b of $$('#routeMode button')) b.classList.toggle('on',b.dataset.mode===mode);
-      startRoute(from,to);
-    }
-    wake();
-  });
+  renderer.setAnimationLoop(frame);
+  addEventListener('hashchange', openHash);
+  openHash();
+  wake();
+  $('#campus3d').inert = false;
+  loading.inert = true;
+  loading.classList.add('done');
+  setTimeout(() => { if (loading.classList.contains('done')) loading.remove(); }, 600);
+  performance.mark('pms-3d-ready');
   const lost = lostInfo();
   if (lost.told === false) {              // started again by watchContext: same time of day, and say what happened
     if (lost.lower) toast(tx('手机刚才清掉了画面，已自动恢复，画质调低了一级。'), 6000);
@@ -3050,5 +3056,7 @@ async function main() {
 
 main().catch((e) => {
   console.error(e);
-  fail(tx('加载失败：{0}。请换用新版 Chrome / Edge / Safari 重试。', e.message || e));
+  if (retry.hidden) fail(!S || /fetch|network|HTTP [45]\d\d/i.test(e.message)
+    ? tx('地图数据加载失败，请检查网络。')
+    : tx('加载失败：{0}。请换用新版 Chrome / Edge / Safari 重试。', e.message || e));
 });

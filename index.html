@@ -324,77 +324,13 @@ body.routing:not(.sheet-open) #resumeRoute{display:flex}
  #sheet-route.summary #routeHead{margin-bottom:0}
 }
 
-/* V18: usable, north-up campus map while the renderer warms up. */
 [hidden]{display:none!important}
-#loading{display:flex;flex-direction:column;place-items:stretch;justify-content:stretch;isolation:isolate;background:#eef6ed}
-#quickLegend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px;color:#405557;margin:5px 0 8px}
-#quickLegend span:before{content:"";width:17px;height:5px;background:#00886a;display:inline-block;vertical-align:middle;border-radius:9px;margin-right:5px}
-#quickLegend span+span:before{background:#2364df}
-#fastHeader,#fastPanel,#fastZoom{background:white;box-shadow:var(--shadow);z-index:1}
-#fastHeader{display:flex;gap:11px;align-items:center;padding:calc(12px + var(--safe-t)) 18px 12px}
-#fastHeader strong{font-size:17px}
-#fastHeader small,#quickDisclaimer{display:block;font-size:12px;color:var(--muted)}
-#fastLang,#fastZoom button,#quickSwap{border-radius:12px;color:#07685c;background:#eef6f4;height:42px;min-width:42px;font-weight:700}
-#loading.data-error{display:flex;align-items:center;justify-content:center;padding:16px}
-#loading.data-error :is(#fastHeader,#fastPanel){width:min(100%,390px);border-radius:17px;padding:18px}
-#loading.data-error #fastHeader{border-radius:17px 17px 0 0;box-shadow:none}
-#loading.data-error #fastPanel{border-radius:0 0 17px 17px;max-height:none;box-shadow:none;padding-top:0}
-#loading.data-error #fastBody{display:none}
-#loading.data-error #loadText{font-size:15px;margin:0 0 16px}
-#fastLang{padding:0 10px}
-#fastHeader>div{flex:1}
-#quickFind,#quickClose{display:grid;place-items:center;flex:none;color:#07685c;background:#eef6f4;border-radius:12px;height:42px;width:42px}
-#quickPicker{padding:14px;border:0;border-radius:20px;width:min(425px,94vw);margin:calc(16px + var(--safe-t)) auto 0;color:var(--fg);box-shadow:var(--shadow)}
-#quickPicker::backdrop{background:#0d2c335c}
-#quickPicker .quickSearchBox{display:flex;align-items:center;gap:8px}
-#quickQuery{border:0;border-radius:12px;min-width:0;flex:1;height:46px;padding:0 12px;background:#f1f6f5;color:var(--fg);font:inherit;font-size:16px}
-#quickField{margin:10px 0 6px}
-#quickField button{min-height:40px}
-#quickMatches{max-height:min(47dvh,400px);overflow-y:auto;overscroll-behavior:contain}
-#quickMatches button{display:flex;align-items:center;gap:12px;text-align:left;width:100%;min-height:46px;background:white;padding:10px;border-bottom:1px solid #e2ebeb;font-weight:550}
-#quickMatches button:is(:hover,:focus-visible){background:#eef9f4}
-#quickMatches b{margin-left:auto;color:#0a6b60;font-size:18px}
-@media(max-width:365px){#fastHeader{padding-inline:10px;gap:6px}#fastHeader strong{font-size:15px}#fastHeader small{font-size:11px}}
-#fastBody{position:relative;min-height:0;flex:1}
-#fastMap{width:100%;height:100%;touch-action:none;display:block;cursor:grab}
-#fastMap:active{cursor:grabbing}
-#fastZoom{display:flex;flex-direction:column;align-items:center;position:absolute;top:12px;right:12px;border-radius:15px;overflow:hidden;text-align:center;padding:3px;color:#49696a}
-#fastZoom b{font-size:12px;line-height:28px}
-#fastZoom button{background:white;font-size:21px;font-weight:500}
-#fastPanel{padding:14px 18px calc(14px + var(--safe-b));border-radius:20px 20px 0 0;max-height:53dvh;overflow:auto}
-#quickFields{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:5px 8px}
-#quickFields label{display:flex;align-items:center;gap:8px;background:#f2f6f5;border-radius:11px;padding:0 9px}
-#quickFields span{font-size:12px;color:#136857;font-weight:700}
-#quickFields label:nth-child(2) span{color:#b34823}
-#quickFields select{min-width:0;flex:1;background:transparent;border:0;color:var(--fg);font:inherit;font-weight:600;font-size:16px;height:43px}
-#quickSwap{grid-column:2;grid-row:1/3;align-self:center;font-size:21px}
-#quickModes{margin:9px 0 4px}
-#quickModes button{min-height:36px}
-#loading #quickSummary{font-size:14px;font-weight:650;color:#07685c;margin:7px 0}
-#quickDisclaimer{line-height:1.35}
-#loading .bar{margin:10px 0 6px;height:4px}
-#quickActions{display:flex;gap:9px;margin-top:8px}
-#quickActions button{flex:1;border-radius:11px;font-weight:600;padding:8px;min-height:42px;font-size:14px}
-#stayLite{color:#096b60;background:#ebf6f2}
-#loadText:empty,#quickSummary:empty,#quickActions:has(>button[hidden]+button[hidden]){display:none}
-@media(min-width:820px),(min-width:560px) and (max-height:540px){
- #loading{display:grid;grid-template-columns:min(365px,42vw) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
- #fastBody{grid-row:1/3;grid-column:2}
- #fastHeader,#fastPanel{border-radius:0;box-shadow:6px 0 20px #203b3812}
- #fastPanel{max-height:none;padding-top:0}
-}
-@media(max-height:710px){
- #fastHeader{padding:calc(var(--safe-t) + 5px) 10px 5px}
- #fastPanel{padding:9px 12px calc(9px + var(--safe-b))}
- #quickFields select{height:37px}
- #quickModes{margin:5px 0}
- #fastZoom button{min-width:37px;height:35px}
-}
-
+#loadRetry{min-height:44px;padding:0 22px;margin-top:18px;border-radius:14px;font-weight:650}
+#loading p{overflow-wrap:anywhere;line-height:1.5}
 
 #shortcuts,#locationBar{position:fixed;left:var(--edge);top:calc(98px + var(--safe-t));z-index:7;display:flex;gap:8px}
 #shortcuts button,#locationBar{background:#fff;box-shadow:var(--shadow);border-radius:18px}
-#shortcuts button,#locationBar button,#openLite,#guideSearch{min-height:43px;padding:0 13px;color:#09695f;font-size:14px;font-weight:650}
+#shortcuts button,#locationBar button,#guideSearch{min-height:43px;padding:0 13px;color:#09695f;font-size:14px;font-weight:650}
 #shortcuts button:hover,#locationBar button:hover{background:#e6f5ef}
 #shortcuts #freshGuide{background:#fbfffd}
 #locationBar{padding:2px;gap:0}
@@ -403,7 +339,7 @@ body.routing:not(.sheet-open) #resumeRoute{display:flex}
 #locationBar button{border-radius:15px}
 #btnLocate.active{background:#e1f3ff;color:#105baf}
 body:is(.sheet-open,.walking,.routing,.locating,.tour-open) #shortcuts,body.walking #locationBar,body.live #locationBar{display:none}
-#openLite,#guideSearch{width:100%;margin-top:10px}
+#guideSearch{width:100%;margin-top:10px}
 #guideHome{padding:12px;background:#e5f4ef;border-radius:16px}
 #guideHome label{display:flex;align-items:center;gap:8px;color:#09695f;font-size:14px;font-weight:650}
 #guideHome select,#guideStops select{min-width:0;flex:1;background:white;border-radius:9px;border:1px solid #d1e5e1;font:inherit;font-size:16px;height:43px;padding:0 6px;color:var(--fg);width:100%}
@@ -545,7 +481,6 @@ THE SOFTWARE.
 <button id="unfold" hidden aria-label="展开小地图" title="展开小地图"><i data-icon="map"></i></button>
 <div id="shortcuts">
  <button id="freshGuide"><i data-icon="academic"></i>新生指南</button>
- <button id="openQuick" aria-label="切换到 2D 轻量地图"><i data-icon="map"></i>2D</button>
 </div>
 <div id="locationBar" hidden>
  <button id="recenter"><i data-icon="locate"></i><span></span></button>
@@ -641,7 +576,6 @@ THE SOFTWARE.
   <h2>画质</h2>
   <div id="qualitySeg" class="seg"></div>
   <p class="muted small" id="perf"></p>
-  <button class="ghost" id="openLite"><i data-icon="map"></i>切换到 2D 轻量地图</button>
 </section>
 
 <section id="sheet-about" class="sheet">
@@ -682,49 +616,21 @@ THE SOFTWARE.
 </dialog>
 
 </main>
-<section id="loading" aria-label="PMS">
- <div id="fastHeader">
-  <svg viewBox="0 0 42 42" width="37" height="37" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087b6e"/><path fill="#bdf4cd" d="M6 16 21 8l15 8-15 8z"/><path fill="#fff" d="m6 20 13 7v8L6 28zm30 0-13 7v8l13-7z"/></svg>
-  <div><strong>PMS 校园地图</strong><small id="fastNote">Politeknik Muadzam Shah</small></div>
-  <button id="quickFind" aria-label="搜索地点或楼号" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.6"/><path d="m16 16 5 5"/></svg></button>
-  <button id="fastLang" title="切换语言" aria-label="切换语言">中</button>
- </div>
- <dialog id="quickPicker" aria-label="搜索地点或楼号">
-  <div class="quickSearchBox">
-   <input type="search" id="quickQuery" autocomplete="off" enterkeyhint="search" aria-label="搜索地点或楼号">
-   <button id="quickClose" aria-label="关闭">✕</button>
+<div id="loading">
+  <div class="box">
+    <svg viewBox="0 0 42 42" class="logo" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087b6e"/><path fill="#bdf4cd" d="M6 16 21 8l15 8-15 8z"/><path fill="#fff" d="m6 20 13 7v8L6 28zm30 0-13 7v8l13-7z"/></svg><strong>PMS 3D 校园地图</strong>
+    <div class="bar"><i id="loadBar"></i></div>
+    <p id="loadText" role="status">正在加载…</p>
+    <button id="loadRetry" class="primary" hidden>重试 3D</button>
   </div>
-  <div class="seg" id="quickField"><button data-for="quickFrom"></button><button data-for="quickTo"></button></div>
-  <div id="quickMatches"></div>
- </dialog>
- <div id="fastBody">
-  <canvas id="fastMap" aria-label="2D 校园地图"></canvas>
-  <div id="fastZoom"><b>↑ N</b><button id="zoomIn" aria-label="放大">+</button><button id="zoomOut" aria-label="缩小">−</button><button id="reframe" aria-label="查看全图">◎</button></div>
- </div>
- <div id="fastPanel">
-  <div id="quickPlan" hidden>
-   <div id="quickFields">
-    <label><span id="startLabel"></span><select id="quickFrom"></select></label>
-    <label><span id="endLabel"></span><select id="quickTo"></select></label>
-    <button id="quickSwap" aria-label="对调起终点">⇅</button>
-   </div>
-   <div class="seg" id="quickModes"><button data-m="short"></button><button data-m="cover"></button></div>
-   <p id="quickSummary" role="status"></p>
-   <div id="quickLegend" hidden><span></span><span></span></div>
-   <small id="quickDisclaimer"></small>
-  </div>
-  <div id="loadStatus"><div class="bar"><i id="loadBar"></i></div>
-    <p id="loadText" role="status">正在加载…</p></div>
-  <div id="quickActions"><button id="stayLite">2D</button><button id="enter3d" class="primary" hidden>3D</button></div>
- </div>
-</section>
+</div>
 
 <script type="importmap">
 {
   "imports": {
-    "pms/app.js": "./pms/app.js?v=18",
+    "pms/app.js": "./pms/app.js?v=18a",
     "pms/icons.js": "./pms/icons.js?v=18",
-    "pms/path.js": "./pms/path.js?v=18",
+    "pms/path.js": "./pms/path.js?v=18a",
     "pms/shaders.js": "./pms/shaders.js?v=18",
     "pms/surface.js": "./pms/surface.js?v=18",
     "pms/vendor/three/build/three.core.js": "./pms/vendor/three/build/three.core.js",
@@ -735,20 +641,20 @@ THE SOFTWARE.
     "pms/vendor/three/examples/jsm/loaders/GLTFLoader.js": "./pms/vendor/three/examples/jsm/loaders/GLTFLoader.js",
     "pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js": "./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
     "pms/vendor/three/examples/jsm/utils/SkeletonUtils.js": "./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js",
-    "pms/v16_scene.js": "./pms/v16_scene.js?v=18",
+    "pms/v16_scene.js": "./pms/v16_scene.js?v=18a",
     "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=rain2", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=way1", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=tex1", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
-    "pms/i18n.js": "./pms/i18n.js?v=18", "pms/i18n_text.js": "./pms/i18n_text.js?v=18",
+    "pms/i18n.js": "./pms/i18n.js?v=18a", "pms/i18n_text.js": "./pms/i18n_text.js?v=18a",
     "pms/walk.js": "./pms/walk.js?v=lawn2",
     "pms/collide.js": "./pms/collide.js?v=lawn2"
   }
 }
 </script>
-<link rel="modulepreload" href="./pms/path.js?v=18">
-<link rel="modulepreload" href="./pms/i18n.js?v=18">
-<link rel="modulepreload" href="./pms/i18n_text.js?v=18">
-<link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=18">
 <template id="assets3d">
-<link rel="modulepreload" href="./pms/app.js?v=18">
+<link rel="modulepreload" href="./pms/path.js?v=18a">
+<link rel="modulepreload" href="./pms/i18n.js?v=18a">
+<link rel="modulepreload" href="./pms/i18n_text.js?v=18a">
+<link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=18">
+<link rel="modulepreload" href="./pms/app.js?v=18a">
 <link rel="modulepreload" href="./pms/icons.js?v=18">
 <link rel="modulepreload" href="./pms/shaders.js?v=18">
 <link rel="modulepreload" href="./pms/surface.js?v=18">
@@ -760,7 +666,7 @@ THE SOFTWARE.
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/loaders/GLTFLoader.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js">
-<link rel="modulepreload" href="./pms/v16_scene.js?v=18">
+<link rel="modulepreload" href="./pms/v16_scene.js?v=18a">
 <link rel="modulepreload" href="./pms/v16_props.js?v=night1">
 <link rel="modulepreload" href="./pms/v16_ring.js?v=rain2">
 <link rel="modulepreload" href="./pms/v16_quarters.js?v=tree1">
@@ -790,44 +696,53 @@ THE SOFTWARE.
 window.pmsAsset = (path) => new URL(String(path).replace(/^\.\//, ''), document.baseURI).href;
 </script>
 <script type="module">
-async function launch(){
-  const [{startMap},{tr},{LANGS,LANG_LABEL,STR,pinLabel,canon,campusSearchTerms}]=await Promise.all([
-    import('pms/path.js'),import('pms/i18n_text.js'),import('pms/i18n.js')
-  ]);
-  const data=fetch('./data/scene.json?v=18').then(res=>{
-    if(!res.ok)throw new Error('HTTP '+res.status);
-    return res.json();
-  });
-  window.pmsStart=startMap(data,{tr,LANGS,LANG_LABEL,STR,pinLabel,canon,campusSearchTerms});
-  if(window.pmsStart.lite)return;
-  try {
-    await data;
-    // Let the planner paint before starting large model downloads or WebGL.
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
-    // Check the actual map canvas before requesting any 3D assets. The renderer
-    // will reuse this WebGL2 context (same attributes as the renderer below).
-    const gl=document.getElementById('view').getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'});
-    if(!gl || gl.isContextLost())return window.pmsStart.fallback();
-    document.head.append(document.querySelector('#assets3d').content);
-    await import('pms/app.js');
-  } catch(e){console.warn(e);window.pmsStart?.fallback()}
+const retry = document.getElementById('loadRetry');
+retry.onclick = () => location.reload();
+
+// Old bookmarks still open their original 3D destination.
+const url = new URL(location.href);
+if (url.searchParams.has('lite')) {
+  url.searchParams.delete('lite');
+  history.replaceState(history.state, '', url);
 }
-launch().catch(e=>{
-  // The translation module itself may be the failed request.
-  console.warn(e);
-  let lang;
-  try{lang=JSON.parse(localStorage.getItem('pms3d.lang'))}catch{}
-  if(!['zh','en','ms'].includes(lang))lang='zh';
-  const copy={
-    zh:['地图数据加载失败，请检查网络。','重新加载'],
-    en:['Map unavailable. Check your connection.','Reload'],
-    ms:['Peta gagal dimuatkan. Semak sambungan anda.','Muat semula']
-  }[lang];
-  for(const el of document.querySelectorAll('#fastLang,#fastBody,#stayLite,#loadStatus .bar'))el.hidden=true;
-  document.querySelector('#loading').classList.add('data-error');
-  document.querySelector('#loadText').textContent=copy[0];
-  const retry=document.querySelector('#enter3d');
-  retry.hidden=false;retry.textContent=copy[1];retry.onclick=()=>location.reload();
+async function launch() {
+  // Reuse the renderer's canvas. Avoid loading the models on browsers without WebGL 2.
+  const gl = document.getElementById('view').getContext('webgl2', {
+    alpha: true, antialias: true, powerPreference: 'high-performance'
+  });
+  if (!gl || gl.isContextLost()) {
+    const {tr} = await import('pms/i18n_text.js');
+    const lang = savedLanguage();
+    document.querySelector('#loading strong').textContent = tr('PMS 3D 校园地图', lang);
+    showError(tr('这个浏览器无法启用 WebGL 2，暂时不能显示 3D 地图。请换用新版 Chrome / Safari / Edge。', lang), tr('重试 3D', lang));
+    return;
+  }
+  document.head.append(document.querySelector('#assets3d').content);
+  await import('pms/app.js');
+}
+function savedLanguage() {
+  try {
+    const lang = JSON.parse(localStorage.getItem('pms3d.lang'));
+    if (lang === 'en' || lang === 'ms') return lang;
+  } catch {}
+  return 'zh';
+}
+function showError(message, label) {
+  document.querySelector('#loading .bar').hidden = true;
+  document.getElementById('loadText').textContent = message;
+  retry.textContent = label;
+  retry.hidden = false;
+}
+launch().catch(error => {
+  console.warn(error);
+  if (!retry.hidden) return;
+  // A module load can fail before translations are available.
+  const copy = {
+    zh: ['地图数据加载失败，请检查网络。', '重试 3D'],
+    en: ['Map unavailable. Check your connection.', 'Retry 3D'],
+    ms: ['Peta gagal dimuatkan. Semak sambungan anda.', 'Cuba 3D semula']
+  };
+  showError(...copy[savedLanguage()]);
 });
 </script>
 </body>

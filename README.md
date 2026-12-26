@@ -9,16 +9,16 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 
 ## Features · 核心功能
 
-### V18 · 快速查路、雨天步行和新生指南
+### V18 · 3D 校园、雨天步行和新生指南
 
-- **先查路线，再看 3D**　打开页面就能用 2D 地图，点放大镜可用中文、英文或马来语搜索起点和终点。开始查路后，画面会留在 2D，点「打开 3D」可继续查看同一条路线。手机流量有限时用 `?lite=1`，只加载轻量地图。新生指南可以从校门等常用起点查找十栋宿舍、教学楼、食堂和生活设施。
+- **直接进入 3D**　加载完成后自动进入校园，保留角落的小地图。可以用中文、英文或马来语搜索地点。新生指南可以从校门等常用起点查找十栋宿舍、教学楼、食堂和生活设施。
 - **雨天路线**　路线卡会估算全程露天距离、最长连续露天路段，以及选择有盖通道要多走多远。例如 `#r=jkm,BLD_Building_32,cover` 从 JKM 到男生宿舍 D 座，最短约 493 米，其中露天约 448 米。有盖优先约 525 米，其中露天约 31 米，最长一段约 16 米。
 - **定位和分享**　点击定位按钮或「开始导航」才会请求定位。位置只在本机使用，切到后台会暂停。只分享指定的地点或起终点，实时位置不写入链接。路线、遮雨情况、入口、转弯和到达提示都是估算，现场标示优先。窗内灯光、天空、湿路反光和屋檐挡雨为模拟效果。
-- **2D map and new student guide**. The 2D planner uses the same 64 destinations, search aliases and routes as 3D. It stays available if WebGL fails. Use `?lite=1` to skip 3D assets entirely. The separate local file `PMS-V18-2D.html` works offline with an embedded map and routes. It is distributed separately from the web folder. It has no GPS, 3D or photo tour.
+- **3D map and new student guide**. The 3D campus opens automatically after loading. Use the corner minimap to move the camera, search in three languages or choose a destination in the new student guide. Older links open the same locations and routes in 3D. If WebGL 2 is unavailable or loading fails, the page explains the problem and offers a retry.
 - **Walking in rain**. Green paths are mapped covered walkways or indoor segments. Blue paths count as exposed. The covered option favours shelter while still considering distance. The longest continuous outdoor stretch resets at every sheltered segment. The graph and building access points are unchanged from V17. Coverage, turns and entrances are estimates. Use signs on site. There is no room-by-room navigation.
 - **Location**. Use HTTPS or localhost and allow location when prompted. The map matches a position to a nearby mapped path and updates distance and turns. It waits for better accuracy above 25 m and rechecks deviations before rerouting. Tracking pauses in the background and ends at confirmed arrival or when stopped. If the GPS signal drops during navigation, the position marker disappears until a fresh fix arrives. The map does not send, log or store GPS coordinates.
 - **Sharing**. Place cards and route details can create a QR code on the device. Links use named places and fixed route choices only. Routes from a live position cannot be shared. In a localhost preview the QR dialog explicitly links to the published map. The original copy buttons keep the current page address.
-- **Rendering**. Warm window light, reflections on glass, cloud colour, rain and wet surfaces are visual estimates. The map uses the existing height texture to reduce rain under roofs. Campus assembly gives the 2D map time to handle input. Phones compile materials in small batches, skip distant surface samples and wait until walk mode to prepare wall collisions. Background rendering pauses. There are no new model or photo assets and the oil palms outside campus are unchanged.
+- **Rendering**. Warm window light, reflections on glass, cloud colour, rain and wet surfaces are visual estimates. The map uses the existing height texture to reduce rain under roofs. Phones compile materials in small batches, skip distant surface samples and wait until walk mode to prepare wall collisions. Background rendering pauses. There are no new model or photo assets and the oil palms outside campus are unchanged.
 
 ### V17 · 找地点、规划路线和手机体验
 
@@ -116,7 +116,7 @@ Serve this folder with any static HTTP server (required for ES Modules & WebGL a
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Then open `http://127.0.0.1:8000/` in Chrome, Edge, or Safari. For the 2D map alone, use `http://127.0.0.1:8000/?lite=1`.
+Then open `http://127.0.0.1:8000/` in Chrome, Edge, or Safari.
 
 ---
 

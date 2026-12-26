@@ -283,7 +283,7 @@ export const SEARCH_ALIASES = {
   tasik: 'lake pond tasik jetty 湖 码头',
 };
 
-// Keep 2D, offline and 3D lookups consistent, including local spellings.
+// Match campus names and local spellings in all three languages.
 export const canon2 = v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ');
 export const canon = s=>canon2(s).replace(/\bblock(?=\s|[a-d1-6]\b)/g,'blok').replace(/ /g,'');
 export function campusSearchTerms(scene,id,key,tr) {

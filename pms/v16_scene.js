@@ -3343,7 +3343,7 @@ function openKerbs(root, M) {
 }
 
 // Main v16 entry point called inside setupCampus(root) BEFORE pick.nodes / pick.boxes are indexed
-// Give the 2D planner a chance to handle touch and redraw between areas.
+// Let the browser paint loading progress between areas.
 // Keep the order fixed: later builders depend on the previous areas' materials.
 export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   _pendingPools = [];
