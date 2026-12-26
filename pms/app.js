@@ -96,7 +96,7 @@ const SPEC = {
   MAT_SpeedBump: { kind: K.BLOCKS, p: [0.5, 0, 0, 0], a: [0.78, 0.52, 0.02], b: [0.025, 0.025, 0.025] },
   MAT_Boom: { kind: K.BLOCKS, p: [0.5, 0, 0, 0], a: [0.80, 0.80, 0.78], b: [0.60, 0.02, 0.02] },
   MAT_Track: { kind: K.TRACK },
-  MAT_Field: { kind: K.FIELD, p: [0.05, 0, 0, 0], a: [0.14, 0.36, 0.09], b: [0.24, 0.50, 0.14] },
+  MAT_Field: { kind: K.GRASS, p: [0.03, 2, 0, 0] },      // inside the running track: its colours stand in the shader, because the blades of the walk mode need them too
   // v12: lawn colours of the lake photos, lawn mask and mowing stripes; the lake bank with its water line
   MAT_Campus: { kind: K.GRASS, p: [0.012, 1, 0, 0], a: [0.075, 0.147, 0.019], b: [0.222, 0.337, 0.046] },
   MAT_Bank: { kind: K.GRASS, p: [0.012, 0, 1, -0.4], a: [0.06, 0.12, 0.02], b: [0.18, 0.27, 0.05] },

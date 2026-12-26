@@ -96,6 +96,14 @@ float pmsF(vec2 p) {
   return s / .9375;
 #endif
 }
+// the same with an equally wide spread on phones, whose two bands swing further: for everything with a threshold (bare spots were twice as large there)
+float pmsE(vec2 p) {
+#ifdef PMS_LIGHT_GROUND
+  return .5 + ((2. * pmsN(p) + pmsN(p * 2.03 + 7.7)) / 3. - .5) * .76 + (pmsN(p * 4.1 + 23.) - .5) * .16;
+#else
+  return pmsF(p);
+#endif
+}
 // 0..1 inside [lo, hi], antialiased with the pixel footprint
 float pmsBand(float x, float lo, float hi) { float w = max(fwidth(x), 1e-5); return clamp((x - lo) / w + .5, 0., 1.) * clamp((hi - x) / w + .5, 0., 1.); }
 // the same with a given pixel footprint: for fract() values, whose own derivative jumps where they wrap
@@ -646,59 +654,81 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   float fin = pmsLine(abs(b.y - (-225.1 + 40.)), .04) * step(0., dx);
   diffuseColor.rgb = mix(c, vec3(.86, .86, .82), max(lane, fin)); pRough = .88;
 }
-#elif PMS_KIND == 8
-{ // football field: lawn, 6 m mowing stripes, FIFA pitch lines (Blender PITCH)
-  vec2 b = vec2(pW.x, -pW.z);
-  vec3 c = pmsGrass(b, uCA, uCB, uP.x);
-  float aa = clamp(1. - fwidth(b.y / 12.) * 4., 0., 1.);
-  c *= 1. + (step(fract(b.y / 12.), .5) - .5) * .2 * aa;
-  float L = 100., W = 64.;
-  float ax = abs(b.x + 155.8), ay = abs(b.y + 225.1);
-  float spot = L / 2. - 11.;
-  float toSpot = length(vec2(ax, ay - spot)), centre = length(vec2(ax, ay));
-  float d = abs(max(ax - W / 2., ay - L / 2.));
-  d = min(d, max(ay, ax - W / 2.));
-  d = min(d, abs(centre - 9.15));
-  d = min(d, abs(max(ax - 20.16, abs(ay - (L / 2. - 8.25)) - 8.25)));
-  d = min(d, abs(max(ax - 9.16, abs(ay - (L / 2. - 2.75)) - 2.75)));
-  d = min(d, max(abs(toSpot - 9.15), ay - (L / 2. - 16.5)));
-  d = min(d, min(toSpot, centre) - .06);
-  diffuseColor.rgb = mix(c, vec3(.86, .86, .82), pmsLine(max(d, 0.), .06) * .92); pRough = .95;
-}
 #elif PMS_KIND == 9
 { // lawn, plantation floor, far estates: uCA dark, uCB light, uP.x patch scale
-  // v12 uP.y = 1: lawn mask + faint 1.6 m mowing stripes (campus lawn); uP.z = 1: lake bank, wet mud
+  // v12 uP.y = 1: lawn mask + faint 1.6 m mowing stripes (campus lawn), 2: field inside the running track; uP.z = 1: lake bank, wet mud
   // below the water line uP.w (Blender z)
-  vec2 b = vec2(pW.x, -pW.z);
-  vec3 c = pmsGrass(b, uCA, uCB, uP.x);
+  vec2 b = vec2(pW.x, -pW.z), fq = b - vec2(-155.8, -225.1);
+#ifdef PMS_TURF
+  bool field = length(vec2(fq.x, max(abs(fq.y) - 42., 0.))) < 37.;      // blades: the same material stands on both
+#else
+  bool field = uP.y > 1.5;
+#endif
   pRough = .95;
   // scanned lawn (1.5 m per tile) and scanned red earth; bare spots show first between the low blades
   gNear = 1. - smoothstep(9., 46., distance(cameraPosition, pW));
   gBump = texture2D(uBump, b / 1.5).rgb; gSoil = texture2D(uSoil, b.yx / 2.1 + .2).rgb;
-  float bare = 0.;
-  if (uP.x > .011 && uP.w > -5.) {   // lawns on the campus (not the plantation floor): straw-coloured where the soil is poor, bare red-brown earth in a few spots
-    float poor = pmsF(b * .055 + 21.), tuft = pmsN(b * 1.35 + 2.);
-    c = mix(c, vec3(.225, .20, .072), smoothstep(.42, .70, poor * .75 + tuft * .25) * .54);
-    bare = smoothstep(.67, .82, poor * .62 + tuft * .38 + .06 * pmsN(b * 7.)) * .8;
-  #ifdef PMS_SHADE
-    // rain off the roofs keeps a strip of bare earth beside the covered walks and under the eaves (site photos)
-    vec2 sq = (pW.xz - uShadeBox.xy) / uShadeBox.zw; sq.y = 1. - sq.y;
-    float drip = texture2D(uShade, sq).g * 25.5;
-    bare = max(bare, smoothstep(.30, .76, smoothstep(.1, 1.5, drip) * .62 + (pmsF(b * 1.15 + 3.) - .5) * .9 + (tuft - .5) * .3) * .9);
+  // thin = how poor the lawn is here. The grass yellows first, then the earth shows through in flecks, and only the middle of a spot is bare (site photo beside Pusat Islam)
+  float thin = 0., bare = 0., px = fwidth(b.x) + fwidth(b.y);
+  vec3 c;
+  if (field) {
+    // satellite picture and photo of the track: olive, greener in the north, straw-coloured in the middle; the drains below show as greener lines that run
+    // from both sides south to the middle; no mowing stripes; white lines nearly worn away. Spacing of the drains, pitch size and lines are estimates
+    vec2 w = fq + (vec2(pmsN(b * .09), pmsN(b * .09 + 31.)) - .5) * 5.;
+    float big = pmsE(b * .028 + 5.), mid = pmsN(b * .21 + 3.), tuft = pmsN(b * 1.35 + 2.), ph = (w.y - abs(w.x) * .95) / 11.5, side = fract(ph) - .5;
+    float drain = exp(-side * side * 34.) * smoothstep(1., 6., abs(w.x)) + .9 * exp(-w.x * w.x * .22) * smoothstep(-22., -5., fq.y) * (1. - smoothstep(28., 44., fq.y));
+    float middle = (1. - smoothstep(8., 46., abs(fq.y - 4.))) * (1. - smoothstep(14., 35., abs(fq.x + 2.)));
+    float dry = .20 + .50 * middle + .16 * (1. - smoothstep(-62., -5., fq.y)) - .16 * smoothstep(12., 55., fq.y) + (big - .5) * .95 + (mid - .5) * .20 + (tuft - .5) * .12;
+    dry = clamp(dry - .54 * min(drain, 1.) * (.5 + .5 * smoothstep(.3, .6, pmsN(b * .04 + 9.))), 0., 1.);
+    c = mix(mix(vec3(.094, .172, .024), vec3(.196, .302, .046), smoothstep(.2, .8, big * .45 + mid * .3 + tuft * .25)), vec3(.282, .312, .074), dry * .80);
+    thin = smoothstep(.62, 1.15, dry + (tuft - .5) * .5) * .55;
+  #ifndef PMS_TURF
+    float ax = abs(fq.x), ay = abs(fq.y), toSpot = length(vec2(ax, ay - 39.)), centre = length(fq), d = abs(max(ax - 32., ay - 50.));
+    d = min(d, max(ay, ax - 32.));
+    d = min(d, abs(centre - 9.15));
+    d = min(d, abs(max(ax - 20.16, abs(ay - 41.75) - 8.25)));
+    d = min(d, abs(max(ax - 9.16, abs(ay - 47.25) - 2.75)));
+    d = min(d, max(abs(toSpot - 9.15), ay - 33.5));
+    d = min(d, min(toSpot, centre) - .06);
+    float old = smoothstep(.36, .68, pmsN(b * .23 + 40.) * .55 + pmsN(b * 2.9) * .45);
+    c = mix(c, vec3(.62, .62, .55), pmsLine(max(d, 0.), .05) * (.05 + .42 * old) * (1. - .6 * gNear * smoothstep(.35, .7, gBump.b)));
   #endif
+  } else {
+    c = pmsGrass(b, uCA, uCB, uP.x);
+    if (uP.x > .011 && uP.w > -5.) {   // lawns on the campus (not the plantation floor): straw-coloured where the soil is poor, bare red-brown earth in a few spots
+      float poor = pmsE(b * .055 + 21.), tuft = pmsN(b * 1.35 + 2.);
+      c = mix(c, vec3(.225, .20, .072), smoothstep(.42, .70, poor * .75 + tuft * .25) * .54);
+      thin = smoothstep(.55, .87, poor * .66 + tuft * .34) * .85;
+  #ifdef PMS_SHADE
+      // rain off the roofs keeps a strip of bare earth beside the covered walks and under the eaves (site photos)
+      vec2 sq = (pW.xz - uShadeBox.xy) / uShadeBox.zw; sq.y = 1. - sq.y;
+      float drip = texture2D(uShade, sq).g * 25.5;
+      thin = max(thin, smoothstep(.14, .94, smoothstep(.1, 1.5, drip) * .62 + (pmsE(b * 1.15 + 3.) - .5) * .9 + (tuft - .5) * .3));
+  #endif
+    }
+    if (uP.y > .5) {
+      vec2 mk = texture2D(uLawn, (b - uLawnBox.xy) / uLawnBox.zw).rg;
+      c = mix(c * vec3(1.04, 1.12, .98), vec3(.036, .092, .019), mk.r * .78);
+      thin = max(thin, smoothstep(.08, .74, mk.g * (.55 + .9 * pmsE(b * .9))));
+      c *= 1. + .05 * step(.5, fract(b.y / 3.2)) * clamp(1. - fwidth(b.y) * .3, 0., 1.);
+    }
   }
-  if (uP.y > .5) {
-    vec2 mk = texture2D(uLawn, (b - uLawnBox.xy) / uLawnBox.zw).rg;
-    c = mix(c * vec3(1.04, 1.12, .98), vec3(.036, .092, .019), mk.r * .78);
-    bare = max(bare, smoothstep(.22, .6, mk.g * (.55 + .9 * pmsF(b * .9))) * .92);
-    c *= 1. + .05 * step(.5, fract(b.y / 3.2)) * clamp(1. - fwidth(b.y) * .3, 0., 1.);
+  if (thin > .01) {
+    float cover = smoothstep(.26, .96, thin);
+    c = mix(c, vec3(.205, .172, .066), smoothstep(.05, .60, thin) * .62);
+#ifdef PMS_TURF
+    if (cover > .06 + .62 * vRnd) discard;      // the blades stand further and further apart towards bare earth
+#else
+    float see = clamp(1.4 - px * 4., 0., 1.), fl = pmsN(b * 2.3 + 17.) * .42 + mix(.5, pmsN(b * 7.7), clamp(1.5 - px * 5., 0., 1.)) * .34 + mix(.5, pmsN(b * 24.), clamp(1.5 - px * 14., 0., 1.)) * .24;
+    fl = (fl - .5) * 1.75 + .5;
+    bare = mix(cover, smoothstep(fl - .17, fl + .17, cover), see);
+    gBare = mix(bare, smoothstep(0., .42, bare * 1.42 - gBump.b), gNear);
+#endif
   }
 #ifdef PMS_TURF
-  if (bare > .16 + .34 * vRnd) discard;      // no blades on bare earth, fewer towards its edge
-#else
-  gBare = mix(bare, smoothstep(0., .3, bare * 1.3 - gBump.b), gNear);
+  if (field) c *= .80;                         // cut short: no pale tips
 #endif
-  c = mix(c, vec3(.225, .135, .078) * (.84 + .32 * pmsN(b * 1.9 + 4.)) * (1. + (gSoil.b - .5) * 1.7 * (.35 + .65 * gNear)), gBare);
+  c = mix(c, vec3(.252, .170, .080) * (.84 + .32 * pmsN(b * 1.9 + 4.)) * (1. + (gSoil.b - .5) * 1.7 * (.35 + .65 * gNear)), gBare);
   if (uP.z > .5) {
     float wet = 1. - smoothstep(uP.w + .015, uP.w + .26, pW.y);
     c = mix(c, vec3(.035, .028, .018), wet); pRough = mix(.95, .4, wet);
@@ -1011,7 +1041,7 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
   }
 }
 #endif
-#if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 8 || PMS_KIND == 6 || PMS_KIND == 20
+#if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 6 || PMS_KIND == 20
   #ifdef PMS_SHADE
   diffuseColor.rgb *= 1. - .42 * pmsShade() * (1. - smoothstep(.2, 2., pW.y));      // sunlit ground beside a wall gets a little less too
   #endif

@@ -420,7 +420,12 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
   }
   const floorAt = (x, z) => { const c = cellOf(x, z); return c < 0 ? 0 : floor[c] / 255 * FLOOR_MAX; };
   const isWater = (x, z) => { const c = cellOf(x, z); return c >= 0 && (wet[c >> 3] >> (c & 7) & 1) === 1; };
-  const lawnAt = (x, z) => { const c = cellOf(x, z); return c >= 0 && floor[c] === LAWN && state[c] === 2; };
+  // height of the grass here, 0 = none: the campus lawn, or the field inside the running track, which lies higher
+  const lawnAt = (x, z) => {
+    const c = cellOf(x, z); if (c < 0 || state[c] !== 2) return 0;
+    if (floor[c] === LAWN) return 0.08;
+    const y = floor[c] / 255 * FLOOR_MAX; return Math.abs(y - 0.28) < 0.01 && Math.hypot(x + 155.8, Math.max(Math.abs(z - 225.1) - 42, 0)) < 36.6 ? 0.28 : 0;
+  };
   const reachable = (x, z) => { const c = cellOf(x, z); return c >= 0 && state[c] === 2; };
 
   cpu += performance.now() - slice;
