@@ -101,6 +101,21 @@ float pmsBand(float x, float lo, float hi) { float w = max(fwidth(x), 1e-5); ret
 // the same with a given pixel footprint: for fract() values, whose own derivative jumps where they wrap
 float pmsBandW(float x, float lo, float hi, float w) { return clamp((x - lo) / w + .5, 0., 1.) * clamp((hi - x) / w + .5, 0., 1.); }
 float pmsBox(vec2 q, vec2 lo, vec2 hi, vec2 w) { return pmsBandW(q.x, lo.x, hi.x, w.x) * pmsBandW(q.y, lo.y, hi.y, w.y); }
+// v16 rain runs on a wall (photo of the JP / JPA block): h = metres along the wall, d = metres below the ledge the water drips from, k = a number per ledge.
+// Many start at the ledge, each ends at its own height, thinner and paler on the way down. Finer than a pixel: only their mean is left.
+float pmsRuns(float h, float d, float k) {
+  float px = fwidth(h);
+  h += (pmsN(vec2(h * .9 + k, d * 1.1 + k)) - .5) * .11;
+  float a = pmsN(vec2(h * 1.5, d * .15 + k)), b = mix(.5, pmsN(vec2(h * 6.7 + 3., d * .27 + k * 1.7)), clamp(1.5 - px * 7., 0., 1.)),
+    c = mix(.5, pmsN(vec2(h * 23. + 7., d * .5 + k * 2.3)), clamp(1.5 - px * 23., 0., 1.)), n = a * .32 + b * .38 + c * .30;
+  float t = .45 + mix(.40, .07, smoothstep(.22, .85, a)) * d;                      // where much water comes down the runs go on for metres, elsewhere they stop at once
+  return min(1., smoothstep(t, t + .25, n) * 1.1 * (1. - .5 * smoothstep(.1, 2.4, d)) + .24 * smoothstep(.42, .80, a) * (.55 + .9 * b * c) * exp(-d * .8));
+}
+// mould on a narrow strip: patches, most along its edges (rim = 1 there)
+float pmsMould(vec2 q, float rim) {
+  float px = fwidth(q.x);
+  return smoothstep(.50, .74, pmsN(q * vec2(1.7, 2.3)) * .45 + mix(.5, pmsN(q * vec2(7.1, 8.7)), clamp(1.5 - px * 7., 0., 1.)) * .33 + mix(.5, pmsN(q * vec2(24., 21.)), clamp(1.5 - px * 24., 0., 1.)) * .22 + .13 * rim);
+}
 // painted line of half width hw at distance d; fades to its coverage when thinner than a pixel
 float pmsLine(float d, float hw) { float w = max(fwidth(d), 1e-5); return clamp((hw - d) / w + .5, 0., 1.) * min(1., 2. * hw / w + .15); }
 // 0 in the middle of a tile, 0.5 on the joint
@@ -138,7 +153,30 @@ if (vMapUv.x > .869 && vMapUv.y > .5) {   // trunks and branches: scanned bark o
   diffuseColor.rgb *= strip / max(sampledDiffuseColor.rgb, vec3(.004)) * (1. + (mix(bk.r, bk.g, palm) - .5) * 1.9);
 }
 #endif`;
-export const FRAG_LEAF_DECL = `\nuniform sampler2D uBark;\n`;
+export const FRAG_LEAF_DECL = `\nuniform sampler2D uBark; varying vec3 vGlow; uniform float uGlowK;\n`;
+// cars, motorcycles and shrubs at night: the same picture of light as for the students (surface.js bakeGlow), read at every corner, because a car is
+// longer than one patch of light. uGlowK = 0 leaves a material out (trees and palms); a lamp's light on the ground does not reach above 4.5 m. By day nothing is read
+export const VERT_GLOW_DECL = /* glsl */`
+varying vec3 vGlow; uniform sampler2D uGlow; uniform vec4 uShadeBox; uniform float uLamp, uGlowK;`;
+export const VERT_GLOW = /* glsl */`
+vGlow = vec3(0.);
+if (uLamp * uGlowK > .01) {
+  vec2 gq = (pW.xz - uShadeBox.xy) / uShadeBox.zw, gs = 3. / uShadeBox.zw; float g0 = texture2D(uGlow, gq).r;
+  vGlow = vec3(2. * (texture2D(uGlow, gq + vec2(gs.x, 0.)).r - g0), 2. * (texture2D(uGlow, gq + vec2(0., gs.y)).r - g0), g0 * (1. - smoothstep(2., 4.5, pW.y)));
+}
+`;
+export const FRAG_LEAF_GLOW = /* glsl */`
+if (uLamp * uGlowK > .01) {
+  float gk = clamp(dot(pN, normalize(vec3(vGlow.x * 2.2, 1., vGlow.y * 2.2))) * .5 + .5, 0., 1.);
+  totalEmissiveRadiance += diffuseColor.rgb * uLamp * (vec3(1., .88, .70) * vGlow.z * (.15 + .85 * gk * gk) * .26 + vec3(1., .90, .76) * (.35 + .65 * gk) * .034);
+}`;
+// paint, tyres and glass; lacquer and panes also mirror the lit yard, most where the eye looks along them
+export const FRAG_CAR_GLOW = /* glsl */`
+if (uLamp > .01) {
+  float gk = clamp(dot(pN, normalize(vec3(vGlow.x, 1., vGlow.y))) * .5 + .5, 0., 1.), rim = 1. - clamp(dot(normalize(cameraPosition - pW), pN), 0., 1.);
+  totalEmissiveRadiance += uLamp * (diffuseColor.rgb * (1. - .72 * smoothstep(.84, .97, vGloss)) * (vec3(1., .88, .70) * vGlow.z * (.34 + .66 * gk) * .165 + vec3(1., .90, .76) * (.5 + .5 * gk) * .025)
+    + vec3(1., .88, .70) * smoothstep(.45, .8, vGloss) * (.002 + .014 * rim * rim * rim) * (.10 + vGlow.z));
+}`;
 export const FRAG_LEAF_NORMAL = /* glsl */`
 normal = normalize(vNormal);
 nonPerturbedNormal = normal;`;
@@ -170,7 +208,7 @@ wP = position; wN = objectNormal;
 // students (blender/scripts/people_build.py): uv.x * 8 tells what a corner is: 1 skin, 2 hair, 3 trousers, 4 eyes and shiny things, 5 scarf, 6 bag,
 // 7 collar, 8 shirt, 9 skirt, 10 baju kurung. Every person's own shirt colour (instanceColor) also draws the lot for skin, scarf, trousers and pattern.
 export const VERT_PEOPLE_DECL = /* glsl */`
-varying float vCode, vWho; varying vec3 vRest;
+varying float vCode, vWho; varying vec3 vRest, vGlow; uniform sampler2D uGlow; uniform vec4 uShadeBox;
 const vec3 SCARF[8] = vec3[8](vec3(1.02, .98, .92), vec3(.07, .07, .08), vec3(.13, .19, .36), vec3(.46, .12, .15), vec3(1., .67, .64), vec3(.52, .52, .56), vec3(.50, .60, .44), vec3(.62, .43, .31));
 float pmsLot(float k) { return fract(vWho * k + k * .37); }
 vec3 pmsPerson(float code, vec3 shirt) {
@@ -183,8 +221,12 @@ vec3 pmsPerson(float code, vec3 shirt) {
   if (code > 8.5 && code < 9.5) return pmsLot(23.) < .62 ? shirt * 1.2 : mix(vec3(.09, .09, .10), vec3(.16, .13, .11), pmsLot(29.));
   return vec3(1.);
 }`;
+// the light a person stands in at night (surface.js bakeGlow), read once per person: x, y = towards its middle, z = how much
+export const VERT_PEOPLE_GLOW = /* glsl */`
+{ vec2 gq = ((modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xz - uShadeBox.xy) / uShadeBox.zw, gs = 3. / uShadeBox.zw;
+  vGlow = vec3(texture2D(uGlow, gq + vec2(gs.x, 0.)).r - texture2D(uGlow, gq - vec2(gs.x, 0.)).r, texture2D(uGlow, gq + vec2(0., gs.y)).r - texture2D(uGlow, gq - vec2(0., gs.y)).r, texture2D(uGlow, gq).r); }`;
 export const FRAG_PEOPLE_DECL = /* glsl */`
-varying float vCode, vWho; varying vec3 vRest;
+varying float vCode, vWho; varying vec3 vRest, vGlow;
 float pmsLot(float k) { return fract(vWho * k + k * .37); }`;
 export const FRAG_PEOPLE = /* glsl */`
 {
@@ -205,7 +247,11 @@ export const FRAG_PEOPLE = /* glsl */`
 export const FRAG_PEOPLE_ROUGH = /* glsl */`
 roughnessFactor = vCode > .5 && vCode < 1.5 ? .56 : vCode < 2.5 && vCode > 1.5 ? .58 : vCode > 3.5 && vCode < 4.5 ? .14 : vCode < .5 ? .62 : .93;`;
 export const FRAG_PEOPLE_SKIN = /* glsl */`
-if (vCode > .5 && vCode < 1.5) reflectedLight.indirectDiffuse *= vec3(1.22, 1.03, .95);      // light goes a little way into skin`;
+if (vCode > .5 && vCode < 1.5) reflectedLight.indirectDiffuse *= vec3(1.22, 1.03, .95);      // light goes a little way into skin
+if (uLamp > .01) {                                          // night: lamps from above and a little from the side, and the glow thrown back by walls and yards
+  float gk = clamp(dot(pN, normalize(vec3(vGlow.x * 2.2, 1., vGlow.y * 2.2))) * .5 + .5, 0., 1.);
+  totalEmissiveRadiance += diffuseColor.rgb * uLamp * (vec3(1., .84, .64) * vGlow.z * (.20 + .80 * gk * gk) * .20 + vec3(1., .88, .74) * (.5 + .5 * gk) * .028);
+}`;
 export const FRAG_COLOR = /* glsl */`
 float pWetF = uWet * smoothstep(.35, .85, pN.y);
 float pAge = .35 + .65 * pmsH(vec2(uSeed * 7.13 + 1.7, 4.1));
@@ -273,6 +319,12 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
   if (uP.y < .5 && uP.z > 0.) {   // the painted foot storey has gone chalky, with washed-out and bare patches
     float low = step(v + .001, uP.z) * wm, bare = pmsF(vec2(hc * .55, pW.y * .8) + uSeed * 7.7);
     wall = mix(wall, vec3(dot(wall, vec3(.4, .4, .2))) * vec3(1.12, .97, .88) + .03, low * (.12 + .55 * smoothstep(.50, .72, bare)));
+    // the paint has come off down to a grey-green coat, most under the first ledge and near the ground; worst on the end wall of JP (photo), elsewhere less (estimate)
+    float worst = 1. - smoothstep(7., 12., distance(pW.xz, vec2(-9.3, -155.8))), hv = v / max(uP.z, .5), chip = pmsN(vec2(hc * 4.3, pW.y * 5.1) + uSeed * 5.), fine = pmsN(vec2(hc * 17., pW.y * 13.));
+    float gone = bare * .62 + chip * .24 + fine * .14 +  mix(.10 * smoothstep(.72, 1., hv) + .07 * smoothstep(.45, .1, hv), .15 * smoothstep(.92, .58, hv) - .05, worst), edge = .73 - .05 * pAge - .20 * worst;
+    vec3 coat = mix(vec3(.47, .45, .41), vec3(.39, .45, .40), smoothstep(.35, .7, chip * .5 + bare * .5)) * (.90 + .18 * fine);
+    wall = mix(wall, coat, low * smoothstep(edge, edge + .035, gone) * mix(.62, .86, worst));
+    wall = mix(wall, wall * .72, low * .6 * smoothstep(.03, 0., abs(gone - edge)) * clamp(1. - fwidth(hc) * 12., 0., 1.));                    // dirt caught at the edge of the paint
   }
   wall = mix(wall, vec3(.075, .085, .06), (1.-smoothstep(.1,1.3,pW.y)) * (.35 + .65 * pmsN(vec2(hc, pW.y) * 1.5)) * .8 * pAge);
   vec3 c; float glow; float cur = 0., panes = 0.; vec3 curC = vec3(1.);
@@ -305,18 +357,15 @@ float pPud = pWetF * smoothstep(.58, .72, pmsN(pW.xz * .15)) * step(pW.y, 1.5) *
     float plan = uLit > 0. && uP.w < .5 && gal < .5 ? max(slim, pmsH3(vec3(floor(u), 3.7, uSeed * 7.))) : -1., pane = .155;
     if (plan > .5) { float two = step(plan, .88); fuw = .19 + (fu - (two > .5 ? (fu < .5 ? .13 : .53) : .34)) * 1.8235; wu *= 1.8235; pane = .2067; }
     float real = step(0., plan);
-    float st = smoothstep(.42, .62, pmsN(vec2(hc * 3., pW.y * .15)));
-    float below = pmsBandW(fuw, .19, .81, wu) * bay * step(fvw, .255) * smoothstep(.02, .25, fvw);
-    wall = mix(wall, vec3(.10, .095, .085), st * below * .55 * pAge * aa);
     wall = mix(wall, uCA, pmsBandW(fv, -1., uP.x, max(fwidth(v), 1e-5)) * wm * aa * step(.001, uP.x));
     wall = mix(wall, wall * .5, step(v, .08) * .7 * wm);
-    // v16: black rain streaks on the pale floor bands and running down from them (reference: JP / JPA block)
-    float run = smoothstep(.48, .78, pmsN(vec2(hc * 1.7, floor(v + .06) * 3.7)) * .55 + pmsN(vec2(hc * 7.3, pW.y * .35)) * .45);
-    float drop = max(pmsBandW(fv, -1., uP.x + .015, max(fwidth(v), 1e-5)), smoothstep(.62, 1., fv) * .62) * wm * step(.5, v);
-    wall = mix(wall, vec3(.085, .08, .07), run * drop * (.3 + .4 * pAge));
-    // thin black runs that start under every pale band and fade out half a storey lower
-    float thin = smoothstep(.56, .80, pmsN(vec2(hc * 5.2 + uSeed * 9., floor(v + .06) * 5.1)) * .7 + pmsN(vec2(hc * 17., pW.y * .22)) * .3);
-    wall = mix(wall, vec3(.10, .092, .08), thin * smoothstep(.30, .98, fv) * wm * step(.5, v) * (.25 + .35 * pAge) * aa);
+    // v16: black rain runs (reference: JP / JPA block) from every pale floor band, over the band itself, and from both ends of the window sills
+    float sto = clamp(pW.y / max(v, .05), 2.4, 5.), onBand = step(fv, .12), ledge = floor(v) + 1. - onBand, dl = max(ledge - v, 0.) * sto;
+    float inWin = min(fuw - .15, .85 - fuw) * bay * step(fvw, .26), ds = (.262 - fvw) * sto + .30 + 1.5 * smoothstep(.02, .16, inWin);
+    float runs = pmsRuns(hc, inWin > 0. ? min(dl, ds) : dl, ledge * 3.7 + uSeed * 9.) * wm * (1. - onBand);
+    if (onBand > .5 && fv < uP.x + fwidth(v) && wm > .5) runs = pmsMould(vec2(hc + uSeed * 7., pW.y), 1. - smoothstep(0., .11, (uP.x - fv) * sto)) * .8;
+    float mould = (1. - smoothstep(.0, .16, dl)) * (1. - onBand) * wm * smoothstep(.30, .62, pmsN(vec2(hc * 2.7 + uSeed, ledge * 5.3)));
+    wall = mix(wall, mix(vec3(.088, .083, .072), vec3(.17, .125, .085), blot * .6), max(runs * (.36 + .33 * pAge), mould * .42) * mix(.75, 1., aa));
     // v16: windows with depth. The eye ray is followed into the wall: opening, frame 15 cm behind the plaster, louvres 5 cm behind the frame, blinds, room.
     // All in window units (fuw, fvw); pm = window units per metre. Beyond 60-120 m it flattens to the painted window.
     vec2 wp = vec2(fuw, fvw), ww = vec2(wu, wv), lo = vec2(.165, .285), hi = vec2(.835, .745), wo = wp, wg = wp, slope = vec2(0.), pm = vec2(.31, .28), eye = vec2(0.);
@@ -924,8 +973,12 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
   sNear *= 1. - pSmooth;
   if (uSP.w > 0.) {
     float hw = dot(pW, sT), face = 1. - smoothstep(.35, .7, an.y);
-    float runs = smoothstep(.48, .80, pmsN(vec2(hw * 1.9 + uSeed, pW.y * .16)) * .6 + pmsN(vec2(hw * 8., pW.y * .45)) * .4);
-    runs = max(runs, smoothstep(.62, .84, pmsN(vec2(hw * 6.1 + uSeed * 3., floor(pW.y / 3.6))) * .72 + pmsN(vec2(hw * 19., pW.y * .3)) * .28) * smoothstep(.12, .95, fract(pW.y / 3.6)) * 1.25);
+    // strips and parapets (band in makeKit, v16_ring.js) tell how far a point is below their top edge: 4096 + metres on v, and how high they are: u; elsewhere long runs without a start
+    float told = step(4095.5, pUv.y);
+    float below = pUv.y - 4096., runs = pmsRuns(hw, mix(.45, below * 1.5, told), mix(pW.y * .21, floor((pW.y + below) * 2. + .03) * 2.9, told) + uSeed) * mix(1., 1.9, told);
+    if (told > .5 && pUv.x < .6) {                                                            // narrow strips: mould in patches, most along both edges
+      runs = pmsMould(vec2(hw + uSeed, pW.y), 1. - smoothstep(0., .11, min(below, pUv.x - below))) * 1.5;
+    } else if (told > .5) runs += .8 * exp(-below * 5.) * smoothstep(.22, .70, pmsN(vec2(hw * 3.1, uSeed)) * .6 + pmsN(vec2(hw * 13., below * 3.)) * .4);       // rain stands on top of a parapet: black all along its upper edge
     float foot = (1. - smoothstep(.02, .30 + .5 * pmsN(vec2(hw * 1.4, 3.)), pW.y)) * .5;
     float ledge = step(1.6, pW.y) * smoothstep(.72, .95, pN.y) * smoothstep(.28, .7, pmsF(pW.xz * 1.1));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .08, .068), clamp(max(runs * .42, foot) * face + ledge * .5, 0., .7) * uSP.w);

@@ -1,9 +1,9 @@
 // v15 | Blender photo-inspired facades, gallery cameras and distance culling
 // v14 | campus exploration, route preview, mesh contact shadows and close-up materials
-import {asset, atlas, BARK, surfaceUniforms, loadDetail, bakeShade, compactGeometry} from 'pms/surface.js';
+import {asset, atlas, BARK, surfaceUniforms, loadDetail, bakeShade, bakeGlow, compactGeometry} from 'pms/surface.js';
 import {icon, badge} from 'pms/icons.js';
 import {findPath} from 'pms/path.js';
-import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS} from 'pms/v16_scene.js';
+import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS, V16_LIGHTS} from 'pms/v16_scene.js';
 import {upgradeAllCampusPrototypes, placeThings} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, SEARCH_ALIASES, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {tr, allNames} from 'pms/i18n_text.js';
@@ -160,8 +160,9 @@ const SHARED = {
   uLawnBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   // v16 soft shade in corners and under roofs: heights of the campus seen from above (surface.js bakeShade)
   uShade: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) }, uShadeBox: { value: new THREE.Vector4(-400, -700, 800, 1400) }, uShadeOn: { value: 1 },
+  uGlow: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) },      // light on the students at night (surface.js bakeGlow)
 };
-SHARED.uShade.value.needsUpdate = true;
+SHARED.uShade.value.needsUpdate = true; SHARED.uGlow.value.needsUpdate = true;
 SHARED.uLawn.value.needsUpdate = true;
 const MAT_U = new WeakMap();
 // v13 lake reflections: both ponds lie at y = -0.4, so one mirror camera serves them; small things,
@@ -194,6 +195,7 @@ function patch(mat, spec, o = {}) {
     uP: { value: new THREE.Vector4(...(spec.p || [0, 0, 0, 0])) },
     uCA: { value: new THREE.Color().setRGB(...(spec.a || [0, 0, 0])) },
     uCB: { value: new THREE.Color().setRGB(...(spec.b || [0, 0, 0])) },
+    uGlowK: { value: mat.userData.glow || mat.name === 'MAT_Vehicle' ? 1 : 0 },      // takes the light of nearby lamps at night (shaders.js VERT_GLOW)
   };
   if (spec.kind === K.GENERIC && !mat.map && !o.instanced) U.uP.value.w = 1;   // mottle plain static surfaces
   mat.userData.pmsSpec = spec;
@@ -219,7 +221,9 @@ function patch(mat, spec, o = {}) {
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SH.FRAG_DIRECT)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + SH.FRAG_SHADE)
       .replace('#include <opaque_fragment>', SH.FRAG_MIRROR + SH.FRAG_HAZE + '\n#include <opaque_fragment>');
+    if (leafy) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + SH.VERT_GLOW_DECL).replace(SH.VERT_BODY, SH.VERT_BODY + SH.VERT_GLOW);
     if (leafy) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <aomap_fragment>', SH.FRAG_LEAF_GLOW + '\n#include <aomap_fragment>')
       .replace('#include <common>', '#include <common>' + SH.FRAG_LEAF_DECL)
       .replace('#include <alphatest_fragment>', SH.FRAG_LEAF_ALPHA + '\n#include <alphatest_fragment>')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + SH.FRAG_LEAF_NORMAL)
@@ -276,7 +280,7 @@ function prepMaterial(m, instanced) {
       base(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(1.);\n#ifdef USE_COLOR_ALPHA\nvColor *= color;\n#elif defined(USE_COLOR)\nvColor.rgb *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));\n#endif' + (car ? '\nvGloss = 1. - uv.y;' : ''));
       if (!car) {                              // skin, scarf, trousers and pattern differ from person to person
-        sh.vertexShader = sh.vertexShader.replace('vColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));', 'vWho = fract(sin(dot(instanceColor.rgb, vec3(127.1, 311.7, 74.7))) * 4375.85); vCode = floor(uv.x * 8. + .5); vRest = position; vColor.rgb *= pmsPerson(vCode, instanceColor.rgb);')
+        sh.vertexShader = sh.vertexShader.replace('vColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));', 'vWho = fract(sin(dot(instanceColor.rgb, vec3(127.1, 311.7, 74.7))) * 4375.85); vCode = floor(uv.x * 8. + .5); vRest = position; vColor.rgb *= pmsPerson(vCode, instanceColor.rgb);' + SH.VERT_PEOPLE_GLOW)
           .replace('#include <common>', '#include <common>\n' + SH.VERT_PEOPLE_DECL);
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + SH.FRAG_PEOPLE_DECL).replace('#include <color_fragment>', '#include <color_fragment>\n//people')
           .replace('#include <metalnessmap_fragment>', SH.FRAG_PEOPLE_ROUGH + '\n#include <metalnessmap_fragment>').replace('#include <aomap_fragment>', SH.FRAG_PEOPLE_SKIN + '\n#include <aomap_fragment>')
@@ -288,8 +292,9 @@ function prepMaterial(m, instanced) {
           .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + SH.VERT_STEP).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = wP;');
       }
       if (!car) return;                       // 1 - uv.y (glTF turns v round): how glossy, from rubber (0) to glass (1)
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vGloss;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGloss;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vGloss;' + SH.VERT_GLOW_DECL).replace(SH.VERT_BODY, SH.VERT_BODY + SH.VERT_GLOW);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGloss; varying vec3 vGlow;')
+        .replace('#include <aomap_fragment>', SH.FRAG_CAR_GLOW + '\n#include <aomap_fragment>')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.92, .1, vGloss);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = .3 * smoothstep(.5, .72, vGloss);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended += vec3(.07 * smoothstep(.6, 1., vGloss));')   // clear coat and glass show the sky
@@ -891,6 +896,8 @@ function setupInstances(protoRoot, buf) {
   buf = patchInstancesBuffer(S, buf);
   upgradeAllCampusPrototypes(protoRoot);
   protoRoot.updateMatrixWorld(true);
+  let low = null;                         // shrubs: the leaf material of the trees, but lit by the lamps near them (uGlowK)
+  protoRoot.getObjectByName('P_PROTO_shrub')?.traverse((o) => { if (o.isMesh && o.material.name === 'MAT_TreeCards') { if (!low) { low = o.material.clone(); low.userData.glow = 1; } o.material = low; } });
   const pmats = new Set();
   protoRoot.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) pmats.add(m); });
   for (const m of pmats) prepMaterial(m, true);
@@ -988,6 +995,7 @@ function setupInstances(protoRoot, buf) {
   }
   makeWalkers(protoRoot);
   if (lampHeads.length) lampFx.build(lampHeads);
+  SHARED.uGlow.value.dispose(); SHARED.uGlow.value = bakeGlow([...V16_LIGHTS, ...lampHeads.map((h) => [h.x, h.z, (h.pool || 20) / 2, .8])], SHARED.uShadeBox.value);
   collectV16NightMaterials(scene);
   updateLod(true);
 }

@@ -230,9 +230,9 @@ function makePalette(root, patch, K) {
     concreteLight: mk(0xcbc6ba, 0.85, 0, { s: 'concrete' }),
     concreteDark: mk(0x4b4c4a, 0.90, 0, { s: 'concrete' }),
     asphalt: mk(0x837f7a, 0.92, 0, { kind: K.ASPHALT, p: [0, 0, 1, 1], a: [0.125, 0.121, 0.113], s: 'aggregate' }),   // yards and car parks: old, pale, patched
-    creamWall: mk(0xe4d9c3, 0.85),
-    terracottaWall: mk(0xbf8a71, 0.84),
-    peachWall: mk(0xd8a88e, 0.85),
+    creamWall: mk(0xe4d9c3, 0.85, 0, { p: [-0.030, 0, 0, 0] }),
+    terracottaWall: mk(0xbf8a71, 0.84, 0, { p: [-0.030, 0, 0, 0] }),   // see whiteWall
+    peachWall: mk(0xd8a88e, 0.85, 0, { p: [-0.030, 0, 0, 0] }),
     tanTrim: mk(0xb89674, 0.82),
     brownRail: mk(0x4a2f22, 0.65, 0.12),
     whiteWall: mk(0xedeae2, 0.82, 0, { p: [-0.030, 0, 0, 0] }),   // the first number: a little warm light at night, like the walls beside it (shaders.js); without it white trims turn blue
@@ -244,7 +244,7 @@ function makePalette(root, patch, K) {
     redTable: mk(0xa82820, 0.55, 0.05),
     diamondPaver: diamondPaver(patch, K),
     soft: mk(0xffffff, 1, 0, { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),      // bare soil, damp rims: the corners carry colour and cover
-    foliage: mk(0x426b2d, 0.88, 0, { p: [0, 0, 0.055, 0] }),
+    foliage: mk(0x426b2d, 0.88, 0, { p: [-0.022, 0, 0.055, 0] }),
     turf: mk(0xffffff, 0.95, 0, { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.07, 0.142, 0.019], b: [0.202, 0.31, 0.046] }),
     blackGranite: mk(0x16181a, 0.24, 0.18),
     kerbMat,
@@ -303,6 +303,7 @@ let _pendingPools = [];
 let _pendingAnchors = [];
 let _pendingLamps = [];
 export const V16_WALK_LAMPS = [];       // lamps under the covered walks as x, z, height: bakeShade (surface.js) draws their light into the shade map
+export const V16_LIGHTS = [];           // pools of light on the ground as x, z, radius: bakeGlow (surface.js) uses them to light the students
 export const V16_WALK_ANCHORS = {};
 function addWalkAnchor(id, parent, x, z, lookX, lookZ, y = 0) {
   const posM = new THREE.Object3D(); posM.position.set(x, y, z); parent.add(posM);
@@ -332,6 +333,7 @@ function flushGlowPools(root, M) {
   V16_WALK_LAMPS.length = 0;
   for (const m of _pendingLamps) { m.getWorldPosition(wp); m.parent?.remove(m); V16_WALK_LAMPS.push([wp.x, wp.z, wp.y]); }
   _pendingLamps = [];
+  V16_LIGHTS.length = 0;
   if (!_pendingPools.length) return;
   const pg = new THREE.Group();
   pg.name = 'V16_Night_Pools';
@@ -343,6 +345,7 @@ function flushGlowPools(root, M) {
     m.scale.set(radius, 1, radius);
     m.renderOrder = 2;
     pg.add(m);
+    V16_LIGHTS.push([wp.x, wp.z, radius]);
   }
   _pendingPools = [];
   root.add(pg);

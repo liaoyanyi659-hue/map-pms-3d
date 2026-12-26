@@ -82,6 +82,21 @@ export function bakeShade(renderer, root, box, pxPerM, ring = 6, lamps = []) {
   out.texture.flipY = false;
   return out.texture;                     // drawn with -z up: v = 1 at the north edge, see uShadeBox in the shader
 }
+// where people stand in the light at night: every pool of light on the ground as [x, z, radius, strength], written into a small picture
+// (one point per 2 m, one byte). Students, cars, motorcycles and shrubs read it (VERT_PEOPLE_GLOW, VERT_GLOW in shaders.js); no real light source is needed
+export function bakeGlow(spots, box, cell = 2) {
+  const w = Math.round(box.z / cell / 4) * 4, h = Math.round(box.w / cell), d = new Uint8Array(w * h);
+  for (const [x, z, r, k = 1] of spots) {
+    const cx = (x - box.x) / box.z * w - .5, cz = (z - box.y) / box.w * h - .5, R = r / cell;
+    for (let j = Math.max(0, Math.ceil(cz - R)); j <= Math.min(h - 1, cz + R); j++) for (let i = Math.max(0, Math.ceil(cx - R)); i <= Math.min(w - 1, cx + R); i++) {
+      const t = Math.min(1, Math.max(0, (1 - Math.hypot(i - cx, j - cz) / R) / .8)), at = j * w + i;
+      d[at] = Math.min(255, d[at] + 255 * k * t * t * (3 - 2 * t));
+    }
+  }
+  const t = new T.DataTexture(d, w, h, T.RedFormat);
+  t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true;
+  return t;
+}
 let packed = false;
 function loadPacks(wake) {
   if (packed) return;

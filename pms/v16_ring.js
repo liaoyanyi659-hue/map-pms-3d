@@ -431,7 +431,8 @@ export function makeKit(B, M, wallMat, ringRoof) {
   // projecting strip between two points: front, top and underside
   const band = (mat, p, q, out, y0, y1, pr, back = 0) => {
     const f = (c, y, d) => [c[0] + out[0] * d, y, c[1] + out[2] * d];
-    quad(mat, [f(p, y0, pr), f(q, y0, pr), f(q, y1, pr), f(p, y1, pr)], out);
+    const D = 4096 + y1 - y0, U = y1 - y0, run = mat.map ? undefined : [[U, D], [U, D], [U, 4096], [U, 4096]];      // height of the strip and metres below its top edge, for the rain runs (shaders.js)
+    quad(mat, [f(p, y0, pr), f(q, y0, pr), f(q, y1, pr), f(p, y1, pr)], out, run);
     quad(mat, [f(p, y1, -back), f(q, y1, -back), f(q, y1, pr), f(p, y1, pr)], [0, 1, 0]);
     quad(mat, [f(p, y0, -back), f(q, y0, -back), f(q, y0, pr), f(p, y0, pr)], [0, -1, 0]);
     if (back) quad(mat, [f(p, y0, -back), f(q, y0, -back), f(q, y1, -back), f(p, y1, -back)], [-out[0], 0, -out[2]]);
