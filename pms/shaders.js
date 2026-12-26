@@ -153,20 +153,34 @@ if (vMapUv.x > .869 && vMapUv.y > .5) {   // trunks and branches: scanned bark o
   diffuseColor.rgb *= strip / max(sampledDiffuseColor.rgb, vec3(.004)) * (1. + (mix(bk.r, bk.g, palm) - .5) * 1.9);
 }
 #endif`;
-export const FRAG_LEAF_DECL = `\nuniform sampler2D uBark; varying vec3 vGlow; uniform float uGlowK;\n`;
+export const FRAG_LEAF_DECL = `\nuniform sampler2D uBark; varying vec3 vGlow; varying float vFoot; uniform float uGlowK;\n`;
 // cars, motorcycles and shrubs at night: the same picture of light as for the students (surface.js bakeGlow), read at every corner, because a car is
-// longer than one patch of light. uGlowK = 0 leaves a material out (trees and palms); a lamp's light on the ground does not reach above 4.5 m. By day nothing is read
+// longer than one patch of light. uGlowK = 0 leaves a material out; a lamp's light on the ground does not reach above 4.5 m. By day nothing is read.
+// Trees and coconut palms (uGlowK = 2): vGlow is the light itself, pointing to where it comes from: the ground's light for the lowest metres and the nearest
+// lamp at its true place (surface.js bakeLamps). After the owner's night photo of the gate: only leaves a few metres from a lamp are bright, the tops stay dark
 export const VERT_GLOW_DECL = /* glsl */`
-varying vec3 vGlow; uniform sampler2D uGlow; uniform vec4 uShadeBox; uniform float uLamp, uGlowK;`;
+varying vec3 vGlow; varying float vFoot; uniform sampler2D uGlow, uLampAt; uniform vec4 uShadeBox; uniform float uLamp, uGlowK;`;
 export const VERT_GLOW = /* glsl */`
-vGlow = vec3(0.);
+vGlow = vec3(0.); vFoot = 0.;
 if (uLamp * uGlowK > .01) {
   vec2 gq = (pW.xz - uShadeBox.xy) / uShadeBox.zw, gs = 3. / uShadeBox.zw; float g0 = texture2D(uGlow, gq).r;
   vGlow = vec3(2. * (texture2D(uGlow, gq + vec2(gs.x, 0.)).r - g0), 2. * (texture2D(uGlow, gq + vec2(0., gs.y)).r - g0), g0 * (1. - smoothstep(2., 4.5, pW.y)));
+  if (uGlowK > 1.5) {
+    vGlow = normalize(vec3(vGlow.x * 2.2, 1., vGlow.y * 2.2)) * vGlow.z * .55;
+    vec2 n = vec2(textureSize(uLampAt, 0)), c = clamp(floor(gq * n), vec2(0.), n - 1.); vec4 at = texelFetch(uLampAt, ivec2(c), 0) * 255.;
+    vec2 m = uShadeBox.xy + (c + .5) / n * uShadeBox.zw + (at.xy - 128.) / 8.;
+    vec3 l = vec3(m.x, at.z / 16., m.y) - pW; float d = dot(l, l), far = max(0., 1. - d / 196.);
+    vGlow += normalize(l) * at.w / 255. * far * far * 14. / (6. + d) * mix(.45, 1., smoothstep(-2.5, .8, l.y));      // shades point down: little light above the lamp
+    float r = length(l.xz) / (at.w > 252. ? 10. : abs(at.w - 140.) < 1. ? 4.84 : .001);                                // street and lake lamps: how strong their pool on the ground is here
+    vFoot = r < .35 ? 1. - r * 1.5714 : max(0., .45 - (r - .35) * .6923);
+  }
 }
 `;
 export const FRAG_LEAF_GLOW = /* glsl */`
-if (uLamp * uGlowK > .01) {
+if (uLamp > .01 && uGlowK > 1.5) {
+  float gl = length(vGlow), gk = clamp(dot(pN, vGlow / max(gl, .0001)) * .5 + .5, 0., 1.);
+  totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), .16) * uLamp * (vec3(1., .88, .70) * gl * (.18 + .82 * gk * gk) * .55 + vec3(1., .90, .76) * (.4 + .6 * gk) * .022);
+} else if (uLamp * uGlowK > .01) {
   float gk = clamp(dot(pN, normalize(vec3(vGlow.x * 2.2, 1., vGlow.y * 2.2))) * .5 + .5, 0., 1.);
   totalEmissiveRadiance += diffuseColor.rgb * uLamp * (vec3(1., .88, .70) * vGlow.z * (.15 + .85 * gk * gk) * .26 + vec3(1., .90, .76) * (.35 + .65 * gk) * .034);
 }`;
@@ -176,6 +190,18 @@ if (uLamp > .01) {
   float gk = clamp(dot(pN, normalize(vec3(vGlow.x, 1., vGlow.y))) * .5 + .5, 0., 1.), rim = 1. - clamp(dot(normalize(cameraPosition - pW), pN), 0., 1.);
   totalEmissiveRadiance += uLamp * (diffuseColor.rgb * (1. - .72 * smoothstep(.84, .97, vGloss)) * (vec3(1., .88, .70) * vGlow.z * (.34 + .66 * gk) * .165 + vec3(1., .90, .76) * (.5 + .5 * gk) * .025)
     + vec3(1., .88, .70) * smoothstep(.45, .8, vGloss) * (.002 + .014 * rim * rim * rim) * (.10 + vGlow.z));
+}`;
+// the pool of light lies 0.3 m above the ground, so it also covers the foot of a trunk: above it the same light fades out, without an edge.
+// fp = 1 / distance of the pool behind this very pixel, brought nearer by its polygonOffset of 4: where it is drawn over the trunk nothing is added
+export const FRAG_LEAF_FOOT = /* glsl */`
+float fp = gl_FragCoord.w * (cameraPosition.y - pW.y) / max(cameraPosition.y - .3, .01);
+fp += 4. * max(abs(dFdx(fp)), abs(dFdy(fp)));
+if (vFoot * uLamp > .004 && pW.y > .2 && pW.y < 1.1 && fp < gl_FragCoord.w) {
+  vec3 fc = vec3(1., .88, .70); float fk = (1.1 - max(pW.y, .3)) / .8;
+#ifdef TONE_MAPPING
+  fc = toneMapping(fc);
+#endif
+  gl_FragColor.rgb += linearToOutputTexel(vec4(fc, 1.)).rgb * vFoot * uLamp * .75 * fk * fk;
 }`;
 export const FRAG_LEAF_NORMAL = /* glsl */`
 normal = normalize(vNormal);

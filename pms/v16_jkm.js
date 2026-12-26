@@ -160,7 +160,7 @@ export function buildJkm(root, node, wall, M, patch, K, { makeBatch, addParkedCa
     G.rod(M.steelDark, [px, 0, pz], [px, 6.2, pz], 0.09, 8);
     slab(M.steelDark, 2, 0.09, 0.12, x, 6.18, z);
     for (const s of [-0.85, 0.85]) slab(M.lampTube, 0.42, 0.08, 0.18, x + s, 6.12, z);
-    for (const r of [14, 8]) addGlowPool(g, px, pz, r, M, 0.17);
+    for (const r of [14, 8]) addGlowPool(g, px, pz, r, M, 0.17, [px, 6.1, pz]);
   }
   for (const [x, z] of [[-66.5, 34], [-13.4, 34.5], [-26.5, -17.5], [-26.5, 12.5], [12, 12.6], [36.8, -50], [36.8, -28], [36.8, -6], [53, 8]]) addGlowPool(g, ...at(x, z), 5, M, 0.2);
 

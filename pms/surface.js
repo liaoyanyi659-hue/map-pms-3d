@@ -97,6 +97,23 @@ export function bakeGlow(spots, box, cell = 2) {
   t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true;
   return t;
 }
+// trees at night: which lamp stands nearest, for every 4 m of the campus (one picture point: its place seen from here in steps of 1/8 m, its height in 1/16 m,
+// its strength). A tree then gets the light of a lamp at its true place (VERT_GLOW in shaders.js), without a light source for each lamp
+export function bakeLamps(heads, box, cell = 4, reach = 14) {
+  const w = Math.round(box.z / cell), h = Math.round(box.w / cell), d = new Uint8Array(w * h * 4), best = new Float32Array(w * h).fill(reach * reach);
+  for (const [x, y, z, k] of heads) {
+    const ci = (x - box.x) / cell - .5, cj = (z - box.y) / cell - .5, R = reach / cell;
+    for (let j = Math.max(0, Math.ceil(cj - R)); j <= Math.min(h - 1, cj + R); j++) for (let i = Math.max(0, Math.ceil(ci - R)); i <= Math.min(w - 1, ci + R); i++) {
+      const dx = (ci - i) * cell, dz = (cj - j) * cell, r = dx * dx + dz * dz, at = j * w + i;
+      if (r >= best[at]) continue;
+      best[at] = r;
+      d.set([Math.round(dx * 8) + 128, Math.round(dz * 8) + 128, Math.min(255, Math.round(y * 16)), Math.round(k * 255)], at * 4);
+    }
+  }
+  const t = new T.DataTexture(d, w, h);
+  t.needsUpdate = true;                  // read point by point, never blended
+  return t;
+}
 let packed = false;
 function loadPacks(wake) {
   if (packed) return;

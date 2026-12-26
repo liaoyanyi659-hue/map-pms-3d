@@ -130,7 +130,7 @@ export function buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, a
     B.rod(M.steelDark, [u, 0, v], [u, 6.2, v], 0.09, 8);
     B.box(M.steelDark, 0.12, 0.09, 2, u, 6.18, v);
     for (const s of [-0.85, 0.85]) B.box(M.lampTube, 0.18, 0.08, 0.42, u, 6.12, v + s);
-    addGlowPool(g, u, v, 12, M, 0.18);
+    addGlowPool(g, u, v, 12, M, 0.18, [u, 6.1, v]);
     for (const r of [17, 9]) addGlowPool(g, u, v < 40 ? 24.5 : 43, r, M, 0.17);           // the light falls on the lanes
   }
   B.flush(g, '', [M.asphalt, M.canvas, M.paint, M.lampTube]);
@@ -581,7 +581,7 @@ export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlo
     B.rod(M.steelDark, [x + 0.9, 0, z + 1.6], [x + 0.9, 6.2, z + 1.6], 0.09, 8);
     B.box(M.steelDark, 2, 0.09, 0.12, x, 6.18, z + 1.6);
     B.box(M.lampTube, 0.42, 0.08, 0.18, x - 0.8, 6.12, z + 1.6);
-    addGlowPool(g, x - 2.5, z + 1.6, 12, M, 0.24);
+    addGlowPool(g, x - 2.5, z + 1.6, 12, M, 0.24, [x - 0.8, 6.1, z + 1.6]);
   }
   // Pusat Islam SE car park (asphalt lot, kerbs, bays, cars and open road entrance; bay layout estimated)
   const piGeo = new THREE.ExtrudeGeometry(new THREE.Shape(PI_SE_LOT.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: 0.13, bevelEnabled: false });
@@ -612,7 +612,7 @@ export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlo
   B.rod(M.steelDark, [75.8, 0, 139.6], [75.8, 6.2, 139.6], 0.09, 8);
   B.box(M.steelDark, 2, 0.09, 0.12, 75.8, 6.18, 139.6);
   for (const s of [-0.85, 0.85]) B.box(M.lampTube, 0.42, 0.08, 0.18, 75.8 + s, 6.12, 139.6);
-  addGlowPool(g, 74, 131, 14, M, 0.18);
+  addGlowPool(g, 74, 131, 14, M, 0.18, [75.8, 6.1, 139.6]);
 
   for (const [x, z, r] of [...HUTS, PI_WAKAF]) addWakafGazebo(g, x, -z, M, r, r > 2.2 ? 2.55 : 2.35);
   B.flush(g, '', [M.asphalt, M.canvas, M.paint, M.lampTube, M.concreteLight, M.steelDark, paving, soil]);

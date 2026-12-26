@@ -107,7 +107,7 @@ export function buildNorthBlocks(root, M, patch, K, { makeBatch, addParkedCar, a
     B.rod(M.steelDark, [x, 0, z], [x, 6.2, z], 0.09, 8);
     B.box(M.steelDark, 2, 0.09, 0.12, x, 6.18, z);
     for (const s of [-0.85, 0.85]) B.box(M.lampTube, 0.42, 0.08, 0.18, x + s, 6.12, z);
-    for (const r of [15, 8]) addGlowPool(g, x, z, r, M, 0.17);
+    for (const r of [15, 8]) addGlowPool(g, x, z, r, M, 0.17, [x, 6.1, z]);
   }
   // Far-north elevated circular water tower (Tangki Air, from satellite; height and structure are estimates)
   {

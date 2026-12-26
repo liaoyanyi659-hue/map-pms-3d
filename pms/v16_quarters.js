@@ -515,7 +515,7 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
   fenceBox(-90, -22, 488, 522, 3.2, { side: 3, a: 15, b: 19 });
   for (const [lx, lz] of [[-89, 489], [-23, 489], [-89, 521], [-23, 521]]) {
     B.rod(M.steelDark, [lx, 0.1, lz], [lx, 8.2, lz], 0.08, 6); B.box(M.lampTube, 0.6, 0.14, 0.35, lx, 8.15, lz);
-    addGlowPool(g, lx + (lx < -56 ? 12 : -12), lz + (lz < 505 ? 6 : -6), 14, M, 0.25);
+    addGlowPool(g, lx + (lx < -56 ? 12 : -12), lz + (lz < 505 ? 6 : -6), 14, M, 0.25, [lx, 8.1, lz]);
   }
 
   // --- 3. Southeast fenced utility / STP compound (estimated utility building, concrete basins, kiosk & service loop)

@@ -1,9 +1,9 @@
 // v15 | Blender photo-inspired facades, gallery cameras and distance culling
 // v14 | campus exploration, route preview, mesh contact shadows and close-up materials
-import {asset, atlas, BARK, surfaceUniforms, loadDetail, bakeShade, bakeGlow, compactGeometry} from 'pms/surface.js';
+import {asset, atlas, BARK, surfaceUniforms, loadDetail, bakeShade, bakeGlow, bakeLamps, compactGeometry} from 'pms/surface.js';
 import {icon, badge} from 'pms/icons.js';
 import {findPath} from 'pms/path.js';
-import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS, V16_LIGHTS} from 'pms/v16_scene.js';
+import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS, V16_LIGHTS, V16_HEADS} from 'pms/v16_scene.js';
 import {upgradeAllCampusPrototypes, placeThings} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, SEARCH_ALIASES, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {tr, allNames} from 'pms/i18n_text.js';
@@ -109,7 +109,7 @@ const SPEC = {
   MAT_PoolTiles: { kind: K.POOL_TILES }, MAT_PoolDeck: { kind: K.POOL_DECK }, MAT_LaneRope: { kind: K.LANE_ROPE },
   MAT_Roster: { kind: K.ROSTER },
   MAT_Water: { kind: K.WATER, p: [0.15, 0, 0, 0] }, MAT_Pool: { kind: K.WATER, p: [1.0, 0, 0, 0] },
-  MAT_LampLens: { kind: K.LAMP_LENS },
+  MAT_LampLens: { kind: K.LAMP_LENS }, MAT_LampPole: { kind: K.GENERIC, p: [-0.05, 0, 0, 0] },      // the pole stands in the light of its own lamp (first number: weak warm light at night)
   MAT_WalkwayRoof: { kind: K.METAL_DECK, s: 'sheet' }, MAT_ShedRoof: { kind: K.METAL_DECK, s: 'sheet' },
   MAT_Flag_MY: { kind: K.FLAG, p: [0, 0, 0, 0] }, MAT_Flag_PAHANG: { kind: K.FLAG, p: [1, 0, 0, 0] },
   MAT_Flag_PMS: { kind: K.FLAG, p: [2, 0, 0, 0] },
@@ -161,8 +161,9 @@ const SHARED = {
   // v16 soft shade in corners and under roofs: heights of the campus seen from above (surface.js bakeShade)
   uShade: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) }, uShadeBox: { value: new THREE.Vector4(-400, -700, 800, 1400) }, uShadeOn: { value: 1 },
   uGlow: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) },      // light on the students at night (surface.js bakeGlow)
+  uLampAt: { value: new THREE.DataTexture(new Uint8Array([128, 128, 0, 0]), 1, 1) },    // the nearest lamp, for the trees (surface.js bakeLamps)
 };
-SHARED.uShade.value.needsUpdate = true; SHARED.uGlow.value.needsUpdate = true;
+SHARED.uShade.value.needsUpdate = true; SHARED.uGlow.value.needsUpdate = SHARED.uLampAt.value.needsUpdate = true;
 SHARED.uLawn.value.needsUpdate = true;
 const MAT_U = new WeakMap();
 // v13 lake reflections: both ponds lie at y = -0.4, so one mirror camera serves them; small things,
@@ -195,7 +196,7 @@ function patch(mat, spec, o = {}) {
     uP: { value: new THREE.Vector4(...(spec.p || [0, 0, 0, 0])) },
     uCA: { value: new THREE.Color().setRGB(...(spec.a || [0, 0, 0])) },
     uCB: { value: new THREE.Color().setRGB(...(spec.b || [0, 0, 0])) },
-    uGlowK: { value: mat.userData.glow || mat.name === 'MAT_Vehicle' ? 1 : 0 },      // takes the light of nearby lamps at night (shaders.js VERT_GLOW)
+    uGlowK: { value: mat.userData.glow ?? (mat.name === 'MAT_Vehicle' ? 1 : 0) },      // takes the light of nearby lamps at night (shaders.js VERT_GLOW): 1 = low things, 2 = trees
   };
   if (spec.kind === K.GENERIC && !mat.map && !o.instanced) U.uP.value.w = 1;   // mottle plain static surfaces
   mat.userData.pmsSpec = spec;
@@ -227,7 +228,8 @@ function patch(mat, spec, o = {}) {
       .replace('#include <common>', '#include <common>' + SH.FRAG_LEAF_DECL)
       .replace('#include <alphatest_fragment>', SH.FRAG_LEAF_ALPHA + '\n#include <alphatest_fragment>')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + SH.FRAG_LEAF_NORMAL)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + SH.FRAG_LEAF_MATT);
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + SH.FRAG_LEAF_MATT)
+      .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n' + SH.FRAG_LEAF_FOOT);
   };
   mat.customProgramCacheKey = () => 'pms' + spec.kind + (surf ? 's' : '') + (mirrored ? 'm' : '') + (leafy ? 'l' : '');
   mat.needsUpdate = true;
@@ -511,7 +513,11 @@ function setLook(skipPmrem) {
   // environment light: the Blender HDRI (mean 0.294) x strength x tint; here the sky itself, normalised
   const avg = 0.4 * lumA(skyc[0]) + 0.35 * lumA(skyc[1]) + 0.25 * lumA(skyc[2]);
   const tint = W.grey ? greyC(T.hdri[1], W.grey, 1) : T.hdri[1];
-  envSky.material.uniforms.uTint.value.setRGB(...tint);
+  // the night sky is deep blue, and so was its light: seven times more blue than red, so kerbs, lamp posts and everything white turned blue.
+  // The sky keeps its colour; its light on the ground keeps its brightness and becomes a neutral grey (site photo of the gate at dusk)
+  const cast = tint.map((t, i) => t * (0.4 * skyc[0][i] + 0.35 * skyc[1][i] + 0.25 * skyc[2][i])), cool = [1, 1, 1.04], moon = sun.color.toArray();
+  envSky.material.uniforms.uTint.value.setRGB(...tint.map((t, i) => t * (1 + 0.95 * nightMix * (lumA(cast) * cool[i] / Math.max(cast[i], 1e-5) - 1))));
+  sun.color.setRGB(...lerpArr(moon, cool.map((c) => c * lumA(moon)), 0.8 * nightMix));
   envSky.material.uniforms.uEnvK.value = 0.294 / Math.max(avg, 1e-4);
   scene.environmentIntensity = T.hdri[0] * W.hdri * THREE.MathUtils.lerp(1.16 + .17 * daylight, 2.35, nightMix);
   for (const m of puddles) m.envMapIntensity = scene.environmentIntensity * (1 - .78 * nightMix);        // the night sky is brightened for the walls; still water would show it as bright blue
@@ -896,8 +902,9 @@ function setupInstances(protoRoot, buf) {
   buf = patchInstancesBuffer(S, buf);
   upgradeAllCampusPrototypes(protoRoot);
   protoRoot.updateMatrixWorld(true);
-  let low = null;                         // shrubs: the leaf material of the trees, but lit by the lamps near them (uGlowK)
+  let low = null;                         // the leaf material: 2 = trees and coconut palms, lit by the nearest lamp; the shrubs have a copy with 1 = the light on the ground (uGlowK)
   protoRoot.getObjectByName('P_PROTO_shrub')?.traverse((o) => { if (o.isMesh && o.material.name === 'MAT_TreeCards') { if (!low) { low = o.material.clone(); low.userData.glow = 1; } o.material = low; } });
+  protoRoot.traverse((o) => { if (o.isMesh && o.material.name === 'MAT_TreeCards' && o.material !== low) o.material.userData.glow = 2; });
   const pmats = new Set();
   protoRoot.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) pmats.add(m); });
   for (const m of pmats) prepMaterial(m, true);
@@ -996,6 +1003,7 @@ function setupInstances(protoRoot, buf) {
   makeWalkers(protoRoot);
   if (lampHeads.length) lampFx.build(lampHeads);
   SHARED.uGlow.value.dispose(); SHARED.uGlow.value = bakeGlow([...V16_LIGHTS, ...lampHeads.map((h) => [h.x, h.z, (h.pool || 20) / 2, .8])], SHARED.uShadeBox.value);
+  SHARED.uLampAt.value.dispose(); SHARED.uLampAt.value = bakeLamps([...V16_HEADS, ...lampHeads.map((h) => [h.x, h.y, h.z, h.y > 6 ? 1 : .55])], SHARED.uShadeBox.value);      // 1 and .55 (lake) also tell the shader how wide the pool is; poles of V16_HEADS have other numbers
   collectV16NightMaterials(scene);
   updateLod(true);
 }

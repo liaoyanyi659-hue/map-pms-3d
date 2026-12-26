@@ -302,15 +302,18 @@ _poolGeo.rotateX(-Math.PI * 0.5);
 let _pendingPools = [];
 let _pendingAnchors = [];
 let _pendingLamps = [];
+let _pendingHeads = [];
 export const V16_WALK_LAMPS = [];       // lamps under the covered walks as x, z, height: bakeShade (surface.js) draws their light into the shade map
 export const V16_LIGHTS = [];           // pools of light on the ground as x, z, radius: bakeGlow (surface.js) uses them to light the students
+export const V16_HEADS = [];            // lamps on poles that are not instances, as x, y, z, strength: bakeLamps (surface.js) uses them to light the trees
 export const V16_WALK_ANCHORS = {};
 function addWalkAnchor(id, parent, x, z, lookX, lookZ, y = 0) {
   const posM = new THREE.Object3D(); posM.position.set(x, y, z); parent.add(posM);
   const lookM = new THREE.Object3D(); lookM.position.set(lookX, y, lookZ); parent.add(lookM);
   _pendingAnchors.push({ id, posM, lookM });
 }
-function addGlowPool(parent, x, z, radius, M, y = 0.22) {
+function addGlowPool(parent, x, z, radius, M, y = 0.22, head = null) {      // head: [x, y, z, strength] of the lamp on its pole, if there is one
+  if (head) { const m = new THREE.Object3D(); m.position.set(...head.slice(0, 3)); parent.add(m); _pendingHeads.push([m, head[3] ?? 0.98]); }
   const marker = new THREE.Object3D();
   marker.position.set(x, y, z);
   parent.add(marker);
@@ -333,6 +336,9 @@ function flushGlowPools(root, M) {
   V16_WALK_LAMPS.length = 0;
   for (const m of _pendingLamps) { m.getWorldPosition(wp); m.parent?.remove(m); V16_WALK_LAMPS.push([wp.x, wp.z, wp.y]); }
   _pendingLamps = [];
+  V16_HEADS.length = 0;
+  for (const [m, k] of _pendingHeads) { m.getWorldPosition(wp); m.parent?.remove(m); V16_HEADS.push([wp.x, wp.y, wp.z, k]); }
+  _pendingHeads = [];
   V16_LIGHTS.length = 0;
   if (!_pendingPools.length) return;
   const pg = new THREE.Group();
@@ -2169,7 +2175,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 10, 0.052, 6, false), M.steelPost);
     g.add(arm);
     addBox(g, 0.32, 0.12, 0.72, lx - 0.7, 10.90, lz - s * 3.15, M.lampTube, false);
-    addGlowPool(g, lx - 0.7, lz - s * 2.8, 11.0, M, 0.18);
+    addGlowPool(g, lx - 0.7, lz - s * 2.8, 11.0, M, 0.18, [lx - 0.7, 10.85, lz - s * 3.15]);
   }
 
   // Red-roofed motorcycle/visitor shelter just inside the right (south, +Z) side of gate (Photo #5 bottom-right!)
@@ -2222,7 +2228,7 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
   B.box(M.concreteLight, 5.6, 0.1, 3.8, 57.2, 0.09, 33.3);                         // bare slab on the lawn
   for (const [x, z] of [[62.7, 30.5], [57.4, 56.5]]) {
     B.rod(M.steelDark, [x, 0, z], [x, 6.3, z], 0.09, 8); B.box(M.steelDark, 1.7, 0.09, 0.12, x + 0.75, 6.25, z); B.box(M.lampTube, 0.5, 0.08, 0.22, x + 1.4, 6.19, z);
-    addGlowPool(g, x + 2.4, z, 11.5, M, 0.18);
+    addGlowPool(g, x + 2.4, z, 11.5, M, 0.18, [x + 1.4, 6.15, z]);
   }
 
   // car shed: rusty posts, lattice girders painted white, thin rust-red sheets
@@ -2454,7 +2460,7 @@ function buildExtraCampusCarParks(root, M, patch, K) {
     pole.position.copy(b2t(bx, by, 3.0)); pole.castShadow = true; g.add(pole);
     addBox(g, 2.0, 0.08, 0.12, bx, 6.02, -by, M.steelDark, false);
     for (const s of [-0.85, 0.85]) addBox(g, 0.42, 0.08, 0.18, bx + s, 5.96, -by, M.lampTube, false);
-    addGlowPool(g, bx, -by, 11.0, M, 0.18);
+    addGlowPool(g, bx, -by, 11.0, M, 0.18, [bx, 5.95, -by]);
   };
   addLotLamp(-38.5, 134.5);
   addLotLamp(-38.5, 151.0);
@@ -2524,7 +2530,7 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
       const [x, , z] = P(a, 58.7, 0);
       B.put(M.steelDark, new THREE.CylinderGeometry(0.035, 0.055, 3.0, 8), B.at(x, 1.5, z)); B.put(M.steelDark, new THREE.CylinderGeometry(0.09, 0.12, 0.35, 8), B.at(x, 0.17, z));
       B.put(M.warmLantern, new THREE.CylinderGeometry(0.17, 0.09, 0.34, 6), B.at(x, 3.2, z)); B.put(M.steelDark, new THREE.ConeGeometry(0.27, 0.16, 8), B.at(x, 3.44, z));
-      addGlowPool(det, x, z, 5.5, M, 0.16);
+      addGlowPool(det, x, z, 5.5, M, 0.16, [x, 3.2, z, 0.54]);
     }
     B.flush(det, '', [M.diamondPaver, M.concreteLight, M.warmLantern]);
   }

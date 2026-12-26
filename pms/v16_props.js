@@ -229,7 +229,7 @@ export function upgradeAllCampusPrototypes(protoRoot) {
     tail: mk({ color: 0xb61c1c, emissive: new THREE.Color(0x881010), emissiveIntensity: 0.24, roughness: 0.24 }, true, { v16NoShadow: true }),
     accent: mk({ color: 0x0b7a6b, roughness: 0.40, metalness: 0.15 }, true),
     // Streetlamps & architecture
-    pole: mk({ color: 0xaeb5ba, roughness: 0.38, metalness: 0.58 }, true),
+    pole: mk({ name: 'MAT_LampPole', color: 0xaeb5ba, roughness: 0.38, metalness: 0.58 }, true),
     lampHousing: mk({ color: 0x4b5358, roughness: 0.45, metalness: 0.45 }, true),
     lampLens: mk({ color: 0xf8eed4, emissive: new THREE.Color(0xffe09c), emissiveIntensity: 0.0, roughness: 0.25 }, true, { v16Night: 'lamp', v16NoShadow: true }),
     concrete: mk({ color: 0xb5b0a6, roughness: 0.88 }, true),

@@ -445,7 +445,7 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
       }
     }
     for (const [x, z, t, kind, shape, paint] of MEN_CARS) addParkedCar(temp, x, -z, Math.PI / 2 + t, 1, { kind: `PROTO_car_${kind}`, shape, paint });
-    for (const [x, z] of MEN_LAMPS) addGlowPool(g, x, z, 5.5, M);
+    for (const [x, z] of MEN_LAMPS) addGlowPool(g, x, z, 5.5, M, 0.22, [x, 4.3, z, 0.54]);
   };
   for (const { edge, d, full } of APRONS) {
     const back = offset(edge, d);
