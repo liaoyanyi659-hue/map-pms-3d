@@ -43,6 +43,7 @@ export const STR = {
     walkSpots: {
       gate: '主校门',
       ring: '中央红廊环',
+      jp: 'JP 内院',
       jetty: 'JPH 湖畔码头',
       pi: '伊斯兰中心天井',
       cafe: '食堂内',
@@ -104,6 +105,7 @@ export const STR = {
     walkSpots: {
       gate: 'Main Gate',
       ring: 'Central Ring',
+      jp: 'JP Courtyard',
       jetty: 'JPH Jetty',
       pi: 'Mosque Courtyard',
       cafe: 'Cafeteria',
@@ -165,6 +167,7 @@ export const STR = {
     walkSpots: {
       gate: 'Pintu Utama',
       ring: 'Laluan Bulat',
+      jp: 'Laman JP',
       jetty: 'Jeti Tasik JPH',
       pi: 'Pusat Islam',
       cafe: 'Kafeteria',

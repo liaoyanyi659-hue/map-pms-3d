@@ -133,11 +133,24 @@ function buildHall(kit, court) {
 
 // The Blender court: pavers, roofs and glass get the website's materials, every other colour goes into one material with coloured corners.
 // Also used for EAST_Court, the garden of the east wings and the court of JTMK; keyOf(x, z) names the building a piece belongs to.
-export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name = 'V16_JRKV_Court', keyOf = () => KEY, light = null) {
+export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name = 'V16_JRKV_Court', keyOf = () => KEY, light = null, jpCourt = false) {
   court.removeFromParent();
   const roof = new THREE.MeshStandardMaterial({ color: 0xa83426, roughness: 0.42, metalness: 0.14 });
   patch(roof, { kind: K.METAL_DECK, s: 'sheet', p: [1, at.x, at.z, 0] });
   const map = makeCanvasTex(256, 256, (g, w) => {                                   // small interlocking pavers laid diagonally, dark mossy joints
+    if (jpCourt) {
+      // A small repeating grain tile over the JP gravel and turf. No per-frame work.
+      const tile = g.createImageData(w, w);
+      let seed = 452;
+      for (let i = 0; i < tile.data.length; i += 4) {
+        seed = seed * 16807 % 2147483647;
+        const v = 94 + 161 * Math.sqrt(seed / 2147483647);
+        tile.data[i] = tile.data[i+1] = tile.data[i+2] = v;
+        tile.data[i+3] = 255;
+      }
+      g.putImageData(tile, 0, 0);
+      return;
+    }
     const n = 6, c = w / n; let k = 7; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647, tone = Array.from({ length: n * n * 2 }, () => 196 + rnd() * 52 | 0);
     g.fillStyle = '#79756a'; g.fillRect(0, 0, w, w);
     for (let i = -1; i <= n; i++) for (let j = -1; j <= n; j++) for (const h of [0, 1]) {
@@ -149,37 +162,58 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
   const std = (o, spec) => { const m = new THREE.MeshStandardMaterial(o); patch(m, spec); return m; };
   const paint = std({ vertexColors: true, roughness: 0.82 }, { kind: K.GENERIC, s: 'render', lit: light ? 1 : 0 });
   const pane = std({ color: 0x1d2b33, roughness: 0.14, metalness: 0.1, emissive: new THREE.Color(0x8a5a24), emissiveIntensity: 0 }, { kind: K.GENERIC, lit: light ? 2 : 0 });   // big panes: a soft warm light at night
+  if (jpCourt) {
+    pane.color.setHex(0xffffff);
+    pane.vertexColors = true;
+  }
   if (!light) pane.userData.v16Night = 'glass';
   const mats = { Roof: roof, RoofUnder: M.roofUnder, Glass: pane, Paver: std({ color: 0xa39c91, map, roughness: 0.88 }, { kind: K.GENERIC }), PaverRed: std({ color: 0xb8685f, map, roughness: 0.88 }, { kind: K.GENERIC }) };
+  const ground = jpCourt ? std({ vertexColors: true, map, roughness: .98 }, { kind: K.GENERIC }) : null;
+  if (ground) mats.JP_Gravel = mats.JP_Moss = ground;
   const bins = new Map(), v = new THREE.Vector3(), a = new THREE.Vector3(), nm = new THREE.Matrix3(), c = new THREE.Color();
   court.updateMatrixWorld(true);
   court.traverse((o) => {
     if (!o.isMesh) return;
     const name = o.material.name.replace('JRKV_', ''), mat = mats[name] || paint, { position, normal } = o.geometry.attributes, ix = o.geometry.index, n = (ix || position).count;
+    // JP stores short-range occlusion in U. Expand into the existing colour
+    // buffer before replacing UVs with the campus lighting coordinates.
+    const contact = jpCourt && o.geometry.attributes.uv;
+    const fine = jpCourt && (name === 'JP_Rail' || name === 'JP_Tube');
     const uv = /Paver/.test(name) ? 1 / 1.35 : 0.25; c.copy(o.material.color); nm.getNormalMatrix(o.matrixWorld);
     let b = null, room = 0;                                                         // light(x, y, z, glass) tells the shader what is lit, see uLit in shaders.js
     for (let t = 0; t < n; t++) {
       const i = ix ? ix.getX(t) : t;
       if (t % 3 === 0) {
         a.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
-        const key = keyOf(a.x + at.x, a.z + at.z), id = mat.uuid + key;
-        if (!bins.has(id)) bins.set(id, { mat, key, P: [], N: [], T: [], C: [] });
+        const key = keyOf(a.x + at.x, a.z + at.z), id = mat.uuid + key + (fine ? '_rails' : '');
+        if (!bins.has(id)) bins.set(id, { mat, key, fine, P: [], N: [], T: [], C: [] });
         b = bins.get(id);
         if (light && mat === pane) room = light(a.x, a.y, a.z, true);
       }
       v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld); b.P.push(v.x, v.y, v.z);
       if (light && mat === pane) b.T.push(0, room); else if (light && mat === paint) { const l = light(v.x, v.y, v.z, false); b.T.push(Math.atan2(v.z, v.x) * 86 / 6.4, l); }
+      else if (mat === ground) b.T.push(v.x * .14, v.z * .14);
       else if (/Paver/.test(name)) b.T.push(v.x * uv, v.z * uv); else b.T.push(Math.atan2(v.z, v.x) * 17 * uv, Math.hypot(v.x, v.z) * uv);
-      v.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize(); b.N.push(v.x, v.y, v.z); b.C.push(c.r, c.g, c.b);
+      if (jpCourt && mat === pane) {
+        // Slightly lighter sky at the top of the glazing, baked into the same batch.
+        const sky = THREE.MathUtils.clamp((v.y - 1.05) / 1.7, 0, 1);
+        b.C.push(.017 + .052 * sky, .029 + .062 * sky, .032 + .072 * sky);
+      } else if (mat === paint || mat === ground) {
+        const shade = contact ? contact.getX(i) : 1;
+        b.C.push(c.r * shade, c.g * shade, c.b * shade);
+      }
+      v.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize(); b.N.push(v.x, v.y, v.z);
     }
   });
   const groups = {};
-  for (const { mat, key, P, N, T, C } of bins.values()) {
+  for (const { mat, key, fine, P, N, T, C } of bins.values()) {
     const g = groups[key] ??= new THREE.Group(); g.name = name; g.position.set(at.x, 0, at.z);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
-    if (mat === paint) geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-    const m = new THREE.Mesh(geo, mat); m.userData.key = key; m.receiveShadow = true; m.castShadow = mat === paint || mat === roof; g.add(m);
+    if (C.length) geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    const m = new THREE.Mesh(geo, mat); m.userData.key = key; m.receiveShadow = true; m.castShadow = mat === paint || mat === roof;
+    if (fine) m.name = 'JP_Rails';
+    g.add(m);
   }
   return groups;
 }

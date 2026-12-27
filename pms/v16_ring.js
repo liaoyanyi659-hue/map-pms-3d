@@ -125,7 +125,7 @@ export function placeRingProps(S, buf) {
 
 // east: the ground floor between the east wings and in the court of JTMK comes from Blender (EAST_Court in data/hep.glb),
 // so the closed links between the wings (link: 1) are left out here
-export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east = false }) {
+export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east = false, jp = false }) {
   const wallMat = {};
   for (const k of KEYS) root.getObjectByName(k).traverse((o) => {
     if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat[k] ??= m;
@@ -153,7 +153,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
       for (const [a, r, dir] of [[86, 24.6, 1], [48, 24.6, 1], [150, 16.8, -1], [75, 16.8, -1]]) kit.door(at(a, r), [dir * Math.cos(a * RAD), dir * Math.sin(a * RAD)]);
       O = RING;
     }
-    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w);
+    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w, jp && k === JP && w.r0 < 106);
     if (k === LIB) buildLibrary(kit, LIBRARY);
     if (k === LIB) buildYards(kit);
     if (k === JP) buildJPNorthEnd(kit, M, louvre, makeCanvasTex, patch, K);
@@ -168,6 +168,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
       }, [['Canopy',0,0,.08]], 145);
     }
     g.name = `V16_Ring_${k.slice(13)}`;
+    if (jp && k === JP) cafeFront(kit, g, M, patch, K, makeCanvasTex, true);
     if (k === KOI) cafeFront(kit, g, M, patch, K, makeCanvasTex);
     kit.B.flush(g, k, [M.roofUnder, M.screed, M.lampTube, M.galleryCeil, M.galleryFloor]);
     if(k===KOI) g.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false;});
@@ -370,7 +371,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
   // ribs: a white upright at every bay from the ground to the eaves (photos of the curved blocks)
   // style 'slim': one narrow window in every bay; 'end': end wall with one row of windows near its first end (photo of JTMK)
   // gal = depth of the open gallery in front of the wall: it gets lamps under every ceiling, two bays apart, and the shader their light
-  const wall = (pts, side, top, fl, sh, style, gal = 0, ribs = false) => {
+  const wall = (pts, side, top, fl, sh, style, gal = 0, ribs = false, openGround = false) => {
     const slim = style === 'slim', end = style === 'end';
     if (slim) style = 'win';
     if (end) {                                                                     // cut into bays, so that only one of them carries windows
@@ -415,6 +416,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
         const P = (s, y) => [g.p[0] + (g.q[0] - g.p[0]) * s / g.d, y, g.p[1] + (g.q[1] - g.p[1]) * s / g.d], U = (s) => g.ua + (g.ub - g.ua) * s / g.d;
         const put = (a, b, f0, f1, win) => quad(wallMat, [P(a, f0 * sh), P(b, f0 * sh), P(b, f1 * sh), P(a, f1 * sh)], g.out,
           win ? [[U(a), g.V - f0], [U(b), g.V - f0], [U(b), g.V - f1], [U(a), g.V - f1]] : [[0, 1 - f0], [0, 1 - f0], [0, 1 - f1], [0, 1 - f1]]);
+        if (openGround) { put(0, g.d, 1, fl, g.win); continue; }
         const b0 = Math.floor(g.s / bay + 1e-6), b1 = Math.ceil((g.s + g.d) / bay - 1e-6) - 1;
         let hit = false;
         if (g.win && at.length) for (let b = b0; b <= b1; b++) hit ||= cut(b);
@@ -423,7 +425,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
         for (let b = b0; b <= b1; b++) put(Math.max(0, b * bay - g.s), Math.min(g.d, (b + 1) * bay - g.s), 0, 1, !cut(b));
       }
       for (const [s, y, x, z, ry] of ribsAt) {                                      // an upright in the middle of a door stands on its canopy
-        const y0 = Math.max(0, ...at.map(([d, half, topY]) => (Math.abs(d - s) < half - 0.2 ? topY : 0)));
+        const y0 = Math.max(openGround ? sh : 0, ...at.map(([d, half, topY]) => (Math.abs(d - s) < half - 0.2 ? topY : 0)));
         if (y > y0) B.box(M.whiteWall, ribs ? 0.32 : 0.42, y - y0, ribs ? 0.24 : 0.16, x, (y + y0) / 2, z, 0, ry);
       }
     });
@@ -509,15 +511,21 @@ function heightOf(w) {
   return (a, r) => h + w.rise * (1 - Math.abs(a - am) / (am - w.a0));
 }
 
-function buildWing(kit, w) {
+function buildWing(kit, w, jpCourt = false) {
   const { M, B } = kit, H = heightOf(w), h = w.fl * w.sh;
   const top = (x, z) => H((Math.atan2(z - O.z, x - O.x) / RAD + 360) % 360, Math.hypot(x - O.x, z - O.z));
   const ri = w.inn === 'gal' ? w.r0 + GAL : w.r0, ro = w.out === 'gal' ? w.r1 - GAL : w.r1;
-  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : w.slim ? 'slim' : 'win', w.inn === 'gal' ? GAL : 0, w.inn === 'win');
-  if (w.out) kit.wall(arc(w.a0, w.a1, ro), 1, top, w.fl, w.sh, w.out === 'blank' ? 'blank' : 'win', w.out === 'gal' ? GAL : 0, w.out === 'win');
+  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : w.slim ? 'slim' : 'win', w.inn === 'gal' ? GAL : 0, w.inn === 'win', jpCourt && w.inn === 'gal');
+  if (w.out) kit.wall(arc(w.a0, w.a1, ro), 1, top, w.fl, w.sh, w.out === 'blank' ? 'blank' : 'win', w.out === 'gal' ? GAL : 0, w.out === 'win', jpCourt && w.out === 'gal');
   const cut = [ri, ...(w.roof === 'duo' ? [(w.r0 + w.r1) / 2] : []), ro];
-  if (w.s0) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.slim ? 'end' : w.s0);
-  if (w.s1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1);
+  // The video shows open stairs, not closed rooms across the JP courts.
+  // Keep the satellite roof outlines and the ends of the longer cross wings.
+  if (jpCourt && w.r0 === 77.7) {
+    const tail = [93.19, ...cut.filter(r => r > 93.2)];
+    cut.splice(0, cut.length, ...tail);
+  }
+  if (w.s0 && cut.length > 1) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.slim ? 'end' : w.s0);
+  if (w.s1 && cut.length > 1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1);
   if (w.roof === 'flat') {
     const I = arc(w.a0, w.a1, ri), O = I.map((_, i) => at(w.a0 + (w.a1 - w.a0) * i / (I.length - 1), ro));
     for (let i = 1; i < I.length; i++) {
@@ -536,7 +544,7 @@ function buildWing(kit, w) {
       const E = arc(w.a0, w.a1, edge), W = E.map((_, i) => at(w.a0 + (w.a1 - w.a0) * i / (E.length - 1), back));
       for (let i = 1; i < E.length; i++) {
         const am = (w.a0 + (w.a1 - w.a0) * (i - 0.5) / (E.length - 1)) * RAD, out = [dir * Math.cos(am), 0, dir * Math.sin(am)];
-        kit.flat(M.galleryFloor, W[i - 1], W[i], E[i], E[i - 1], 0.16);
+        if (!jpCourt) kit.flat(M.galleryFloor, W[i - 1], W[i], E[i], E[i - 1], 0.16);
         kit.band(M.concrete, E[i - 1], E[i], out, 0, 0.16, 0);
         for (let f = 1; f < w.fl; f++) {
           kit.flat(M.galleryFloor, W[i - 1], W[i], E[i], E[i - 1], f * w.sh);
@@ -547,7 +555,7 @@ function buildWing(kit, w) {
       }
       for (let i = 0; i < E.length; i++) {
         const a = w.a0 + (w.a1 - w.a0) * i / (E.length - 1) + (i ? i === E.length - 1 ? -0.2 : 0 : 0.2), [x, z] = at(a, edge - dir * 0.24);
-        if (w.free) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.galleryBeam, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
+        if (w.free || jpCourt) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.galleryBeam, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
         else kit.column(x, z, -a * RAD, 0, top(x, z));
       }
       for (const [a, s] of [[w.a0, -1], [w.a1, 1]]) for (let f = 1; f < w.fl; f++) kit.parapet(at(a, back), at(a, edge), [-s * Math.sin(a * RAD), 0, s * Math.cos(a * RAD)], f * w.sh);
@@ -710,10 +718,12 @@ export function porchDetails(parent, key, frame, pieces, range = 64) {
 }
 
 // cafe-koi.jpg: cream door, grille, sign and warm recessed counter. Exact bay is estimated.
-function cafeFront(kit, parent, M, patch, K, makeCanvasTex) {
-  const a=104*RAD, nx=Math.cos(a), nz=Math.sin(a), [x,z]=at(104,124.5);
+function cafeFront(kit, parent, M, patch, K, makeCanvasTex, court = false) {
+  // The lightbox faces the tables in the new video. Its exact bay is estimated.
+  const angle = court ? 154.5 + 29.5 * 1.5 / 13 : 104;
+  const a=angle*RAD, nx=Math.cos(a), nz=Math.sin(a), [x,z]=at(angle,court ? 75.51 : 124.5);
   const frame=(u,v)=>[x-nz*u+nx*v,z+nx*u+nz*v];
-  const tex=makeCanvasTex(512,512,(c,w,h)=>{
+  const tex=makeCanvasTex(512, court ? 128 : 512,(c,w,h)=>{
     const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
     const text=(s,x,y,font,col)=>{c.fillStyle=col;c.font=font;c.textAlign='center';c.fillText(s,x,y)};
     const ink='#222443', paper='#fff9ea';
@@ -724,6 +734,7 @@ function cafeFront(kit, parent, M, patch, K, makeCanvasTex) {
     text('INKUBATOR JABATAN PERDAGANGAN',326,27,'16px Arial',ink);
     text('Cafe Koi',329,86,'bold 66px Trebuchet MS, sans-serif',ink);
     text('MOH BELI SINI',326,112,'bold 18px Arial',ink);
+    if (court) return;
     const wall=c.createLinearGradient(0,128,0,512);
     wall.addColorStop(0,'#392820');wall.addColorStop(.42,'#b08366');wall.addColorStop(1,'#725441');
     rect(0,128,512,384,wall);rect(0,128,40,384,'#44332a');rect(441,128,71,384,'#352a21');
@@ -741,6 +752,10 @@ function cafeFront(kit, parent, M, patch, K, makeCanvasTex) {
     const pt=(u,y)=>{const [px,pz]=frame(u,d);return [px,y,pz]};
     kit.quad(mat,[pt(w,y0),pt(-w,y0),pt(-w,y1),pt(w,y1)],[nx,0,nz],[[0,b],[1,b],[1,t],[0,t]]);
   };
+  if (court) {
+    panel(1.08,2.675,3.003,.28,1,0);
+    return;
+  }
   panel(1.58,.16,2.55,.26,.747,0);
   panel(1.93,2.63,3.46,.55,1,.752);
   const trim=(u,v,y,w,d,h,m)=>{const [px,pz]=frame(u,v);kit.B.box(m,w,h,d,px,y,pz,0,Math.atan2(nx,nz))};

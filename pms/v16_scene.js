@@ -3376,8 +3376,30 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   upgradeJP_JTMK_Kamsis(root, M, patch, K);
   await yieldUI();
   const east = root.userData.v16Hep?.getObjectByName('EAST_Court');                 // garden of the east wings and court of JTMK
+  const jp = root.userData.v16Hep?.getObjectByName('JP_Courts');
+  jp?.removeFromParent();
   east?.removeFromParent();
-  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east });
+  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east, jp: !!jp });
+  if (jp) {
+    // Same ring origin and ground scale as EAST_Court. Paint and glass are batched separately.
+    const key = 'BLD_roof_041_jp_jpa_jmsk';
+    const light = (x, y, z, glass) => {
+      const r = Math.hypot(x, z);
+      if (glass) return Math.sin(Math.floor(Math.atan2(z,x)*r/8)*37.21 + Math.round(r)) > 0 ? .86 : .06;
+      // Warm spill from the open corridors reaches the half-landings too.
+      if (r < 78.1 || r > 90.6) return y < 3.55 ? 1 : .45;
+      return y < .27 ? .23 : .64;
+    };
+    const pieces = placeCourt(jp, M, patch, K, makeCanvasTex, RING, 'V18_JP_Court', () => key, light, true);
+    root.getObjectByName(key).add(pieces[key]);
+    V16_WALK_ANCHORS.jp = {
+      x: 16.47, y: .183, z: -121.78, yaw: .925, pitch: .092,
+      contains(pos) {
+        const x = pos.x - RING.x, z = pos.z - RING.z, r2 = x*x + z*z;
+        return z > -6 && z < 80 && x < -.62*z && r2 > 75*75 && r2 < 94*94;
+      },
+    };
+  }
   if (east) buildEast(root, M, patch, K, east);
   buildAdmin(root, M, patch, K, { makeBatch, addWalkLamp, addGlowPool });
   upgradeAcademicAndWorkshops(root, M, patch, K);

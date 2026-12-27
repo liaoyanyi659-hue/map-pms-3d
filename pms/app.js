@@ -820,6 +820,11 @@ async function setupCampus(root) {
   // about 350 m (high), 230 m (middle) and 160 m (low, phones). `things` keeps them solid in walk mode
   root.updateMatrixWorld(true);
   root.traverse((top) => {
+    if (top.name === 'JP_Rails' && top.isMesh) {
+      // Keep the handrails solid even when starting a walk from the campus overview.
+      top.userData.things = true;
+      fineFacades.push({ meshes: [top], box: new THREE.Box3().setFromObject(top), range: 138, on: true });
+    }
     const thin = /^V16_Hostel_\w$/.test(top.name) ? /^KAM_(HoodUnder|Bracket|Steel|Leaf)$/ : top.name === 'V16_Kamsis_Grounds' ? /^KAM_(Leaf|RustDark|Wet|BrickOld|Sand|Sign|Steel|Rust|Chain|Dark|GreyDoor|Bracket|Frame)$/ : null;
     top.traverse((m) => { if (thin && m.isMesh && thin.test(m.material.name)) { m.userData.things = true; fineFacades.push({ meshes: [m], box: new THREE.Box3().setFromObject(m), share: 0.35, on: true }); } });
   });
@@ -1422,6 +1427,8 @@ function updateLabels(){
   const sheet=$('.sheet.open'),route=!!trip;
   const limit=compact()?6:Math.min(14,Math.floor(w/110));
   const blocks=[$('.mainbar'),$('.topbtns'),$('#tools'),$('#rail'),$('#mobileNav'),$('#shortcuts'),$('#locationBar'),$('#miniWrap'),$('#unfold'),sheet].filter(e=>e?.offsetWidth).map(e=>e.getBoundingClientRect());
+  // Within the JP arc the long-range labels project through the classroom walls.
+  const inJP = walk?.active && V16_WALK_ANCHORS.jp?.contains(camera.position);
   const projected=labels.map(l=>{
     _v.copy(l.pos).project(camera);
     const sel=!!(l.key && l.key===state.sel || l.ids.includes(state.selPlace));
@@ -1431,7 +1438,7 @@ function updateLabels(){
     const left=x-l.w/2,right=x+l.w/2,top=y-32;
     let show=ok&&left>7&&right<w-7&&top>7&&y<h-10;
     if(!sel){
-      if(route||sheet?.id==='sheet-scene'||used.length>=limit||!l.ids.length&&d>400||d>camera.position.distanceTo(controls.target)*1.55+70)show=false;
+      if((inJP&&d>24)||route||sheet?.id==='sheet-scene'||used.length>=limit||!l.ids.length&&d>400||d>camera.position.distanceTo(controls.target)*1.55+70)show=false;
       if(show&&used.some(r=>Math.abs(r.x-x)<(r.w+l.w)/2+18 && Math.abs(r.y-y)<52))show=false;
     }
     if(show&&blocks.some(r=>left<r.right+8&&right>r.left-8&&top<r.bottom+6&&y>r.top-8))show=false;
@@ -1449,6 +1456,7 @@ function setHighlight(key, on) {
 }
 
 function select(key, placeId, o = {}) {
+  if (walk?.active) walk.exit(false);
   if(trip)clearRoute();
   if (state.sel) setHighlight(state.sel, false);
   state.sel = key || null;
@@ -1542,6 +1550,18 @@ function showCard(key, placeId) {
   }
   body.querySelector('.chips').before(actions);
   favoriteButton(body,placeId || ids[0] || key);
+  if (key === 'BLD_roof_041_jp_jpa_jmsk' && V16_WALK_ANCHORS.jp && walk) {
+    const visit = document.createElement('button');
+    visit.className = 'ghost';
+    visit.dataset.walk = 'jp';
+    visit.innerHTML = icon('walk', 17) + esc(tx('走进 JP 内院'));
+    visit.onclick = () => {
+      fly = null;
+      if (wantsLocation) stopLocation(false);
+      walk.enter('jp');
+    };
+    body.querySelector('.chips').after(visit);
+  }
   const compare=body.querySelector('[data-compare]');
   if(compare)compare.onclick=()=>showScene(sceneNumber);
   body.scrollTop = 0;
@@ -2910,7 +2930,7 @@ async function main() {
     $('#loadBar').style.width = (p * 62).toFixed(0) + '%';
     loadProgress(tx('正在加载校园 3D 模型… {0}%', (p * 100).toFixed(0)));
   };
-  const data = await fetch(asset(DATA + 'scene.json?v=18'));
+  const data = await fetch(asset(DATA + 'scene.json?v=18jp3'));
   if (!data.ok) throw new Error('scene.json: HTTP ' + data.status);
   S = await data.json();
   R = S.routes;
@@ -2930,7 +2950,7 @@ async function main() {
     fetchBuf(DATA + 'campus.glb', (f) => { prog.campus = f; upd(); }),
     fetchBuf(DATA + 'protos.glb?v=5', (f) => { prog.protos = f; upd(); }),
     fetchBuf(DATA + 'instances.bin?v=2', (f) => { prog.inst = f; upd(); }),
-    oldHep ? null : fetchBuf(DATA + 'hep.glb', () => {}).catch((e) => (console.warn('hep.glb', e), null)),
+    oldHep ? null : fetchBuf(DATA + 'hep.glb?v=jp3', () => {}).catch((e) => (console.warn('hep.glb', e), null)),
     oldKamsis ? null : fetchBuf(DATA + 'kamsis.glb', () => {}).catch((e) => (console.warn('kamsis.glb', e), null)),
   ]);
   performance.mark('pms-assets-ready');

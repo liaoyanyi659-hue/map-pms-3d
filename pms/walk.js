@@ -1,7 +1,7 @@
 import { createWalkWorld } from 'pms/collide.js';
 // v16.1: solid walls, lake, trees and cars; eye level follows the floor (see collide.js)
 // v16 | First-Person Ground Walk Mode (1.75 m eye level, WASD/Arrows, drag-to-look, on-screen stick for touch and D-pad for the mouse, 9 landmark presets)
-export const WALK_SPOT_IDS = ['gate', 'ring', 'jetty', 'pi', 'cafe', 'atas', 'jrkv', 'dewan', 'hall'];
+export const WALK_SPOT_IDS = ['gate', 'ring', 'jp', 'jetty', 'pi', 'cafe', 'atas', 'jrkv', 'dewan', 'hall'];
 
 function defaultSpots(anchors = {}) {
   // Static curated spots in Three.js Y-up coords (x = bx, z = -by); dynamic anchors override jetty/pi with exact world coords!
@@ -9,6 +9,7 @@ function defaultSpots(anchors = {}) {
   return {
     gate: { x: -49.2, y: 0.12, z: -242.5, yaw: lookYaw(-49.2, -242.5, -32.0, -229.0), pitch: 0.04 },
     ring: { x: 74.4, y: 0.0, z: -169.6, yaw: lookYaw(74.4, -169.6, 83.6, -150.2), pitch: 0.04 },
+    jp: anchors.jp,
     jetty: anchors.jetty
       ? { ...anchors.jetty, pitch: -0.02 }
       : { x: -16.0, y: 0.2, z: 12.0, yaw: lookYaw(-16.0, 12.0, -34.0, 26.0), pitch: -0.02 },
@@ -36,6 +37,7 @@ export function createWalkController({
   const BOUNDS = { minX: -430, maxX: 430, minZ: -652, maxZ: 652 };
 
   const spots = defaultSpots(anchors);
+  const spotIds = WALK_SPOT_IDS.filter(id => spots[id]);
   const keys = new Set();
   const pad = { fwd: 0, back: 0, left: 0, right: 0 };
   const vel = new THREE.Vector3();
@@ -58,7 +60,7 @@ export function createWalkController({
   // Collision world: built in short slices once the page is idle, or finished at once when a walk starts earlier
   let world = null, builder = null;
   function buildStep() {
-    builder ||= createWalkWorld({ THREE, ...getSolids(), bounds: BOUNDS, seeds: WALK_SPOT_IDS.map((id) => spots[id]) });
+    builder ||= createWalkWorld({ THREE, ...getSolids(), bounds: BOUNDS, seeds: spotIds.map((id) => spots[id]) });
     const r = builder.next();
     if (r.done) { world = r.value; builder = null; }
   }
@@ -234,7 +236,7 @@ export function createWalkController({
     if (btnWalk) btnWalk.title = btnWalk.ariaLabel = L.walkTitle;
     const host = document.getElementById('walkSpots');
     if (host) {
-      host.innerHTML = WALK_SPOT_IDS.map((id) =>
+      host.innerHTML = spotIds.map((id) =>
         `<button type="button" data-spot="${id}" class="${id === currentSpot ? 'on' : ''}">${L.walkSpots?.[id] || id}</button>`
       ).join('');
       host.querySelectorAll('button').forEach((b) => {
