@@ -225,12 +225,12 @@ export const PIN_LABELS = {
   BLD_Building_35: { zh: '男生宿舍 B 座', en: 'Male Hostel B', ms: 'Blok B (Lelaki)' },
   BLD_Building_31: { zh: '男生宿舍 C 座', en: 'Male Hostel C', ms: 'Blok C (Lelaki)' },
   BLD_Building_32: { zh: '男生宿舍 D 座', en: 'Male Hostel D', ms: 'Blok D (Lelaki)' },
+  BLD_Building_29: { zh: '男生宿舍 E 座', en: 'Male Hostel E', ms: 'Blok E (Lelaki)' },
   BLD_Building_27: { zh: '女生宿舍 1 座', en: 'Female Hostel 1', ms: 'Blok 1 (Perempuan)' },
   BLD_roof_021h_hostel: { zh: '女生宿舍 2 座', en: 'Female Hostel 2', ms: 'Blok 2 (Perempuan)' },
   BLD_Building_26: { zh: '女生宿舍 3 座', en: 'Female Hostel 3', ms: 'Blok 3 (Perempuan)' },
   BLD_roof_023h_hostel: { zh: '女生宿舍 4 座', en: 'Female Hostel 4', ms: 'Blok 4 (Perempuan)' },
   BLD_Building_23: { zh: '女生宿舍 5 座', en: 'Female Hostel 5', ms: 'Blok 5 (Perempuan)' },
-  BLD_Building_29: { zh: '女生宿舍 6 座', en: 'Female Hostel 6', ms: 'Blok 6 (Perempuan)' },
 };
 
 export function pinLabel(id, key, lang, fallback) {
@@ -292,12 +292,12 @@ export const SEARCH_ALIASES = {
 
 // Match campus names and local spellings in all three languages.
 export const canon2 = v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ');
-export const canon = s=>canon2(s).replace(/\bblock(?=\s|[a-d1-6]\b)/g,'blok').replace(/ /g,'');
+export const canon = s=>canon2(s).replace(/\bblock(?=\s|[a-e1-5]\b)/g,'blok').replace(/ /g,'');
 export function campusSearchTerms(scene,id,key,tr) {
   const p=scene.places[id],o=scene.objects[key],name=p?.name||o?.label||'';
-  const block=o?.function==='hostel' && o.label.match(/宿舍\s*([A-D1-6])\s*座/i)?.[1];
+  const block=o?.function==='hostel' && o.label.match(/宿舍\s*([A-E1-5])\s*座/i)?.[1];
   const variants=block ? ['blok','block','kamsis','asrama','dorm','hostel','宿舍',
-    /[A-D]/i.test(block)?'asrama lelaki':'asrama perempuan'].map(word=>word+' '+block) : [];
+    /[A-E]/i.test(block)?'asrama lelaki':'asrama perempuan'].map(word=>word+' '+block) : [];
   return [p?.ms,...variants,o?.label_ms,o?.number,o?.roof_id,key,id,SEARCH_ALIASES[id||key],
     o?.function==='hostel' && 'asrama hostel 宿舍 kamsis',
     ...LANGS.flatMap(l=>[tr(name,l),pinLabel(id,key,l,''),o?.number&&tr('建筑 {0}',l,o.number)])]
