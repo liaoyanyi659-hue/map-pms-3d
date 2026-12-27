@@ -3380,7 +3380,7 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   const levels = jp?.userData.jpLevels === 3;
   jp?.removeFromParent();
   east?.removeFromParent();
-  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east, jp: !!jp, levels });
+  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east, jp: jp?.userData, levels });
   if (jp) {
     // Same ring origin and ground scale as EAST_Court. Paint and glass are batched separately.
     const key = 'BLD_roof_041_jp_jpa_jmsk';

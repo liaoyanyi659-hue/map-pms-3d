@@ -191,9 +191,20 @@ export function createWalkController({
   let thumb = null;                                                      // finger on the on-screen stick
 
   function gotoDeck(i) {
+    // From the JP entrance, frame the semicircular return across the courtyard.
+    // A walk up the stairs never moves the camera or takes over the user's yaw.
+    if (i === 2 && Math.hypot(pos.x - spots.jp.x, pos.z - spots.jp.z) < .45) {
+      const view = { x: .4243, z: -122.0726 };
+      if (floors.restore(view,'d2')) {
+        pos.set(view.x,0,view.z);
+        yaw = -.8583;
+        pitch = -.33;
+        baseGroundY = floors.floor(pos);
+        return;
+      }
+    }
     yaw = floors.jump(pos,i);
-    pitch = i === 2 ? -.28 : .12;
-    if (i === 2) yaw += 1.22;
+    pitch = i === 2 ? -.49 : .12;
     if (!i) place(pos.x,pos.z,0);
     else baseGroundY = floors.floor(pos);
   }
@@ -406,7 +417,7 @@ export function createWalkController({
       if (Math.abs(gap) > 0.002) { baseGroundY += gap * (1 - Math.exp((floors?.elevated ? -20 : -9) * dt)); wake(); }
     }
 
-    const bob = (!reduceMotion() && curSpeed > 0.25) ? Math.sin(bobPhase) * 0.045 * Math.min(1, curSpeed / 4) : 0;
+    const bob = (document.getElementById('tBob')?.checked && !reduceMotion() && curSpeed > 0.25) ? Math.sin(bobPhase) * (floors?.onStairs ? .012 : .031) * Math.min(1, curSpeed / 4) : 0;
     syncCamera(bob);
     return true;
   }
@@ -444,7 +455,9 @@ export function createWalkController({
   }
   function push(e) {
     const dx = e.clientX - thumb.x, dy = e.clientY - thumb.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / REACH);
-    const v = Math.max(0, k - REST) / (1 - REST) / d;
+    const amount=Math.max(0,k-REST)/(1-REST);
+    // Small thumb movements have extra precision near a landing.
+    const v=amount*(.64+.36*amount)/d;
     pad.fwd = -dy * v; pad.right = dx * v;                 // negative = back / left
     stick.style.setProperty('--kx', `${dx / d * k * REACH}px`);
     stick.style.setProperty('--ky', `${dy / d * k * REACH}px`);
@@ -524,6 +537,7 @@ export function createWalkController({
 
   return {
     get active() { return active; },
+    get moving() { return keys.size>0 || !!thumb || pad.fwd || pad.back || pad.right || pad.left || vel.lengthSq()>.001; },
     get yaw() { return yaw; },
     get pitch() { return pitch; },
     get pos() { return pos; },

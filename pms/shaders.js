@@ -36,6 +36,9 @@ export const FRAG_DECL = /* glsl */`
 varying vec2 pUv; varying vec3 pW; varying vec3 pN; varying vec3 pL;
 uniform float uTime, uWet, uWindows, uLamp, uMist, uHazeStart, uHazeScale;
 uniform vec3 uFogCol;
+#if PMS_KIND == 14
+uniform sampler2D uBankMap;
+#endif
 #if PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
 uniform sampler2D uDetail, uBump;
 #if PMS_KIND == 9
@@ -305,8 +308,62 @@ float pPud = 0.;
 #endif
 #if PMS_KIND == 0
   // v16 EAST_Court (placeCourt in v16_jrkv.js): uv.y = how far a point is under a gallery (uLit 1) or behind a lit window (uLit 2)
-  if (uLit > 1.5) pEmit += vec3(1., .80, .53) * uWindows * pUv.y * .30;
-  else if (uLit > .5 && pUv.y > .001) {
+  // JP paint, including its near-only detail mesh, shares one program.
+  // UV.y = surface number + 0..0.5 warm light, packed at load time.
+  if (uLit > 2.5) {
+    float finish = floor(pUv.y + .01), glow = fract(pUv.y) * 2.;
+    float run = pUv.x * 6.4, px = max(.001, fwidth(run));
+    float nearJP = 1. - smoothstep(18., 46., distance(cameraPosition, pW));
+    float storey = mod(pW.y + .36, 3.6) - .36;
+    if (uLamp > .001) {
+      float lx = abs(fract(pUv.x) - .5) * 6.4, ly = 2.85 - storey;
+      pEmit += diffuseColor.rgb * vec3(1., .81, .56) * uLamp * glow * (.048 + .59 / (1.75 + lx*lx + ly*ly));
+    }
+    if (finish == 1. && pN.y > .8 && nearJP > 0.) {
+      // Hairline expansion joints across the curved slabs and worn edges.
+      float line = abs(fract(run / 3.2 + .02) - .5) * 3.2;
+      float joint = (1. - smoothstep(.004, .011 + px, line)) * min(1.,.02/px);
+      float mottled = .69*pmsN(pW.xz*.93) + .31*pmsN(pW.xz*5.9);
+      float repair = smoothstep(.52,.64,mottled);
+      diffuseColor.rgb *= 1. + nearJP * (.105 - .14*repair - .28*joint + .27*(mottled-.5));
+      pEmit += diffuseColor.rgb * (.025 * nearJP * (1. - uLamp));
+      // Only rain produces the thin film visible just inside the gallery.
+      if (uWet > .01) {
+        float film = smoothstep(.56,.72,mottled) * uWet * nearJP * (1. - .52 * glow);
+        float skim = 1. - max(0.,normalize(cameraPosition-pW).y);
+        diffuseColor.rgb *= 1. - .22*film;
+        pRough = mix(.81,.43,film);
+        pEmit += uFogCol * vec3(.83,.89,.96) * film * (.009+.051*skim*skim);
+      }
+    } else if ((finish == 2. || finish == 3.) && abs(pN.y) < .55 && nearJP > 0.) {
+      // Irregular streaks grow from the upper rim of the round landing.
+      float d = finish == 2. ? (pW.y < 3. ? 2.354 : 5.865) - pW.y : .87 - storey;
+      vec2 q = pW.xz + vec2(.013,-.017)*d;
+      float wet = .42*pmsN(q*2.7 + floor(pW.y/3.6)*9.) + .35*pmsN(q*12.3) + .23*pmsN(q*37. + d*13.);
+      float marks = smoothstep(.44,.73,wet - max(0.,d)*.31);
+      float rim = 1. - smoothstep(0.,.09,abs(d));
+      float stain = min(.88,.84*marks + .16*rim) * nearJP * (finish == 2. ? .92 : .38);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.105,.064), stain);
+    } else if (finish == 4.) {
+      // Silvery highlight without an environment map or a second render pass.
+      pRough = .32;
+      pSmooth = .88;
+      float edge = 1. - abs(dot(pN, normalize(cameraPosition - pW)));
+      pEmit += vec3(.037,.041,.043) * edge * edge * (1. - .82*uLamp);
+    } else if (finish == 5.) {
+      pEmit += vec3(1.,.80,.54) * uLamp * 1.24;
+    }
+  } else if (uLit > 1.5) {
+    pEmit += vec3(1., .80, .53) * uWindows * pUv.y * .30;
+    if (pUv.x < -.5) {
+      // JP glass picks up the brighter sky at grazing angles. No mirror pass.
+      vec3 view = normalize(cameraPosition - pW);
+      float edge = 1. - abs(dot(pN, view));
+      float sky = smoothstep(-.21,.19,reflect(-view,pN).y);
+      pEmit += uFogCol * mix(vec3(.45,.49,.37),vec3(.64,.78,.9),sky)
+             * (.014+.085*edge*edge) * (1. - .94*uLamp);
+    }
+  } else if (uLit > .5 && pUv.y > .001) {
     float lx = abs(fract(pUv.x) - .5) * 6.4, ly = 3.15 - pW.y;
     pEmit += diffuseColor.rgb * vec3(1., .80, .55) * uLamp * pUv.y * (.10 + 1.5 / (1.7 + lx * lx + ly * ly)) * .42;
   }
@@ -320,7 +377,10 @@ float pPud = 0.;
     float wetBase=(1.-smoothstep(.05,1.45,pW.y))*(.7+.3*pmsN(faceUV*1.35));
     float streaks=.35+.65*max(0.,1.-fract((pW.y+.04)/3.5));
     diffuseColor.rgb*=1.-uP.x*(.73*(1.-smoothstep(.16,.65,weather))*streaks+.30*wetBase);
-    diffuseColor.rgb*=.957+.09*pmsN(faceUV*48.);
+    float grainAA=1.-smoothstep(.009,.04,max(fwidth(faceUV.x),fwidth(faceUV.y)));
+    if(grainAA>0.) diffuseColor.rgb*=1.+grainAA*(pmsN(faceUV*48.)-.5)*.098;
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.82,.77),wetBase*weather);
+    diffuseColor.rgb*=1.-.135*streaks*smoothstep(.55,.79,weather);
     if(uP.w>.5 && pUv.x>.5){   // end wall with the washrooms (photo of block A): paint flaked off to the white coat, dark runs under the ledges, washed-out pink
       float how=mix(uCA.z,1.,step(distance(pW.xz,uCA.xy),40.)), far1=clamp(1.-fwidth(faceUV.x)*2.,0.,1.);
       float n1=pmsN(faceUV*vec2(1.7,2.1)+uSeed*3.), n2=pmsN(faceUV*vec2(6.5,7.5)+11.), n3=pmsN(faceUV*vec2(15.,17.)+3.);
@@ -340,9 +400,11 @@ float pPud = 0.;
   }
   if(uP.y>.5 || uP.z>.5){
     float fres=pow(1.-clamp(abs(dot(normalize(cameraPosition-pW),pN)),.0,1.),3.);
-    pEmit+=uFogCol*(.018+.133*fres);
+    float skyLine=smoothstep(-.12,.25,reflect(normalize(pW-cameraPosition),pN).y);
+    pEmit+=uFogCol*mix(vec3(.65,.72,.63),vec3(.91,.99,1.08),skyLine)*(.023+.182*fres)*(1.-.77*uLamp);
     float cell=pmsH3(vec3(floor((pW.x+pW.z)*.3),floor(pW.y/3.3),uSeed));
-    pEmit+=vec3(1.,.655,.325)*step(cell,uWindows*uShare)*uWindows*(uP.y>.5 ? .44 : .18);
+    vec3 lampTint=mix(vec3(1.,.61,.32),vec3(1.,.81,.54),cell);
+    pEmit+=lampTint*(.73+.42*cell)*step(cell,uWindows*uShare)*uWindows*(uP.y>.5 ? .47 : .21);
   }
 }
 #elif PMS_KIND == 1
@@ -494,7 +556,8 @@ float pPud = 0.;
     vec3 reflection=reflect(normalize(pW-cameraPosition),pN);
     float skyBand=smoothstep(-.08,.24,reflection.y+.065*(blade-.5));
     vec3 tint=mix(vec3(.37,.41,.32),vec3(.52,.72,.94),skyBand);
-    pEmit+=uFogCol*tint*panes*(.042+.17*skyShare)*(.55+.45*skyBand)*(1.-.75*uLamp);
+    float glassTone=.82+.35*pmsH3(cell+4.57);
+    pEmit+=uFogCol*tint*panes*(.055+.19*skyShare)*(.48+.57*skyBand)*glassTone*(1.-.84*uLamp);
     pRough=mix(.88,.19+.05*(1.-skyBand),glass*aa);
     c *= 1. - .45 * glass * smoothstep(.655, .715, wg.y) * aa * (1. - n3);
     glow = mix(.27, glass * roomL * mix(.75 + .25 * smoothstep(.4, .6, slat), mix(1., .82, blade), sa) + n3 * (.20 * side * (1. - sill) + .05 * (frame + cheek)), aa);   // a lit room also lights the cut through the wall
@@ -510,7 +573,8 @@ float pPud = 0.;
     lit = step(fract(pmsH3(vec3(5.3, room.yz)) + room.x * .618 + .3 * pmsH3(room + 5.3)), uWindows * uLit) * bay * (.72 + .4 * pmsH3(room + 9.1)) * (1. - .3 * cur);
     wc = mix(vec3(1., .66, .34), vec3(1., .76, .48), pmsH3(room + 3.7));
     // A lit room brightens the window reveal as well as the glass.
-    pEmit += wc * lit * (glow * .36 + .017 * (1.-panes) * uWindows);
+    float topLight=.89+.21*smoothstep(.25,.76,fv);
+    pEmit += wc * lit * (glow * .38*topLight + .02 * (1.-panes) * uWindows);
   } else pEmit += wc * lit * (.55 + .6 * pmsH3(cell + 9.1)) * glow * .45;
   if (gal > .5) {
     float lx = (abs(fract((u - 1.) * .5) - .5)) * 6.4, ly = (.92 - fv) * 3.6;
@@ -548,7 +612,9 @@ float pPud = 0.;
     float fa = clamp(1. - 2. * max(fwidth(s), fwidth(t)), 0., 1.);
     float course = smoothstep(0., .18, fract(s)) * (1. - .35 * smoothstep(.75, 1., fract(s)));
     float barrel = .82 + .18 * sin(fract(t) * 6.2832);
-    c *= mix(.92, course * barrel * 1.05, fa);
+    float glaze=pmsH(floor(vec2(s,t))+uSeed*13.7);
+    vec3 fired=mix(vec3(.88,.84,.81),vec3(1.13,1.10,1.04),glaze);
+    c*=mix(vec3(.92),course*barrel*1.05*fired,fa);
   }
   c *= .9 + .2 * pmsN(pW.xz * .5 + uSeed);
   c = mix(c, vec3(.07, .05, .035), smoothstep(.42, .75, pmsF(pW.xz * .1 + uSeed * 5.)) * .55 * pAge);
@@ -645,6 +711,7 @@ float pPud = 0.;
   if (uP.x > 0.) marks = max(pmsBand(v, -1., uP.x), pmsBand(v, 1. - uP.x, 2.));
   if (uP.y > 0.) marks = max(marks, pmsBand(abs(v - .5), -1., uP.y) * step(fract(u / uP.z), .5));
   marks *= mix(.55, smoothstep(.30, .52, pmsN(pW.xz * 1.2) * .6 + pmsN(pW.xz * 8.) * .4) * .88, fine);
+  c *= 1.-fine*(.07*wheel+.105*fill*(1.-core));
   c = mix(c, vec3(.62, .61, .56), marks);
   // Reuse the site's existing depression and wheel-track noise for rain.
   pPud = pWetF * smoothstep(.575, .695, wn + .045*wheel - .055*sand) * (1. - .44*marks);
@@ -754,7 +821,9 @@ float pPud = 0.;
 #endif
   c = mix(c, vec3(.252, .170, .080) * (.84 + .32 * pmsN(b * 1.9 + 4.)) * (1. + (gSoil.b - .5) * 1.7 * (.35 + .65 * gNear)), gBare);
   if (uP.z > .5) {
-    float wet = 1. - smoothstep(uP.w + .015, uP.w + .26, pW.y);
+    float lip=(pmsN(b*1.45)-.5)*.079;
+    float wet = 1. - smoothstep(uP.w + .015, uP.w + .27, pW.y+lip);
+    c*=mix(1.,.83+.26*pmsN(b*3.7),wet);
     c = mix(c, vec3(.035, .028, .018), wet); pRough = mix(.95, .4, wet);
   }
   diffuseColor.rgb = c;
@@ -808,7 +877,14 @@ float pPud = 0.;
   float patchTone = pmsN(pW.xz * .05);
   if (uP.x < .5) {
     // Broad olive-green colour variation still reads from above on phones without a reflection pass.
-    diffuseColor.rgb = mix(vec3(.026,.054,.047),vec3(.068,.095,.061),patchTone);
+    // Filter the existing map mask for a shallow olive margin at the bank.
+    vec2 bankUV=vec2(.5+pW.x/700.,.5-pW.z/1400.);
+    float body=textureLod(uBankMap,bankUV,3.6).b;
+    float shallows=1.-smoothstep(.39,.96,body);
+    vec3 deep=mix(vec3(.016,.051,.050),vec3(.041,.091,.078),patchTone);
+    diffuseColor.rgb=mix(deep,vec3(.115,.128,.069)*(.85+.3*patchTone),shallows*.79);
+    float wave=sin(pW.x*.84+pW.z*1.12+uTime*.64+patchTone*11.);
+    diffuseColor.rgb*=1.+(.035+.04*shallows)*wave;
     pRough = .105 + .055 * patchTone + .085 * uWet;
   } else {
     diffuseColor.rgb *= .85 + .3 * patchTone;
@@ -858,7 +934,11 @@ float pPud = 0.;
   base = mix(base, base * .62 + vec3(.215, .092, .072), chalk);
   vec3 c = base * (.92 + .15 * shHash) * mix(vec3(.88,.90,.92), vec3(1.10,1.13,1.12), macroVar);
   c *= mix(1., .86 + .20 * crest - .12 * trough, ribAA);
-  c *= 1. - .18 * lapLine * (1. - tiled);
+  float panelF=fract(uAcross/1.2), jointWidth=max(.002,fwidth(uAcross)/1.2);
+  float fold=(1.-smoothstep(.004,.013+jointWidth,min(panelF,1.-panelF)))*min(1.,.018/jointWidth);
+  c *= 1. - .22 * lapLine * (1. - tiled) - .19*fold;
+  c*=1.+.125*(macroVar-.5)+.055*(shHash-.5);
+  c+=vec3(.034,.020,.015)*red*smoothstep(.64,.89,macroVar)*(1.-streak);
   if (tiled > .5) { float cf = vDown / .37, cp = fract(cf), ca = clamp(1.2 - fwidth(cf) * 2.2, 0., 1.); c *= mix(1., .90 + .15 * cp - .34 * (1. - smoothstep(.02, .17, cp)), ca); }
   if (uP.w > 1.5) c = mix(c, vec3(.30, .075, .055), smoothstep(.52, .74, pmsF(vec2(uAcross * 1.5 + 3., vDown * .5))) * .55 * step(0., dot(cameraPosition - pW, fN)));
   c = mix(c, vec3(.13, .062, .045), streak * .34 * pAge);
@@ -1079,11 +1159,26 @@ if (uP.x > 1.5) { // v16 covered-walkway floor: trowelled cement, worn shiny alo
 #endif
 #ifdef PMS_SHADE
   pOcclusion = pmsShade();
+  #if PMS_KIND == 0
+    // Open-sided JP corridors get daylight reflected off the opposite wall.
+    if (uLit > 2.5) pOcclusion *= .64 + .36*uLamp;
+  #endif
   pWetF *= 1. - .96*pShelter;
   pPud *= 1. - pShelter;
   #if PMS_KIND == 5 || PMS_KIND == 19
     // Thin warm/cool sky sheen on wet roads; reflect the horizon most strongly at a low angle.
     if(pPud>.01) {
+      // A single expanding ring per wet cell, close to the viewer only.
+      float dropFade=1.-smoothstep(7.,23.,distance(cameraPosition,pW));
+      if(dropFade>0.){
+        vec2 uv=pW.xz*2.15;
+        float seed=pmsH(floor(uv));
+        vec2 center=vec2(.36+.28*seed,.38+.24*fract(seed*12.13));
+        float age=fract(uTime*1.68+seed*19.);
+        float rim=abs(length(fract(uv)-center)-.32*age);
+        float ring=(1.-smoothstep(.008,.047,rim))*(1.-age);
+        pEmit+=uFogCol*(ring*.128*dropFade*pPud);
+      }
       float skim = 1. - clamp(dot(pN,normalize(cameraPosition-pW)),0.,1.);
       pEmit += uFogCol*vec3(.75,.87,.94)*pPud*(.035+.28*skim*skim);
     }
@@ -1096,7 +1191,13 @@ pEmit += vec3(.02, .62, .50) * uSel * (.085 + .024 * sin(uTime * 2.));
 diffuseColor.rgb *= 1. - .38 * pWetF - .2 * pPud;
 #if PMS_KIND == 1
 // v13: walls darken a little where they meet the ground (bounce light is blocked there; no SSAO on phones)
-if (abs(pN.y) < .5) diffuseColor.rgb *= .74 + .26 * smoothstep(0., 1.4, pW.y);
+if (abs(pN.y) < .5) {
+  float splash=1.-smoothstep(0.,1.26,pW.y);
+  diffuseColor.rgb*=1.-splash*vec3(.27,.26,.24)*(1.+.18*uWet);
+#ifdef PMS_SHADE
+  pEmit+=diffuseColor.rgb*vec3(.045,.038,.032)*pOcclusion*(1.-uLamp);
+#endif
+}
 #endif
 `;
 
@@ -1172,7 +1273,11 @@ if (pN.y > .5) {
   float swell = (pmsN(q)-.5) * (1.-smoothstep(.25,1.65,span));
   float chop = (pmsN(r)-.5) * (1.-smoothstep(.06,.48,span));
   vec2 slope = vec2(-.6,.8)*swell + vec2(.87,.5)*chop*.78;
-  slope *= (uP.x < .5 ? .19 : .46) * (1. + .55*uWet);
+  if(uP.x<.5 && span<.32){
+    float ripple=(pmsN(wind*vec2(1.36,4.8)+vec2(.25,-.45)*t)-.5)*(1.-smoothstep(.035,.32,span));
+    slope+=vec2(-.24,.42)*ripple;
+  }
+  slope *= (uP.x < .5 ? .165 : .46) * (1. + .55*uWet);
   vec3 nw = normalize(vec3(slope.x, 1., slope.y));
   pWaterN = nw;
   normal = normalize((viewMatrix * vec4(nw, 0.)).xyz);
@@ -1240,7 +1345,7 @@ if (pN.y > .5) {
   // Sky at grazing angles. Keep the real mirror on desktop, fade to the sky on mobile.
   float grazing = 1. - clamp(dot(normalize(cameraPosition - pW), pWaterN), 0., 1.);
   outgoingLight = mix(outgoingLight, uFogCol * vec3(.60,.78,.94),
-    (.035 + .42 * grazing * grazing) * (1. - uMirrorOn));
+    (.046 + .58 * grazing * grazing) * (1. - uMirrorOn));
 }
 if (uMirrorOn > .001 && pN.y > .5) {
   vec4 rc = uMirrorMat * vec4(pW, 1.);

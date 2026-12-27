@@ -153,7 +153,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
       for (const [a, r, dir] of [[86, 24.6, 1], [48, 24.6, 1], [150, 16.8, -1], [75, 16.8, -1]]) kit.door(at(a, r), [dir * Math.cos(a * RAD), dir * Math.sin(a * RAD)]);
       O = RING;
     }
-    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w, jp && k === JP && w.r0 < 106, levels);
+    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w, k === JP && w.r0 < 106 && jp, levels);
     if (k === LIB) buildLibrary(kit, LIBRARY);
     if (k === LIB) buildYards(kit);
     if (k === JP) buildJPNorthEnd(kit, M, louvre, makeCanvasTex, patch, K);
@@ -371,7 +371,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
   // ribs: a white upright at every bay from the ground to the eaves (photos of the curved blocks)
   // style 'slim': one narrow window in every bay; 'end': end wall with one row of windows near its first end (photo of JTMK)
   // gal = depth of the open gallery in front of the wall: it gets lamps under every ceiling, two bays apart, and the shader their light
-  const wall = (pts, side, top, fl, sh, style, gal = 0, ribs = false, openGround = false) => {
+  const wall = (pts, side, top, fl, sh, style, gal = 0, ribs = false, openGround = false, muralWindows = false) => {
     const slim = style === 'slim', end = style === 'end';
     if (slim) style = 'win';
     if (end) {                                                                     // cut into bays, so that only one of them carries windows
@@ -416,7 +416,12 @@ export function makeKit(B, M, wallMat, ringRoof) {
         const P = (s, y) => [g.p[0] + (g.q[0] - g.p[0]) * s / g.d, y, g.p[1] + (g.q[1] - g.p[1]) * s / g.d], U = (s) => g.ua + (g.ub - g.ua) * s / g.d;
         const put = (a, b, f0, f1, win) => quad(wallMat, [P(a, f0 * sh), P(b, f0 * sh), P(b, f1 * sh), P(a, f1 * sh)], g.out,
           win ? [[U(a), g.V - f0], [U(b), g.V - f0], [U(b), g.V - f1], [U(a), g.V - f1]] : [[0, 1 - f0], [0, 1 - f0], [0, 1 - f1], [0, 1 - f1]]);
-        if (openGround) { put(0, g.d, 1, fl, g.win); continue; }
+        if (openGround) {
+          // The first gallery above the JP mural now has Blender frames and doors.
+          if (muralWindows) put(0, g.d, 1, 2, false);
+          put(0, g.d, muralWindows ? 2 : 1, fl, g.win);
+          continue;
+        }
         const b0 = Math.floor(g.s / bay + 1e-6), b1 = Math.ceil((g.s + g.d) / bay - 1e-6) - 1;
         let hit = false;
         if (g.win && at.length) for (let b = b0; b <= b1; b++) hit ||= cut(b);
@@ -515,7 +520,7 @@ function buildWing(kit, w, jpCourt = false, levels = false) {
   const { M, B } = kit, H = heightOf(w), h = w.fl * w.sh;
   const top = (x, z) => H((Math.atan2(z - O.z, x - O.x) / RAD + 360) % 360, Math.hypot(x - O.x, z - O.z));
   const ri = w.inn === 'gal' ? w.r0 + GAL : w.r0, ro = w.out === 'gal' ? w.r1 - GAL : w.r1;
-  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : w.slim ? 'slim' : 'win', w.inn === 'gal' ? GAL : 0, w.inn === 'win', jpCourt && w.inn === 'gal');
+  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : w.slim ? 'slim' : 'win', w.inn === 'gal' ? GAL : 0, w.inn === 'win', jpCourt && w.inn === 'gal', jpCourt?.jpMuralWindows && w.r0 === 91);
   if (w.out) kit.wall(arc(w.a0, w.a1, ro), 1, top, w.fl, w.sh, w.out === 'blank' ? 'blank' : 'win', w.out === 'gal' ? GAL : 0, w.out === 'win', jpCourt && w.out === 'gal');
   const cut = [ri, ...(w.roof === 'duo' ? [(w.r0 + w.r1) / 2] : []), ro];
   // The video shows open stairs, not closed rooms across the JP courts.

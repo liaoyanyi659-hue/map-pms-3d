@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b7568">
-<link rel="icon" href="data:,"><title>PMS 3D 校园地图 V18（非官方）</title>
+<link rel="icon" href="data:,"><title>PMS 3D 校园地图 V19（非官方）</title>
 <style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#8fa7c0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
@@ -267,11 +267,13 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
 @media(max-width:899px){#rail{max-width:calc(100vw - 24px)}#compare img{max-height:20dvh}#compare .model-info{font-size:12px;line-height:1.4;margin:4px 0;padding:6px 9px}#compare .index{font-size:11px}#sheet-scene{max-height:51dvh}#shots button{width:84px}}
 @media(max-height:710px){#compare img{max-height:29dvh}#compare .model-info{font-size:12px;padding:5px}#compare h2{margin-bottom:4px}}
 @media(max-width:899px) and (max-height:710px){#compare img{max-height:15dvh}#compare .model-info{display:none}}
-#resumeRoute{display:none;position:fixed;z-index:6;bottom:calc(45px + var(--safe-b));left:50%;transform:translateX(-50%);border-radius:18px;background:var(--accent);color:white;box-shadow:var(--shadow);padding:12px 22px}
-body.routing:not(.sheet-open) #resumeRoute{display:flex}
+#routeReturn{display:none;position:fixed;z-index:6;bottom:calc(45px + var(--safe-b));left:50%;transform:translateX(-50%);border-radius:16px;box-shadow:var(--shadow);background:var(--bg);padding:4px;gap:4px}
+#resumeRoute{background:#08796b;color:white;border-radius:12px;padding:0 14px;font-size:14px;font-weight:650;white-space:nowrap}
+#dismissRoute{width:42px;height:44px;color:var(--fg);border-radius:12px}
+body.routing:not(.sheet-open) #routeReturn{display:flex}
 @media(min-width:900px) and (max-width:1190px){#rail{max-width:calc(100vw - 360px)}#tour{flex:none}#shots button{width:90px}}
 @media(max-width:359px){#finder:after{display:none}#finder{justify-content:center}#directions{font-size:11px}}
-/* V18: keep the route and destination in view while editing or previewing. */
+/* V19: keep the route and destination in view while editing or previewing. */
 #mobileNav,#routeHead{display:none}
 #cardBody .actions{position:sticky;top:-20px;z-index:1;background:white;padding:9px 0;margin:0 0 8px;border-bottom:1px solid #e3eded}
 .actions button{font-size:13px;padding:8px;line-height:1.25}
@@ -434,6 +436,112 @@ body.live #routeShare{display:none}
 @media(max-width:390px){#cardBody .actions:has([data-act=to]){display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
  #cardBody .actions:has([data-act=to]) button{width:auto;grid-column:span 2}
  #cardBody .actions :is([data-act=from],[data-act=to]){grid-column:span 3!important}}
+/* V19 - calm controls, quick return to familiar places and routes. */
+#recentPlaces{margin-top:5px;flex:none}
+#recentPlaces>div{display:flex;align-items:center;gap:6px;overflow:auto;scrollbar-width:none}
+#recentPlaces>div:first-child{justify-content:space-between;font-size:13px}
+#recentPlaces button{min-height:38px;flex:none;padding:3px 10px;border-radius:12px;color:var(--accent);font-size:13px;font-weight:600}
+#recentPlaces>div+div button,.access-note{background:#e9f6f2;color:#115d52}
+#recentPlaces>div:first-child button{color:var(--muted);font-size:12px}
+.saved-routes{overflow:auto;max-height:190px;flex:none;margin:.4rem 0 .6rem}
+.saved-routes .grp{margin-bottom:4px;color:var(--muted);font-size:12px;font-weight:700}
+.saved-routes>div:not(.grp){display:flex;align-items:center;gap:4px;margin:4px 0;background:var(--bg2);border-radius:14px}
+.saved-routes button{min-height:44px;min-width:44px;border-radius:14px}
+.saved-routes button:first-child{padding:9px 11px;justify-content:flex-start;text-align:left;font-size:13px;line-height:1.4;font-weight:650;flex:1;gap:10px}
+.saved-routes button svg{flex:none;color:var(--accent)}
+.saved-routes button:last-child svg{color:var(--muted)}
+.saved-routes small{display:block;color:var(--muted);font-weight:450;font-size:12px}
+#routeSaved{max-height:136px}
+#tripExtras{display:flex;gap:8px;margin-top:9px}
+#tripExtras button{flex:1;min-height:42px;line-height:1.2;font-size:13px;border-radius:12px;padding:6px 8px;font-weight:600}
+#tripExtras svg{flex:none}
+#tripExtras #saveRoute[aria-pressed=true]{color:var(--accent);background:#dff4ee}
+#saveRoute[aria-pressed=true] svg{fill:currentColor}
+.access-note,.rain-note{font-size:13px;line-height:1.48;font-weight:500;margin:9px 0 3px;padding:8px 11px;border-radius:10px;overflow-wrap:anywhere}
+.rain-note{color:#79521e;background:#fff0d5}
+body.live :is(#tripExtras,#endNote,#routeSaved),#moreTools{display:none}
+#miniLevel{position:absolute;left:6px;bottom:6px;padding:4px 8px;background:#084d47;color:white;border-radius:9px;font-size:12px;font-weight:650;pointer-events:none}
+#walkNearby{position:fixed;left:var(--edge);top:calc(98px + var(--safe-t));pointer-events:none;color:white;background:#10342edb;border-radius:14px;padding:8px 12px;max-width:60vw;font-size:13px;box-shadow:0 2px 12px #0002}
+@media(max-width:899px){#walkNearby{top:calc(133px + var(--safe-t));max-width:calc(100vw - 180px)}}
+#walkNearby small{display:block;font-size:12px;color:#beebe0}
+#walkNearby span{display:inline-block;color:#d4f4ba;margin-right:7px;font-size:18px;line-height:1}
+#walkBar button{min-height:38px}
+#tools .stack button{border-color:#95aaa62b}
+#loading .bar{height:6px}
+#loading .box{letter-spacing:.01em}
+.sheet{box-shadow:0 9px 32px #082d3730,0 1px 6px #082d3714}
+#placeList button{min-height:54px}
+#sheet-sky .toggles label{min-height:36px;align-items:center}
+#sheet-sky .toggles input{accent-color:#0a8674}
+#sheet-route #routeResult b{font-variant-numeric:tabular-nums}
+@media(max-width:899px){
+ #moreTools{display:inline-flex;background:var(--bg);border-radius:15px;box-shadow:var(--shadow);font-size:19px;letter-spacing:.08em}
+ #tools:not(.expanded) :is(#overview,#btnView,.zoomTools){display:none}
+ #tools.expanded #moreTools{background:#0b7569;color:white}
+ .sheet-open:not(.routing) #tools{display:none}
+ #tools #btnLocate{border-top:1px solid #95aaa630}
+ #mobileNav button#mobileRoute{background:none;color:#365451}
+ #mobileNav button#mobileHome{background:#08796b;color:white}
+ body.tour-open #mobileNav #mobileHome{background:none;color:var(--muted)}
+ #sheet-route.summary #tripExtras{margin-top:5px}
+ #sheet-route.summary #tripExtras button{font-size:12.5px;min-height:40px}
+ #sheet-route.summary #endNote{font-size:12.5px;padding:6px 9px}
+ #sheet-route.summary{max-height:min(61dvh,100dvh - 84px - var(--safe-t))}
+ #sheet-list .saved-routes{max-height:23dvh}
+ #sheet-list:has(#listSaved:not([hidden])) #placeList{min-height:55px}
+ #filters button{min-width:46px}
+ #walkBar{border-radius:18px}
+ #walkSpots{mask-image:linear-gradient(90deg,black 94%,transparent);padding-right:9px}
+ #walkBar #walkExitBtn{min-height:40px}
+}
+@media(max-height:570px){
+ #recentPlaces{display:none}
+ #tools.expanded #overview{display:none}
+ #sheet-route.summary #endNote{display:none}
+ #sheet-route.summary #tripExtras{margin-top:2px}
+ #walkNearby{display:none}
+}
+body.night-ui{color-scheme:dark;--bg:#142a30;--bg2:#203c42;--fg:#f0f6f5;--muted:#b0c6c7;--accent:#81dfc9;--shadow:0 4px 19px #020b1080;color:var(--fg)}
+body.night-ui :is(#mobileNav,#langBtn,#routeShare,#locationBar,.actions,.lbl,#cardBody .actions,#shareDialog,#liveHud,#shortcuts button){background:var(--bg);color:var(--fg);border-color:#486266}
+body.night-ui :is(button.ghost,.seg,#search,#finder,.sheet .close,#guideHome,#routeFilter,#sheet-route select,#guideHome select,#guideStops select,#liveHud .ghost,.chip,.sheet select,kbd,#routeToggle,#moreTools){background:var(--bg2);border-color:#38555c;color:var(--fg)}
+body.night-ui :is(#mobileNav button,#mobileNav #mobileRoute,#placeList .nm,#routeResult,#shortFrom,#shortTo,.route-legend,#progressText,#sheet-card .title,#sheet-card .sub,#compare h2,.sheet h2,.guide-item,.guide-row,.sheet label){color:var(--fg)}
+body.night-ui :is(.primary,#directions,#mobileNav #mobileHome,#tools.expanded #moreTools){color:#fff;background:#08796b}
+body.night-ui :is(#filters .on,.seg button.on,.route-alt,#routeResult .route-alt,.route-alt button,#tripExtras #saveRoute[aria-pressed=true],#recentPlaces>div+div button,.access-note,.heart.active,#mobileNav button[aria-expanded=true],#guideStops button.ghost,.chip.cat,#btnLiveTime){color:#a0ead5;background:#215047;border-color:#326459}
+body.night-ui :is(button:hover,#placeList button:hover,.lbl.sel){background:#28534e;color:#e3fff6}
+body.night-ui :is(.sheet p.muted,.ms,.sheet .grp,.muted,#placeList .grp,#placeList .ms,.sheet small,.sheet .guide-help){color:var(--muted)}
+body.night-ui :is(#miniWrap b,#fold){color:#143433}
+body.night-ui .rain-note{color:#ffe1aa;background:#664824}
+body.night-ui #miniWrap{border-color:var(--bg)}
+body.night-ui #routeResult b{color:var(--accent)}
+body.night-ui #guideStops .guideStop{border-color:#324950}
+body.night-ui #guideStops :is(.guideStop,.guideRow) button:last-child{background:#215047;color:#a0ead5}
+#filters{mask-image:linear-gradient(90deg,#000 96%,transparent)}
+#filters button:last-child{margin-right:10px}
+#sheet-list .grp{letter-spacing:normal}
+body.night-ui :is(#routeResult .small,#routeResult .exposure,#sheet-route #legCov,#sheet-route #legOpen){color:#b9d0cf}
+body.night-ui :is(#routeResult .exposure,#guideHome p,#guideHome label,#guideSearch,#locationBar button,#sheet-card p,#sheet-card .ms,#sheet-card .model-info,#sheet-scene .model-info,#sheet-sky h2,#sheet-list h2){color:#c6dfde}
+body.night-ui input::placeholder{color:#b9cecf;opacity:1}
+body.night-ui :is(#shareURL,#cardBody .model-info,#sheet-scene .model-info,#guideSearch){color:var(--fg);background:var(--bg2)}
+body.night-ui #cardBody .model-info strong{color:var(--accent)}
+body.night-ui #filters button.on{color:#adf6df}
+#filters,#sheet-list>h2,#sheet-list>input{flex:none}
+#sheet-list{overflow-y:auto}
+#sheet-list:has(#listSaved:not([hidden])) #listSaved{max-height:19dvh}
+#sheet-list #placeList:not(:empty){min-height:85px}
+#sheet-list #placeList:empty{display:none}
+@media(max-width:899px){
+ body.sheet-open #tools{display:none}
+ body.routing #miniWrap{bottom:calc(115px + var(--safe-b))}
+ body.routing:not(.sheet-open) #tools{bottom:calc(115px + var(--safe-b))}
+ body.routing:not(.sheet-open) #unfold{bottom:calc(115px + var(--safe-b))}
+ body.routing #routeReturn{bottom:calc(31px + var(--safe-b))}
+ body.routing.sheet-open :is(#miniWrap,#unfold){display:none}
+ #finder:after{display:inline}
+ #sheet-list:has(#listSaved:not([hidden])) #placeList:empty{display:none}
+}
+@media(max-height:590px){#sheet-list #placeList{flex:none;overflow:visible}}
+@media(max-width:520px){body.walking #toast{top:calc(184px + var(--safe-t));pointer-events:none}}
+body.night-ui :is(#placeList button,.place,.sheet h3,.guide-row){border-color:#365157}
 </style>
 <!-- Three.js license
 The MIT License
@@ -482,9 +590,10 @@ THE SOFTWARE.
 <div id="tools">
  <button id="btnCompass" title="朝北" aria-label="朝北"><svg viewBox="0 0 40 40" id="needle" width="38" height="38"><path fill="#e46442" d="M20 3l7 20-7-4-7 4Z"/><path fill="#869598" d="M20 36l7-13-7-4-7 4Z"/></svg></button>
  <div class="stack"><button id="btnWalk" title="第一人称地面漫游" aria-label="第一人称地面漫游"><i data-icon="walk"></i></button><button id="btnView" title="切换俯视和 3D" aria-label="切换俯视">俯视</button><button id="overview" title="全校总览" aria-label="全校总览"><i data-icon="home"></i></button><button id="btnLocate" title="我的位置" aria-label="我的位置"><i data-icon="locate"></i></button></div>
- <div class="stack"><button id="plus" aria-label="放大"><i data-icon="plus"></i></button><button id="minus" aria-label="缩小"><i data-icon="minus"></i></button></div>
+ <div class="stack zoomTools" id="zoomTools"><button id="plus" aria-label="放大"><i data-icon="plus"></i></button><button id="minus" aria-label="缩小"><i data-icon="minus"></i></button></div>
+ <button id="moreTools" aria-label="常用工具" aria-controls="overview btnView zoomTools" aria-expanded="false">•••</button>
 </div>
-<div id="miniWrap"><canvas id="mini" width="320" height="408" aria-label="点选小地图移动视角"></canvas><b>N</b><button id="fold" title="折叠小地图" aria-label="折叠小地图"><i data-icon="minus"></i></button></div>
+<div id="miniWrap"><span id="miniLevel" hidden></span><canvas id="mini" width="320" height="408" aria-label="点选小地图移动视角"></canvas><b>N</b><button id="fold" title="折叠小地图" aria-label="折叠小地图"><i data-icon="minus"></i></button></div>
 <button id="unfold" hidden aria-label="展开小地图" title="展开小地图"><i data-icon="map"></i></button>
 <div id="shortcuts">
  <button id="freshGuide"><i data-icon="academic"></i>新生指南</button>
@@ -493,7 +602,7 @@ THE SOFTWARE.
  <button id="recenter"><i data-icon="locate"></i><span></span></button>
  <button id="stopGPS">停止定位</button>
 </div>
-<button id="resumeRoute">查看路线</button>
+<div id="routeReturn"><button id="resumeRoute">查看路线</button><button id="dismissRoute" aria-label="清除路线"><i data-icon="close"></i></button></div>
 <section id="rail" aria-label="校园实景导览"><button id="tour" title="开始实景导览"><i data-icon="play"></i>实景导览</button><div id="shots"></div></section>
 <nav id="mobileNav" aria-label="地图工具">
  <button id="mobileHome"><i data-icon="map"></i>地图</button>
@@ -517,7 +626,9 @@ THE SOFTWARE.
   <button class="close" aria-label="关闭">✕</button>
   <h2>校园地点</h2>
   <input id="search" type="search" placeholder="图书馆、Blok A、JTMK、楼号…" aria-label="搜索校园地点" autocomplete="off">
-  <div id="filters"></div><div id="placeList"></div>
+  <div id="filters"></div>
+  <div id="recentPlaces" hidden></div><div class="saved-routes" id="listSaved" hidden></div>
+  <div id="placeList"></div>
 </section>
 
 <section id="sheet-guide" class="sheet">
@@ -549,6 +660,7 @@ THE SOFTWARE.
     <button id="routeClear" class="ghost">清除</button>
   </div>
   </div>
+  <div id="routeSaved" class="saved-routes" hidden></div>
   <div id="routeResult" class="muted" role="status">沿校园道路和有盖走廊计算最短步行路线（按 4.8 km/h）。</div>
   <div id="journey" hidden>
    <div id="liveHud" hidden>
@@ -560,6 +672,8 @@ THE SOFTWARE.
    <div id="meter"><div></div></div>
    <div class="route-legend"><span><i style="background:#08a878"></i><b id="legCov" style="font-weight:500">有盖走廊 / 楼内</b></span><span><i style="background:#1868ff"></i><b id="legOpen" style="font-weight:500">露天道路</b></span></div>
    <div class="row" id="previewActions"><button id="startLive" class="primary"><i data-icon="locate"></i>开始导航</button><button class="ghost" id="routeStart">起点</button><button class="ghost" id="ride">沿途预览</button><button class="ghost" id="routeEnd">终点</button></div>
+   <div id="tripExtras"><button class="ghost" id="walkEnd"><i data-icon="walk"></i>终点漫游</button><button class="ghost" id="saveRoute"></button></div>
+   <div class="access-note" id="endNote" hidden></div>
    <input type="range" min="0" max="1000" value="0" id="scrub" aria-label="沿路线移动镜头">
    <div class="row"><button class="ghost" id="routeFit" style="flex:1">查看整条路线</button><button class="ghost" id="routeCopy" style="flex:1">复制路线链接</button></div>
   </div>
@@ -577,6 +691,8 @@ THE SOFTWARE.
   <div class="toggles">
     <label><input type="checkbox" id="tLife" checked> 生活细节（车、人、椰树）</label>
     <label><input type="checkbox" id="tTrees" checked> 树木</label>
+    <label><input type="checkbox" id="tBob" checked> 步行起伏</label>
+    <label><input type="checkbox" id="tDark" checked> 跟随夜景使用深色界面</label>
     <label><input type="checkbox" id="tLabels" checked> 地点标签</label>
     <label><input type="checkbox" id="tReal" checked> 照片配色（关掉＝按用途着色）</label>
   </div>
@@ -595,6 +711,7 @@ THE SOFTWARE.
 
 <div id="photoViewer" hidden><span id="pvCount" hidden></span><button id="pvPrev" class="pv-nav" aria-label="上一张" hidden>‹</button><img alt=""><p></p><button id="pvNext" class="pv-nav" aria-label="下一张" hidden>›</button><button class="close" aria-label="关闭">✕</button></div>
 <div id="walkHud" hidden>
+ <div id="walkNearby" hidden></div>
  <div id="jpFloors" role="group" hidden><span>JP</span><button type="button"></button><button type="button"></button><button type="button"></button></div>
  <div id="walkHint">WASD / 方向键移动 · 拖拽环视 · Shift 加速 · 点小地图瞬移 · Esc 退出</div>
  <div id="walkStick" role="application" aria-label="步行摇杆"></div>
@@ -608,7 +725,7 @@ THE SOFTWARE.
  <div id="walkBar"><div id="walkSpots"></div><button type="button" id="walkExitBtn">退出漫游</button></div>
 </div>
 <div id="toast" role="status" hidden></div>
-<button id="aboutLink">非官方示意 · V18</button>
+<button id="aboutLink">非官方示意 · V19</button>
 
 <dialog id="shareDialog" aria-labelledby="shareTitle" aria-describedby="shareNote">
  <button id="shareClose" aria-label="关闭" autofocus>✕</button>
@@ -636,10 +753,10 @@ THE SOFTWARE.
 <script type="importmap">
 {
   "imports": {
-    "pms/app.js": "./pms/app.js?v=18stairs",
+    "pms/app.js": "./pms/app.js?v=19campus",
     "pms/icons.js": "./pms/icons.js?v=18",
     "pms/path.js": "./pms/path.js?v=18a",
-    "pms/shaders.js": "./pms/shaders.js?v=18",
+    "pms/shaders.js": "./pms/shaders.js?v=19campus",
     "pms/surface.js": "./pms/surface.js?v=18",
     "pms/vendor/three/build/three.core.js": "./pms/vendor/three/build/three.core.js",
     "pms/vendor/three/build/three.module.js": "./pms/vendor/three/build/three.module.js",
@@ -649,22 +766,22 @@ THE SOFTWARE.
     "pms/vendor/three/examples/jsm/loaders/GLTFLoader.js": "./pms/vendor/three/examples/jsm/loaders/GLTFLoader.js",
     "pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js": "./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
     "pms/vendor/three/examples/jsm/utils/SkeletonUtils.js": "./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js",
-    "pms/v16_scene.js": "./pms/v16_scene.js?v=18stairs",
-    "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=18stairs", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=way1", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=18jp3", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
-    "pms/i18n.js": "./pms/i18n.js?v=18stairs", "pms/i18n_text.js": "./pms/i18n_text.js?v=18stairs",
-    "pms/walk.js": "./pms/walk.js?v=18stairs",
+    "pms/v16_scene.js": "./pms/v16_scene.js?v=19campus",
+    "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=19campus", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=way1", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=19campus", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
+    "pms/i18n.js": "./pms/i18n.js?v=19campus", "pms/i18n_text.js": "./pms/i18n_text.js?v=19campus",
+    "pms/walk.js": "./pms/walk.js?v=19campus",
     "pms/collide.js": "./pms/collide.js?v=lawn2"
   }
 }
 </script>
 <template id="assets3d">
 <link rel="modulepreload" href="./pms/path.js?v=18a">
-<link rel="modulepreload" href="./pms/i18n.js?v=18stairs">
-<link rel="modulepreload" href="./pms/i18n_text.js?v=18stairs">
-<link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=18stairs">
-<link rel="modulepreload" href="./pms/app.js?v=18stairs">
+<link rel="modulepreload" href="./pms/i18n.js?v=19campus">
+<link rel="modulepreload" href="./pms/i18n_text.js?v=19campus">
+<link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=19campus">
+<link rel="modulepreload" href="./pms/app.js?v=19campus">
 <link rel="modulepreload" href="./pms/icons.js?v=18">
-<link rel="modulepreload" href="./pms/shaders.js?v=18">
+<link rel="modulepreload" href="./pms/shaders.js?v=19campus">
 <link rel="modulepreload" href="./pms/surface.js?v=18">
 <link rel="modulepreload" href="./pms/vendor/three/build/three.core.js">
 <link rel="modulepreload" href="./pms/vendor/three/build/three.module.js">
@@ -674,9 +791,9 @@ THE SOFTWARE.
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/loaders/GLTFLoader.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js">
-<link rel="modulepreload" href="./pms/v16_scene.js?v=18stairs">
+<link rel="modulepreload" href="./pms/v16_scene.js?v=19campus">
 <link rel="modulepreload" href="./pms/v16_props.js?v=night1">
-<link rel="modulepreload" href="./pms/v16_ring.js?v=18stairs">
+<link rel="modulepreload" href="./pms/v16_ring.js?v=19campus">
 <link rel="modulepreload" href="./pms/v16_quarters.js?v=tree1">
 <link rel="modulepreload" href="./pms/v16_pool.js?v=all1">
 <link rel="modulepreload" href="./pms/v16_jph.js?v=way1">
@@ -688,14 +805,14 @@ THE SOFTWARE.
 <link rel="modulepreload" href="./pms/v16_jkm.js?v=tree1">
 <link rel="modulepreload" href="./pms/v16_hostels.js?v=way1">
 <link rel="modulepreload" href="./pms/v16_kamsis.js?v=tree1">
-<link rel="modulepreload" href="./pms/v16_jrkv.js?v=18jp3">
+<link rel="modulepreload" href="./pms/v16_jrkv.js?v=19campus">
 <link rel="modulepreload" href="./pms/v16_pi.js?v=fill1">
-<link rel="modulepreload" href="./pms/walk.js?v=18stairs">
+<link rel="modulepreload" href="./pms/walk.js?v=19campus">
 <link rel="modulepreload" href="./pms/collide.js?v=lawn2">
 <link rel="preload" as="fetch" crossorigin href="./data/campus.glb">
 <link rel="preload" as="fetch" crossorigin href="./data/protos.glb?v=5">
 <link rel="preload" as="fetch" crossorigin href="./data/instances.bin?v=2">
-<link rel="preload" as="fetch" crossorigin href="./data/hep.glb?v=stairs">
+<link rel="preload" as="fetch" crossorigin href="./data/hep.glb?v=19campus">
 <link rel="preload" as="fetch" crossorigin href="./data/kamsis.glb">
 <link rel="preload" as="fetch" crossorigin href="./vendor/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js">
 <link rel="preload" as="fetch" crossorigin href="./vendor/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm">

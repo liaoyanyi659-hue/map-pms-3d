@@ -31,7 +31,7 @@ export const STR = {
     compareLbl: '实景对照', tapZoom: '点击照片放大', modelDetail: '建模细节',
     toHere: '到这里去', fromHere: '从这里出发',
     openNow: '营业 / 开放中', closedNow: '当前非营业时间',
-    aboutBtn: '非官方示意 · V18',
+    aboutBtn: '非官方示意 · V19',
     topView: '俯视', view3d: '3D',
     walkTitle: '第一人称地面漫游',
     walkExit: '退出漫游',
@@ -94,7 +94,7 @@ export const STR = {
     compareLbl: 'REAL PHOTO', tapZoom: 'Tap photo to zoom', modelDetail: '3D Model Notes',
     toHere: 'Directions Here', fromHere: 'Start From Here',
     openNow: 'Open now', closedNow: 'Closed now',
-    aboutBtn: 'Unofficial · V18',
+    aboutBtn: 'Unofficial · V19',
     topView: 'Top', view3d: '3D',
     walkTitle: 'First-Person Ground Walk',
     walkExit: 'Exit Walk',
@@ -157,7 +157,7 @@ export const STR = {
     compareLbl: 'FOTO SEBENAR', tapZoom: 'Ketik foto untuk zum', modelDetail: 'Butiran Model',
     toHere: 'Pergi ke Sini', fromHere: 'Mula dari Sini',
     openNow: 'Dibuka sekarang', closedNow: 'Tutup sekarang',
-    aboutBtn: 'Tidak rasmi · V18',
+    aboutBtn: 'Tidak rasmi · V19',
     topView: 'Atas', view3d: '3D',
     walkTitle: 'Mod Jalan Kaki Aras Tanah',
     walkExit: 'Keluar Mod Jalan',
@@ -207,7 +207,7 @@ export const PIN_LABELS = {
   cafe_koi: { zh: 'Cafe Koi', en: 'Cafe Koi', ms: 'Cafe Koi' },
   parcel: { zh: 'Bizz Mall', en: 'Bizz Mall', ms: 'Bizz Mall' },
   bizz_mall: { zh: 'Bizz Mall', en: 'Bizz Mall', ms: 'Bizz Mall' },
-  dobi_bizz: { zh: 'Bizz Mall', en: 'Bizz Mall', ms: 'Bizz Mall' },
+  dobi_bizz: { zh: 'Coop Dobi', en: 'Coop Dobi', ms: 'Coop Dobi' },
   cafeteria: { zh: '食堂', en: 'Cafeteria', ms: 'Kafeteria' },
   cafe_siber: { zh: '学生事务处', en: 'Student Affairs (HEP)', ms: 'HEP' },
   hep: { zh: '学生事务处', en: 'Student Affairs (HEP)', ms: 'HEP' },
@@ -272,7 +272,8 @@ export const SEARCH_ALIASES = {
   pool: 'swimming pool kolam renang swim 游泳 泳池',
   coop_mart: 'koop mini mart kedai koperasi shop store convenience 便利店 小卖部',
   parcel: 'bizz mall pos courier delivery 包裹 快递',
-  dobi_bizz: 'laundry dobi wash 洗衣',
+  jp_jpa_jmsk: 'jp 内院 jp courtyard laman jp perdagangan jpa jmsk 商科 商学',
+  dobi_bizz: 'laundry dobi wash 洗衣 coop dobi dobi coop dobi bizz',
   dobi_kamsis: 'laundry dobi wash 洗衣',
   sukan: 'sports complex stadium gym kompleks sukan 体育',
   track: 'running track field padang football stadium 田径 操场',
@@ -294,7 +295,10 @@ export const canon2 = v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'
 export const canon = s=>canon2(s).replace(/\bblock(?=\s|[a-d1-6]\b)/g,'blok').replace(/ /g,'');
 export function campusSearchTerms(scene,id,key,tr) {
   const p=scene.places[id],o=scene.objects[key],name=p?.name||o?.label||'';
-  return [p?.ms,o?.label_ms,o?.number,o?.roof_id,key,id,SEARCH_ALIASES[id||key],
+  const block=o?.function==='hostel' && o.label.match(/宿舍\s*([A-D1-6])\s*座/i)?.[1];
+  const variants=block ? ['blok','block','kamsis','asrama','dorm','hostel','宿舍',
+    /[A-D]/i.test(block)?'asrama lelaki':'asrama perempuan'].map(word=>word+' '+block) : [];
+  return [p?.ms,...variants,o?.label_ms,o?.number,o?.roof_id,key,id,SEARCH_ALIASES[id||key],
     o?.function==='hostel' && 'asrama hostel 宿舍 kamsis',
     ...LANGS.flatMap(l=>[tr(name,l),pinLabel(id,key,l,''),o?.number&&tr('建筑 {0}',l,o.number)])]
     .filter(Boolean).map(canon);

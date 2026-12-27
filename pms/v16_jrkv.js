@@ -144,7 +144,7 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
       let seed = 452;
       for (let i = 0; i < tile.data.length; i += 4) {
         seed = seed * 16807 % 2147483647;
-        const v = 94 + 161 * Math.sqrt(seed / 2147483647);
+        const v = 121 + 134 * Math.sqrt(seed / 2147483647);
         tile.data[i] = tile.data[i+1] = tile.data[i+2] = v;
         tile.data[i+3] = 255;
       }
@@ -160,7 +160,7 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
   const std = (o, spec) => { const m = new THREE.MeshStandardMaterial(o); patch(m, spec); return m; };
-  const paint = std({ vertexColors: true, roughness: 0.82 }, { kind: K.GENERIC, s: 'render', lit: light ? 1 : 0 });
+  const paint = std({ vertexColors: true, roughness: 0.82 }, { kind: K.GENERIC, s: 'render', lit: jpCourt ? 3 : light ? 1 : 0 });
   const pane = std({ color: 0x1d2b33, roughness: 0.14, metalness: 0.1, emissive: new THREE.Color(0x8a5a24), emissiveIntensity: 0 }, { kind: K.GENERIC, lit: light ? 2 : 0 });   // big panes: a soft warm light at night
   if (jpCourt) {
     pane.color.setHex(0xffffff);
@@ -170,6 +170,9 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
   const mats = { Roof: roof, RoofUnder: M.roofUnder, Glass: pane, Paver: std({ color: 0xa39c91, map, roughness: 0.88 }, { kind: K.GENERIC }), PaverRed: std({ color: 0xb8685f, map, roughness: 0.88 }, { kind: K.GENERIC }) };
   const ground = jpCourt ? std({ vertexColors: true, map, roughness: .98 }, { kind: K.GENERIC }) : null;
   if (ground) mats.JP_Gravel = mats.JP_Moss = ground;
+  // JP shares a single painted surface shader. The integer part of uv.y
+  // identifies the finish, the fractional part stores half the existing light.
+  const finish = { JP_Floor: 1, JP_Return: 2, JP_Ledge: 3, JP_Rail: 4, JP_Brass: 4, JP_Lamp: 5 };
   const bins = new Map(), v = new THREE.Vector3(), a = new THREE.Vector3(), nm = new THREE.Matrix3(), c = new THREE.Color();
   court.updateMatrixWorld(true);
   court.traverse((o) => {
@@ -178,8 +181,9 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
     // JP stores short-range occlusion in U. Expand into the existing colour
     // buffer before replacing UVs with the campus lighting coordinates.
     const contact = jpCourt && o.geometry.attributes.uv;
-    const fine = jpCourt && (name === 'JP_Rail' || name === 'JP_Tube');
-    const uv = /Paver/.test(name) ? 1 / 1.35 : 0.25; c.copy(o.material.color); nm.getNormalMatrix(o.matrixWorld);
+    const fine = jpCourt && /^JP_(Rail|Tube|Wire|Blade|Brass|Lamp|Leaf|Grout)$/.test(name);
+    const coating = jpCourt ? finish[name] || 0 : 0;
+    const uv = name === 'JP_Gravel' ? .226 : name === 'JP_Moss' ? .142 : /Paver/.test(name) ? 1 / 1.35 : 0.25; c.copy(o.material.color); nm.getNormalMatrix(o.matrixWorld);
     let b = null, room = 0;                                                         // light(x, y, z, glass) tells the shader what is lit, see uLit in shaders.js
     for (let t = 0; t < n; t++) {
       const i = ix ? ix.getX(t) : t;
@@ -191,15 +195,22 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
         if (light && mat === pane) room = light(a.x, a.y, a.z, true);
       }
       v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld); b.P.push(v.x, v.y, v.z);
-      if (light && mat === pane) b.T.push(0, room); else if (light && mat === paint) { const l = light(v.x, v.y, v.z, false); b.T.push(Math.atan2(v.z, v.x) * 86 / 6.4, l); }
-      else if (mat === ground) b.T.push(v.x * .14, v.z * .14);
+      if (light && mat === pane) b.T.push(jpCourt ? -1 : 0, room);
+      else if (light && mat === paint) {
+        const l = light(v.x, v.y, v.z, false);
+        // Keep the angular coordinate continuous across the north end of JP.
+        const angle = jpCourt ? Math.atan2(-v.z, -v.x) + Math.PI : Math.atan2(v.z, v.x);
+        b.T.push(angle * 86 / 6.4, jpCourt ? coating + .5 * l : l);
+      } else if (mat === ground) b.T.push(v.x * uv, v.z * uv);
       else if (/Paver/.test(name)) b.T.push(v.x * uv, v.z * uv); else b.T.push(Math.atan2(v.z, v.x) * 17 * uv, Math.hypot(v.x, v.z) * uv);
       if (jpCourt && mat === pane) {
-        // Slightly lighter sky at the top of the glazing, baked into the same batch.
-        const sky = THREE.MathUtils.clamp((v.y - 1.05) / 1.7, 0, 1);
-        b.C.push(.017 + .052 * sky, .029 + .062 * sky, .032 + .072 * sky);
+        // The reflection starts again at each sill, including both upper galleries.
+        const sky = THREE.MathUtils.clamp((v.y % 3.6 - 1.05) / 1.62, 0, 1);
+        const tone = .86 + .14 * Math.cos(.74 * v.x + .35 * v.z + .45 * v.y);
+        b.C.push(.038 + .136 * sky * tone, .064 + .163 * sky * tone, .07 + .194 * sky * tone);
       } else if (mat === paint || mat === ground) {
-        const shade = contact ? contact.getX(i) : 1;
+        let shade = contact ? contact.getX(i) : 1;
+        if (mat === ground) shade *= 1.15 + .09 * Math.sin(v.x * 1.7) * Math.cos(v.z * 1.9);
         b.C.push(c.r * shade, c.g * shade, c.b * shade);
       }
       v.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize(); b.N.push(v.x, v.y, v.z);
