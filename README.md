@@ -1,4 +1,4 @@
-# PMS 3D Campus Map V19 (Unofficial) · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V22 (Unofficial) · 莫占沙理工学院 3D 校园地图
 
 An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
 
@@ -9,11 +9,40 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 
 ## Features · 核心功能
 
+### V22 · 加载时查路线、地图选点和语音导航
+
+- **先查步行路线**　路网读好就能从加载页选起终点、搜地点、切换有盖优先，并查看距离、时间和露天路程。打开具名路线链接也能提前看到摘要。正在输入时会等你点「进入 3D 地图」。模型各自下载完即可解码，支持并行编译且浏览器报告至少 6 GB 内存的手机可提前准备部分室外材质。
+- **长按地图**　在校园内长按选起点或终点，显示与附近道路的距离。离可用道路超过 25 米时请换个位置。选点落到地图标记的步道或道路上，路线从接入点算起。两个选点在同一路段时按实际分段计算。地图选点与定位路线均不写入收藏、最近路线、分享链接或二维码。具名路线沿用原有分享功能。本机二维码打开的是已发布的网页。
+- **导航**　移动方向只辅助区分邻近道路。接近转角约 20 米时突出显示下一步。可切换路线朝上或北方朝上，并手动开启中文、英文或马来文语音，取决于设备可用语音。默认关闭，无可用语音时保留文字。雨天在有盖路线能明显少淋雨且绕行不远时给出比较，由用户选择。手机可拖动面板顶部调整高度。
+- **到达判断**　根据其他地点接入点的间距缩小自动到达范围，定位不清时请按现场标示确认。共用接入点、地图临时终点、JP 教学区均需手动确认。JP 路线只到教学区外围，内院可从漫游查看，各系入口仍待核实。实景照片仅供参考，模型位置、路线、接入点、遮雨范围、步行时间和 JP 细部均有估算。
+- **画面和手机**　调整教学区的玻璃反光、窗边暖光、JP 墙脚与地面明暗、屋面、雨后路面、湖岸和草地。草叶轻摆、雨天人流与环境光照是模拟效果。高空雨景降低雾量，手机远景减少小部件绘制，静止导航降低刷新频率。自动画质在持续高负载时可暂时限制刷新。沿用 V21 模型、图库和路网，未改动校外油棕。
+
+**V22 in brief** · Check walking distances during startup or hold the map to choose a nearby path. Temporary points remain private. Enable voice prompts where local voices are available. For shared or uncertain entrances, check the signs and confirm arrival. Routes and building positions are approximate. Lighting and pedestrian activity are simulated.
+
+### V21 · 找附近、核对终点和快速打开分享链接
+
+- **附近**　打开「附近」，起点默认选地图中心附近的地标，可以改成任意列表地点。点「我的位置」才会为此请求定位。餐饮、生活服务、教学等地点按校内路网的最短步行距离排序。路程从地图标注的接入点算起，定位时从附近道路算起。点一行查看路线，具名路线还可以一键返程。新用户可以在「常用地点」重看使用说明。
+- **导航**　定位持续偏离路线才重新规划。接近终点时提供现有实景照片（共 18 个地点，部分只显示周边）供核对。按原始定位到同一标注接入点的距离计算，定位精度在 15 米以内、距离在约 8 至 12 米以内并连续确认后才自动结束。精度超过 15 米、在 25 米以内且接近终点时，由用户核对现场后确认。更大的误差、过期定位或未接入道路时暂停判断。多入口地点也会核对其他已标记接入点。导航结束后停止定位，不把坐标写进历史或分享链接。
+- **范围**　路网和建筑位置沿用 V20。入口、遮雨范围、步行时间以及指引距离均为估算，不能代替现场标示。实景取自原有公开图库。JP 尺寸与门牌等细节的估计范围见下文。新增的材质明暗、树叶轻摆、车漆反射、湖面水纹和按时段变化的学生人数、停步与结伴行走均为模拟，不代表实测光照、在校人数或课程安排。
+- **加载和手机**　打开地点、路线或漫游链接时先准备对应视角。网络慢时显示状态，网络中断会等候重连并重试。高空视角暂停远处行人计算，手机全景只绘制视野所及的远处车辆分区。近景才模拟阔叶树轻摆，停止操作后淡出。模型、贴图文件与校外油棕保持原样。
+
+**V21 in brief** · Nearby lists stops by walking distance from a selected landmark or an optional location fix. Open a named route to reverse it. Navigation waits for consistent fixes, checks mapped entrances and offers a manual arrival check when accuracy is limited. Routes and entrances are estimates. Follow local signs. Lighting, foliage movement and student activity are simulated.
+
+### V20 · 加载、常用地点与分段指路
+
+- **打开地图**　加载时可预选地点，再点一次取消。打开分享链接时，直接进入链接指定的位置。首页点「常用地点」可打开校园地标、收藏和最近规划的路线。最近路线最多 5 条，只记录具名起终点和路线偏好，保存在本机浏览器。清空最近路线不会移除收藏，也不会保存定位坐标。
+- **看路线**　规划后点「转弯与终点实景」或「逐步查看路线」，再点任一步，地图会标出对应路口。用左右按钮前后查看，点中间文字返回列表，点「路线全景」看完整路线。18 个目的地选用了项目已有的公开照片，有些照片只展示附近环境。未核实的入口仍按现场指示寻找。距离、转弯和地标仅供参考。V19 的路网和漫游切换修复均保留。
+- **画面**　沿用 V19 的模型和照片，调整教学楼金属屋顶、宿舍窗玻璃、JP 走廊及夜间窗灯、天空和湖面。光线、反射、雨滴与学生转弯让行均为模拟。楼层与入口的不确定之处沿用下文标注。校外油棕保持原样。
+- **手机**　按材质精简着色代码。首页优先准备首屏可见的部分，空闲时再准备未显示的材质。桌面靠近水面后才准备倒影，手机使用天空反射并缩小环境光贴图。手机停止操作后，普通静止视角降低刷新率，行走学生在无操作 30 秒后暂停，触摸可唤醒。
+- **弱网**　浏览器可以复用有版本号的模型文件。网络中断或服务器暂时出错时，校园数据和模型会自动重试一次。缓存可被浏览器清理，首次访问仍需联网。更新模型时请同步修改 `index.html` 和 `pms/app.js` 中的版本参数。
+
+**V20 in brief** · Choose a stop during startup, reopen a recent route from Quick stops, or tap a turn to locate it on the map. Only named stops and the route preference are saved locally. Photos show the destination or its surroundings. Check signs for the actual entrance. The same campus geometry is used throughout. Shading, reflections, lighting and pedestrian motion are visual estimates. The browser can reuse revisioned model assets and retry a temporary failure once.
+
 ### V19 · 搜索、到达提示和手机漫游
 
 - **查找地点**　搜索和路线筛选共用三语名称，优先完整名称和缩写。可以输入 JP 内院、JP Courtyard、Laman JP、Asrama D 或 Kamsis D。较长名称支持一个字母的增删、替换或相邻字母对调。最近查看保留 5 个地点，点「清空记录」删除。收藏可保存 12 条固定起终点的路线，包含最短或优先有盖的选择。以上内容只保存在本机浏览器，不保存 GPS 起点或输入的原文。
 - **接近终点**　Coop Dobi 使用已有的 848 号步道点，距离模型标记约 5.4 米。原路网节点与路段保持不变。宿舍洗衣服务指向 Coop Mart 门口的洗衣卡机，洗衣房在宿舍内。HEP 和 Café Siber 共用接入点。JP 各系的入口尚待核实，路线接到教学区外侧，漫游从内院开始。所有接入点、附近地标和距离均为示意。
-- **步行与雨天**　定位导航会在转弯附近提示地标。若有盖路线最长的连续露天路段比最短路线长约 5 米或更多，会另作提示。点「终点漫游」可进入到达区域的 3D 视角。进入漫游会停止定位。JP 保留三层漫游和楼梯，小地图显示当前楼层。楼层漫游不提供室内 GPS 导航。可在设置里关闭步行起伏或夜间深色界面。
+- **步行与雨天**　定位导航会在转弯附近提示地标。若有盖路线最长的连续露天路段比最短路线长约 5 米或更多，会另作提示。点「终点漫游」可进入到达区域的 3D 视角。进入漫游会停止定位。漫游时打开路线链接或选择已收藏的路线，会自动退出漫游并显示整条路线。查看收藏或调整天气、画质时，摇杆暂时收起，关闭面板即可在原楼层继续漫游。JP 保留三层漫游和楼梯，小地图显示当前楼层。楼层漫游不提供室内 GPS 导航。可在设置里关闭步行起伏或夜间深色界面。
 - **建筑和光照**　JP 内院补了台阶边缘、门框、管件与空白门牌底板，按上版现场视频估算。其余教学楼、宿舍和校园公共区域沿用已有建筑轮廓，改善了近处的窗面反光、屋面接缝、墙脚、湿地、湖岸及夜间灯光。水深变化、风浪、雨滴、涂层旧化和树冠颜色均为视觉模拟。未改校外油棕。
 - **手机性能**　首页优先准备视野内的材质，空闲时补齐近处材质。远处省略小型装饰，仍保留碰撞。自动画质在持续拖动卡顿时短暂降低清晰度，停止后恢复。固定档位不会因拖动切换。调整了 36 组模拟学生行走路线中的越界采样点。地图仍需 WebGL 2。
 - **Quick start**. Serve the project root over local HTTP. Search for a destination, save a named route or enter a walk near the destination. The optional night theme follows map time. The last five viewed place IDs and up to twelve saved routes stay in browser storage. A live GPS origin cannot be saved. Coop Dobi now uses the existing footpath close to the laundry pavilion. The hostel laundry stop is the card machine at Coop Mart. Entrance positions, JP trim, blank signs, materials, water depth, lighting and animated pedestrians are estimates.

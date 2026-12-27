@@ -184,6 +184,10 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
     const fine = jpCourt && /^JP_(Rail|Tube|Wire|Blade|Brass|Lamp|Leaf|Grout)$/.test(name);
     const coating = jpCourt ? finish[name] || 0 : 0;
     const uv = name === 'JP_Gravel' ? .226 : name === 'JP_Moss' ? .142 : /Paver/.test(name) ? 1 / 1.35 : 0.25; c.copy(o.material.color); nm.getNormalMatrix(o.matrixWorld);
+    // JP's existing Blender stair flights have ten risers per half floor.
+    // Tint only vertical trim triangles of the measured riser height.
+    const stairTrim=jpCourt && name==='JP_Trim';
+    let riserBase=null;
     let b = null, room = 0;                                                         // light(x, y, z, glass) tells the shader what is lit, see uLit in shaders.js
     for (let t = 0; t < n; t++) {
       const i = ix ? ix.getX(t) : t;
@@ -193,6 +197,14 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
         if (!bins.has(id)) bins.set(id, { mat, key, fine, P: [], N: [], T: [], C: [] });
         b = bins.get(id);
         if (light && mat === pane) room = light(a.x, a.y, a.z, true);
+        if(stairTrim){
+          const y1=v.fromBufferAttribute(position,ix?ix.getX(t+1):t+1).applyMatrix4(o.matrixWorld).y;
+          const y2=v.fromBufferAttribute(position,ix?ix.getX(t+2):t+2).applyMatrix4(o.matrixWorld).y;
+          const y0=Math.min(a.y,y1,y2),top=Math.max(a.y,y1,y2);
+          const rise=top<3.605 ? (3.6-.178)/20 : .18;
+          const flat=Math.abs(v.fromBufferAttribute(normal,i).applyMatrix3(nm).normalize().y)<.05;
+          riserBase=flat && Math.abs(top-y0-rise)<.005 ? y0 : null;
+        }
       }
       v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld); b.P.push(v.x, v.y, v.z);
       if (light && mat === pane) b.T.push(jpCourt ? -1 : 0, room);
@@ -210,6 +222,7 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
         b.C.push(.038 + .136 * sky * tone, .064 + .163 * sky * tone, .07 + .194 * sky * tone);
       } else if (mat === paint || mat === ground) {
         let shade = contact ? contact.getX(i) : 1;
+        if(stairTrim && riserBase!==null) shade*=v.y-riserBase<.05 ? .55 : .94;
         if (mat === ground) shade *= 1.15 + .09 * Math.sin(v.x * 1.7) * Math.cos(v.z * 1.9);
         b.C.push(c.r * shade, c.g * shade, c.b * shade);
       }

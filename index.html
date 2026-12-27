@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b7568">
-<link rel="icon" href="data:,"><title>PMS 3D 校园地图 V19（非官方）</title>
+<link rel="icon" href="data:,"><title>PMS 3D 校园地图 V22（非官方）</title>
 <style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#8fa7c0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
@@ -217,7 +217,7 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
 #loading strong{font-size:20px}#loading .bar{background:#d5e6e2;height:5px}
 #photoViewer .close{color:#fff}
 #toast{top:calc(var(--safe-t) + 105px);box-shadow:var(--shadow);width:max-content;pointer-events:none}
-.sheet-open :is(#rail,#miniWrap,#unfold),body.routing #rail{display:none}
+.sheet-open :is(#rail,#miniWrap,#unfold,#walkHud),body.routing #rail{display:none}
 @media(min-width:900px) and (max-width:1060px){#shots button{width:82px}#mini{width:108px;height:138px}}
 @media(max-width:899px){
  :root{--edge:12px}
@@ -273,7 +273,7 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
 body.routing:not(.sheet-open) #routeReturn{display:flex}
 @media(min-width:900px) and (max-width:1190px){#rail{max-width:calc(100vw - 360px)}#tour{flex:none}#shots button{width:90px}}
 @media(max-width:359px){#finder:after{display:none}#finder{justify-content:center}#directions{font-size:11px}}
-/* V19: keep the route and destination in view while editing or previewing. */
+/* V22: keep the route and destination in view while editing or previewing. */
 #mobileNav,#routeHead{display:none}
 #cardBody .actions{position:sticky;top:-20px;z-index:1;background:white;padding:9px 0;margin:0 0 8px;border-bottom:1px solid #e3eded}
 .actions button{font-size:13px;padding:8px;line-height:1.25}
@@ -436,7 +436,7 @@ body.live #routeShare{display:none}
 @media(max-width:390px){#cardBody .actions:has([data-act=to]){display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
  #cardBody .actions:has([data-act=to]) button{width:auto;grid-column:span 2}
  #cardBody .actions :is([data-act=from],[data-act=to]){grid-column:span 3!important}}
-/* V19 - calm controls, quick return to familiar places and routes. */
+/* V22 - calm controls, quick return to familiar places and routes. */
 #recentPlaces{margin-top:5px;flex:none}
 #recentPlaces>div{display:flex;align-items:center;gap:6px;overflow:auto;scrollbar-width:none}
 #recentPlaces>div:first-child{justify-content:space-between;font-size:13px}
@@ -542,6 +542,169 @@ body.night-ui #filters button.on{color:#adf6df}
 @media(max-height:590px){#sheet-list #placeList{flex:none;overflow:visible}}
 @media(max-width:520px){body.walking #toast{top:calc(184px + var(--safe-t));pointer-events:none}}
 body.night-ui :is(#placeList button,.place,.sheet h3,.guide-row){border-color:#365157}
+/* V22. Quick actions share the sheet layout, including the phone safe area. */
+#loading{background:radial-gradient(ellipse at 28% 8%,#d6eae3,transparent 68%),#f4f6f0;overflow:auto;color:#143c3c;place-items:safe center;padding:20px 0;box-sizing:border-box;transition-duration:.29s}
+#loading .box{width:min(440px,calc(100vw - 36px));text-align:left;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 22px 55px #163c3720,0 1px 5px #163c3714}
+.boot-scene{aspect-ratio:16/9;background:#d6e9e2 url("./photos/v16-aerial-hub.jpg") center 43% /cover}
+.boot-content{padding:21px 24px 19px}
+.boot-title,.history-title,#historyRows button,#turnPhoto,#stepGuide,#stepControl,.route-step{display:flex;align-items:center}
+.boot-title{gap:10px}
+#loading .logo{margin:0;width:37px;height:37px;flex:none}
+#loading strong{font-size:18px;line-height:1.2}
+.boot-title>span{margin-left:auto;font-weight:700;font-size:12px;background:#e5f4ed;color:#0d695e;border-radius:7px;padding:4px 8px}
+#loading .bar{margin-top:19px;height:5px;background:#e1efea}
+#loading .bar i{background:#08796b}
+#loading p{color:#456360}
+#bootPlan{margin-top:17px;padding-top:14px;border-top:1px solid #e3ece8;color:#445b59;font-size:13px}
+#tripExtras #quickReverse{flex:0 0 44px;min-height:44px;padding:0}
+#arrivalPhoto{padding:7px;width:100%;gap:12px;text-align:left;background:var(--bg2);border-radius:14px;margin-bottom:8px;min-height:60px}
+#arrivalPhoto img{width:68px;height:54px;object-fit:cover;border-radius:10px}
+#arrivalPhoto span{flex:1;min-width:0;color:var(--accent);font-size:14px}
+#arrivalPhoto small{margin-top:3px;display:block;color:var(--muted);font-size:12px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#arrivalPhoto i{color:var(--accent);margin-right:6px}
+#liveHud #confirmHere{width:100%;margin:0 0 10px;min-height:44px}
+#nextTurn strong{display:grid;place-items:center;height:44px}
+#nextTurn svg{width:24px;height:24px}
+body.night-ui #progressText{color:var(--muted)}
+#introHint{font-size:13px;line-height:1.45;color:#236b61;margin:12px 0 0}
+#mapHelp{margin-top:14px;font-size:13px;line-height:1.5;color:var(--muted)}
+#mapHelp summary{color:var(--accent);cursor:pointer;line-height:42px;font-size:14px;font-weight:650}
+#mapHelp div{display:flex;align-items:flex-start;gap:9px;padding:7px 0}
+#mapHelp i{color:var(--accent);flex:none}
+#sheet-near{display:flex;flex-direction:column;overflow:hidden}
+body:has(#sheet-near.open) #locationBar{display:none}
+#nearSource,#nearFilters,#nearList button{display:flex;align-items:center;gap:8px}
+#nearSource{font-size:14px;flex:none}
+#nearStart{min-width:0;flex:1;height:44px;background:var(--bg2);color:var(--fg);border:none;border-radius:12px;font-size:14px;padding:0 8px}
+#nearLocate{font-size:13px;min-height:44px;gap:5px;border:1px solid var(--accent);color:var(--accent);padding:6px 9px}
+#nearFilters{margin-top:12px;gap:5px;flex:none}
+#nearFilters button{flex:1 0 auto;min-height:42px;font-size:13px;padding:6px;background:var(--bg2);color:var(--fg);border-radius:13px}
+#nearFilters button[aria-pressed=true]{background:#097969;color:white}
+@media(max-width:339px){#shortcuts #quickStops i{display:none}}
+#nearSummary{margin:10px 0 4px;font-size:12px;line-height:1.5}
+#nearList{min-height:0;overflow:auto;overscroll-behavior:contain;padding-top:3px}
+#nearList button{padding:10px 4px;text-align:left;width:100%;min-height:62px;gap:10px;border-bottom:1px solid var(--bg2);font-size:14px;color:var(--fg)}
+#nearList button:hover{background:var(--bg2)}
+#nearList i{display:grid;place-items:center;color:var(--accent);width:36px;height:36px;flex:none;border-radius:13px;background:var(--bg2)}
+#nearList b{flex:1;min-width:0;font-weight:650;overflow-wrap:anywhere}
+#nearList small{color:var(--muted);font-size:12px;display:block;font-weight:450;margin-top:3px}
+#nearList strong{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
+@media(max-width:899px){#sheet-near{max-height:min(72dvh,calc(100dvh - 88px - var(--safe-t)))}}
+@media(max-width:440px){#shortcuts{gap:5px}#shortcuts button{padding:0 9px;min-height:42px}#nearFilters button{font-size:12px;padding:4px}}
+@media(max-width:380px){#shortcuts button{font-size:12px;padding:0 7px}#shortcuts #freshGuide i{display:none}#nearFilters{gap:3px}#nearFilters button{font-size:11px}}
+@media(max-height:545px){#sheet-near{display:block;overflow:auto}#nearList{overflow:visible}#introHint{display:none}}
+#bootHint{margin-bottom:9px}
+#netNotice{color:#825319;background:#fff4db;border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.5}
+#bootChoices,#stopGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#bootChoices button,#stopGrid button{justify-content:flex-start;min-height:46px;border-radius:13px;padding:9px 10px;gap:8px;text-align:left;font-size:14px;font-weight:650;overflow-wrap:anywhere}
+#bootChoices button{background:#eef6f3;color:#165b52}
+#bootChoices button[aria-pressed=true],#bootChoices button:hover{background:#08796b;color:#fff}
+#bootChoices svg,#stopGrid svg{flex:none}
+#stopGrid button{background:var(--bg2);color:var(--fg);line-height:1.28}
+#stopGrid span{display:grid;place-items:center;background:var(--bg);color:var(--accent);border-radius:10px;width:32px;height:32px;flex:none}
+#stopGrid button:hover,#historyRows button:hover,.route-step:hover,#stepGuide:hover{box-shadow:inset 0 0 0 1.6px var(--accent)}
+#quickStops{color:var(--accent)}
+#quickSaved,#routeHistory{margin-top:14px}
+#quickSaved .grp{margin-top:4px}
+.history-title{justify-content:space-between;font-size:14px}
+.history-title button{min-height:40px;color:var(--accent);font-size:13px;padding:0 6px}
+#historyRows button{width:100%;background:var(--bg2);padding:10px 12px;text-align:left;justify-content:flex-start;gap:10px;min-height:46px;border-radius:12px;margin:6px 0;color:var(--fg)}
+#historyRows svg{color:var(--accent);flex:none}
+#historyRows span{flex:1;line-height:1.4;font-size:14px;overflow-wrap:anywhere}
+#historyRows small,.route-step small,#stepStatus small{display:block;font-size:12px;color:var(--muted);font-weight:500}
+#stepGuide,#stepControl{width:100%;min-height:46px;gap:10px;margin-top:8px;border-radius:13px;text-align:left;color:var(--accent);background:#e8f5f0}
+#stepGuide{padding:9px 11px}
+#stepGuide .step-intro{flex:1;font-size:13.5px}
+.step-sign{display:inline-flex}
+#endNote{display:block;margin-top:3px;color:#315e56;line-height:1.4;font-weight:500;font-size:12px}
+#stepControl{gap:0}
+#stepControl button{min-width:44px;min-height:46px;color:var(--accent);border-radius:12px}
+#stepControl button:disabled{opacity:.34}
+#stepControl #stepStatus{display:block;flex:1;text-align:center;padding:5px;font-size:13px}
+#stepGuide:has(+ #stepControl:not([hidden])),body.live :is(#stepGuide,#stepControl){display:none}
+#sheet-route.summary #endNote{padding:0}
+#sheet-steps h2{margin-bottom:14px}
+#stepsHead p{font-size:13px;line-height:1.45;color:var(--muted);margin:7px 0 10px}
+#turnPhoto{width:100%;text-align:left;justify-content:flex-start;gap:12px;padding:7px 10px 7px 7px;background:var(--bg2);border-radius:14px}
+#turnPhoto img{border-radius:10px;object-fit:cover;width:78px;height:64px}
+#turnPhoto span{flex:1;font-size:12px;line-height:1.48;color:var(--muted);font-weight:500}
+#turnPhoto b{display:block;font-size:14px;color:var(--accent)}
+#stepsList{margin-bottom:10px}
+.route-step{width:100%;padding:8px 9px 8px 4px;text-align:left;gap:10px;min-height:56px;border-radius:12px;position:relative;color:var(--fg);background:var(--bg)}
+.route-step:before{content:"";position:absolute;left:20px;top:-3px;bottom:-3px;width:2px;background:var(--bg2)}
+.route-step:first-child:before{top:50%}.route-step:last-child:before{bottom:50%}
+.route-step>i{position:relative;display:grid;place-items:center;flex:none;border-radius:50%;width:34px;height:34px;background:#e5f1ee;color:#096b60;font-size:20px;font-style:normal}
+.route-step:first-child>i{background:#08796b;color:white}
+.route-step:last-child>i{background:#c24d28;color:white}
+.route-step>span{flex:1;font-weight:650;font-size:14px;line-height:1.45}
+.route-step>svg{color:var(--muted)}
+#sheet-steps{display:flex;flex-direction:column;overflow:hidden}
+#stepsScroll{min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:6px}
+#fullTrip{flex:none;margin-top:8px;width:100%;min-height:44px}
+#turnPin{background:#1554cb;box-shadow:0 2px 9px #0c274c66,0 0 0 5px #ffffff70}
+#stepStatus svg{vertical-align:-4px;margin-right:5px}
+body.night-ui :is(#stepGuide,#stepControl){background:#153f3b}
+body.night-ui #endNote{color:#d4e9e6}
+body.night-ui #quickStops{color:var(--fg)}
+@media(max-width:590px){
+ #sheet-quick,#sheet-steps{max-height:min(74dvh,calc(100dvh - 86px - var(--safe-t)))}
+ #stopGrid button{font-size:13px;gap:7px;padding:7px}
+ #shortcuts{max-width:calc(100vw - 2 * var(--edge))}
+ #shortcuts button{flex:none;gap:5px}
+ #sheet-route.summary #stepGuide{padding:7px 10px;min-height:43px}
+}
+@media(max-width:373px),(max-height:730px){
+ #sheet-route.summary #endNote{display:none}
+ #bootChoices button{font-size:12px;padding:7px}
+ .boot-content{padding:16px}
+ #loading strong{font-size:16px}
+ #shortcuts button{font-size:12px;padding:0 7px}
+ #shortcuts #quickStops i{display:none}
+}
+@media(max-height:475px){.boot-scene{display:none}#bootPlan{margin-top:8px;padding-top:6px}.boot-content{padding:14px 18px}}
+#loading .box{max-height:calc(100dvh - 26px);overflow:auto}
+#planNow{margin-top:12px;width:100%;min-height:44px;color:#067968;background:#e8f5f1}
+#earlyTrip{margin-top:12px;font-size:14px;line-height:1.5}
+#earlyFields div,#earlyFields label{display:flex;align-items:center;gap:6px;margin:7px 0}
+#earlyFields select,#earlySearch{padding:0 10px;height:44px;width:100%;min-width:0;flex:1;border:1px solid #d4e5df;background:#fff;color:#183936;font:inherit;font-size:16px;border-radius:12px}
+#earlyFields label{min-height:32px}#earlyRoof{accent-color:#08776b;width:18px;height:18px}
+#earlyResult{padding:10px 12px;background:#f1f6f4;color:#17554d;font-weight:600;border-radius:12px}
+@media(max-height:745px){#loading .box:has(#earlyTrip:not([hidden])) .boot-scene{display:none}}
+/* V22 */
+#pinDialog{border:none;border-radius:22px;padding:22px;width:min(360px,calc(100vw - 32px));color:var(--fg);background:var(--bg);box-shadow:var(--shadow)}
+#pinDialog::backdrop{background:rgba(9,36,39,.25)}
+#pinDialog h2{margin:4px 0;font-size:19px}#pinClose{float:right;margin:-8px -6px 0 0;width:44px;min-height:44px}
+#pinRoad{line-height:1.6;margin:12px 0 18px;font-size:14px}
+#pinDialog .row button{flex:1;min-height:46px}#pinHint{margin:0 0 10px;line-height:1.5}
+#navTools{display:flex;gap:7px;margin:6px 0 10px}
+#navTools button{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:13px;flex:1;background:var(--bg2);color:var(--fg);font-weight:600;min-height:42px;font-size:13px;line-height:1.25;padding:6px}
+#navTools button[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#navTools svg{flex:none}
+#nextTurn.imminent{color:var(--accent);font-size:19px}
+body.live .mainbar{flex:0 0 auto}
+body.live .brand strong{display:none}
+body.live #topbar{justify-content:space-between}
+body.live :is(#tools,#shortcuts,#mobileNav,#miniWrap,#unfold,#rail,#finder,#directions,#favoriteList,#skyButton,#aboutLink){display:none!important}
+body.live #sheet-route{max-height:calc(100dvh - 92px - var(--safe-t))}
+body.live #liveHud .row button{min-height:44px}
+body.live #sheet-route #routeHead{margin-bottom:6px}
+@media(max-width:899px){
+ .sheet .grab{width:100px;height:26px;cursor:ns-resize;touch-action:none;background:transparent;position:sticky;top:-12px;z-index:3;margin:-11px auto 0;padding:0;border:0;display:flex;align-items:center;justify-content:center}
+ .sheet .grab:before{content:"";width:42px;height:4px;border-radius:5px;background:#a9bdb9}
+ .sheet[data-size=full].open:not(#liveHud){height:calc(92dvh - var(--safe-t))!important;max-height:calc(92dvh - var(--safe-t))!important}
+ .sheet[data-size=peek].open{height:118px!important;max-height:118px!important;overflow:hidden!important}
+ .sheet[data-size=peek].open .grab:before{background:var(--accent)}
+ .sheet[data-size=peek].open #nearFilters,.sheet[data-size=peek].open #nearList{display:none}
+ body.live #sheet-route .grab{display:none}
+ body.live #sheet-route #routeHead{display:flex}
+ #earlyFields select,#nearStart,#routeFrom,#routeTo{font-size:16px}
+}
+@media(max-height:510px){
+ body.live #sheet-route{max-height:62dvh}
+ body.live #sheet-route #routeHead{display:none}
+ body.live #navTools{margin:0 0 4px}
+ body.live #navTools button{min-height:36px}
+}
 </style>
 <!-- Three.js license
 The MIT License
@@ -596,6 +759,8 @@ THE SOFTWARE.
 <div id="miniWrap"><span id="miniLevel" hidden></span><canvas id="mini" width="320" height="408" aria-label="点选小地图移动视角"></canvas><b>N</b><button id="fold" title="折叠小地图" aria-label="折叠小地图"><i data-icon="minus"></i></button></div>
 <button id="unfold" hidden aria-label="展开小地图" title="展开小地图"><i data-icon="map"></i></button>
 <div id="shortcuts">
+ <button id="quickStops" aria-controls="sheet-quick"><i data-icon="pin"></i>常用地点</button>
+ <button id="nearbyBtn" aria-controls="sheet-near"><i data-icon="locate"></i>附近</button>
  <button id="freshGuide"><i data-icon="academic"></i>新生指南</button>
 </div>
 <div id="locationBar" hidden>
@@ -611,6 +776,40 @@ THE SOFTWARE.
  <button id="mobileSaved"><i data-icon="heart"></i>收藏</button>
  <button id="mobileSettings"><i data-icon="sun"></i>设置</button>
 </nav>
+<section id="sheet-near" class="sheet">
+ <div class="grab"></div><button class="close" aria-label="关闭">✕</button>
+ <h2>附近有什么</h2>
+ <div id="nearSource"><label for="nearStart">从</label><select id="nearStart"></select>
+ <button type="button" class="ghost" id="nearLocate"><i data-icon="locate"></i><span>我的位置</span></button></div>
+ <div id="nearFilters" aria-label="地点类别" role="group">
+  <button data-type="all">全部</button><button data-type="food">餐饮</button><button data-type="shop">生活服务</button><button data-type="study">教学</button>
+ </div>
+ <p id="nearSummary" class="muted" role="status"></p>
+ <div id="nearList"></div>
+</section>
+<section id="sheet-quick" class="sheet">
+ <div class="grab"></div><button class="close" aria-label="关闭">✕</button>
+ <h2>常用地点</h2>
+ <div id="stopGrid"></div>
+ <details id="mapHelp"><summary>地图操作</summary>
+  <div><i data-icon="map"></i><span>拖动地图，双指缩放或旋转。电脑可用右键旋转。</span></div>
+  <div><i data-icon="route"></i><span>点建筑查看详情。选「附近」可以按步行距离找地点。</span></div>
+  <div><i data-icon="walk"></i><span>漫游时用摇杆走路，拖动画面看四周。</span></div>
+  <div><i data-icon="locate"></i><span>长按地图选择步道上的起终点。上下拖动面板顶端可调整高度。</span></div>
+ </details>
+ <div id="quickSaved" class="saved-routes" hidden></div>
+ <div id="routeHistory" hidden>
+  <div class="history-title"><strong>最近路线</strong><button id="forgetRoutes">清空记录</button></div>
+  <div id="historyRows"></div>
+  <p class="muted small">仅记录固定地点路线，不保存定位。</p>
+ </div>
+</section>
+<section id="sheet-steps" class="sheet">
+ <div class="grab"></div><button class="close" aria-label="关闭">✕</button>
+ <h2>路线指引</h2>
+ <div id="stepsScroll"><div id="stepsHead"></div><div id="stepsList"></div></div>
+ <button class="primary" id="fullTrip"><i data-icon="home"></i>路线全景</button>
+</section>
 <section id="sheet-scene" class="sheet">
  <button class="close" aria-label="退出导览">✕</button><div id="compare"></div>
  <div class="row"><button id="prev" class="ghost" aria-label="上一站"><i data-icon="prev"></i></button><button class="primary" id="playTour"></button><button id="next" class="ghost" aria-label="下一站"><i data-icon="next"></i></button></div>
@@ -649,6 +848,7 @@ THE SOFTWARE.
     <button id="routeToggle" aria-controls="routeForm" aria-expanded="false"></button>
   </div>
   <div id="routeForm">
+  <div class="small muted" id="pinHint">长按地图可选择路上的起点或终点。</div>
   <div id="routeMode" class="seg"><button class="on" data-mode="short">距离最短</button><button data-mode="cover">优先有盖通道</button></div>
   <input id="routeFilter" type="search" placeholder="快速筛选起终点（如 Blok A / 食堂 / JTMK）…" aria-label="筛选起终点" autocomplete="off">
   <p id="routeEmpty" hidden role="status">未找到地点，请换个关键词。</p>
@@ -664,16 +864,26 @@ THE SOFTWARE.
   <div id="routeResult" class="muted" role="status">沿校园道路和有盖走廊计算最短步行路线（按 4.8 km/h）。</div>
   <div id="journey" hidden>
    <div id="liveHud" hidden>
+    <div id="navTools"><button type="button" id="speakNav" aria-pressed="false"></button><button type="button" id="navFacing" aria-pressed="true"></button></div>
     <div id="nextTurn" role="status"></div>
     <div id="progressText"></div>
+    <button type="button" id="arrivalPhoto" hidden><img alt="" decoding="async"><span><b>终点附近实景</b><small></small></span><i data-icon="camera"></i></button>
+    <button id="confirmHere" class="primary" hidden>我已到达，结束导航</button>
     <div id="liveTrack"><i></i></div>
     <div class="row"><button class="ghost" id="followMe">回到我的位置</button><button id="endLive" class="ghost">结束导航</button></div>
    </div>
    <div id="meter"><div></div></div>
    <div class="route-legend"><span><i style="background:#08a878"></i><b id="legCov" style="font-weight:500">有盖走廊 / 楼内</b></span><span><i style="background:#1868ff"></i><b id="legOpen" style="font-weight:500">露天道路</b></span></div>
    <div class="row" id="previewActions"><button id="startLive" class="primary"><i data-icon="locate"></i>开始导航</button><button class="ghost" id="routeStart">起点</button><button class="ghost" id="ride">沿途预览</button><button class="ghost" id="routeEnd">终点</button></div>
-   <div id="tripExtras"><button class="ghost" id="walkEnd"><i data-icon="walk"></i>终点漫游</button><button class="ghost" id="saveRoute"></button></div>
-   <div class="access-note" id="endNote" hidden></div>
+   <div id="tripExtras"><button class="ghost" id="quickReverse" title="反向路线" aria-label="反向路线" hidden><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4M20 7l-4 4M4 17l4-4"/></svg></button><button class="ghost" id="walkEnd"><i data-icon="walk"></i>终点漫游</button><button class="ghost" id="saveRoute"></button></div>
+   <button type="button" id="stepGuide" aria-controls="sheet-steps">
+    <span class="step-sign"></span><span class="step-intro"><b></b><span id="endNote" hidden></span></span><i data-icon="next"></i>
+   </button>
+   <div id="stepControl" hidden>
+    <button id="stepBack" aria-label="上一处"><i data-icon="prev"></i></button>
+    <button id="stepStatus" aria-label="返回指引"></button>
+    <button id="stepNext" aria-label="下一处"><i data-icon="next"></i></button>
+   </div>
    <input type="range" min="0" max="1000" value="0" id="scrub" aria-label="沿路线移动镜头">
    <div class="row"><button class="ghost" id="routeFit" style="flex:1">查看整条路线</button><button class="ghost" id="routeCopy" style="flex:1">复制路线链接</button></div>
   </div>
@@ -725,8 +935,14 @@ THE SOFTWARE.
  <div id="walkBar"><div id="walkSpots"></div><button type="button" id="walkExitBtn">退出漫游</button></div>
 </div>
 <div id="toast" role="status" hidden></div>
-<button id="aboutLink">非官方示意 · V19</button>
+<button id="aboutLink">非官方示意 · V22</button>
 
+<dialog id="pinDialog" aria-labelledby="pinTitle" aria-describedby="pinRoad">
+ <button type="button" class="ghost" id="pinClose" aria-label="关闭">✕</button>
+ <h2 id="pinTitle">地图选点</h2>
+ <p id="pinRoad"></p>
+ <div class="row"><button class="ghost" id="pinFrom">设为起点</button><button class="primary" id="pinTo">设为终点</button></div>
+</dialog>
 <dialog id="shareDialog" aria-labelledby="shareTitle" aria-describedby="shareNote">
  <button id="shareClose" aria-label="关闭" autofocus>✕</button>
  <strong id="shareTitle"></strong>
@@ -743,21 +959,36 @@ THE SOFTWARE.
 </main>
 <div id="loading">
   <div class="box">
-    <svg viewBox="0 0 42 42" class="logo" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087b6e"/><path fill="#bdf4cd" d="M6 16 21 8l15 8-15 8z"/><path fill="#fff" d="m6 20 13 7v8L6 28zm30 0-13 7v8l13-7z"/></svg><strong>PMS 3D 校园地图</strong>
+    <div class="boot-scene" aria-hidden="true"></div>
+    <div class="boot-content">
+    <div class="boot-title"><svg viewBox="0 0 42 42" class="logo" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087b6e"/><path fill="#bdf4cd" d="M6 16 21 8l15 8-15 8z"/><path fill="#fff" d="m6 20 13 7v8L6 28zm30 0-13 7v8l13-7z"/></svg><strong>PMS 3D 校园地图</strong><span>V22</span></div>
     <div class="bar"><i id="loadBar"></i></div>
     <p id="loadText" role="status">正在加载…</p>
+    <p id="netNotice" aria-live="polite" hidden></p>
     <button id="loadRetry" class="primary" hidden>重试 3D</button>
+    <p id="introHint" hidden></p>
+    <div id="earlyTrip" hidden>
+     <div id="earlyFields">
+      <input id="earlySearch" type="search" autocomplete="off">
+      <div><select id="earlyFrom"></select><span>→</span><select id="earlyTo"></select></div>
+      <label><input type="checkbox" id="earlyRoof"><span id="earlyRoofText"></span></label>
+     </div>
+     <div id="earlyResult" role="status"></div>
+    </div>
+    <div id="bootPlan" hidden><div id="bootHint" aria-live="polite"></div><div id="bootChoices"></div></div>
+    <button class="ghost" id="planNow" hidden></button>
+    </div>
   </div>
 </div>
 
 <script type="importmap">
 {
   "imports": {
-    "pms/app.js": "./pms/app.js?v=19campus",
+    "pms/app.js": "./pms/app.js?v=22c",
     "pms/icons.js": "./pms/icons.js?v=18",
-    "pms/path.js": "./pms/path.js?v=18a",
-    "pms/shaders.js": "./pms/shaders.js?v=19campus",
-    "pms/surface.js": "./pms/surface.js?v=18",
+    "pms/path.js": "./pms/path.js?v=22a",
+    "pms/shaders.js": "./pms/shaders.js?v=22b",
+    "pms/surface.js": "./pms/surface.js?v=22a",
     "pms/vendor/three/build/three.core.js": "./pms/vendor/three/build/three.core.js",
     "pms/vendor/three/build/three.module.js": "./pms/vendor/three/build/three.module.js",
     "pms/vendor/three/examples/jsm/controls/MapControls.js": "./pms/vendor/three/examples/jsm/controls/MapControls.js",
@@ -767,22 +998,22 @@ THE SOFTWARE.
     "pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js": "./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
     "pms/vendor/three/examples/jsm/utils/SkeletonUtils.js": "./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js",
     "pms/v16_scene.js": "./pms/v16_scene.js?v=19campus",
-    "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=19campus", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=way1", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=19campus", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
-    "pms/i18n.js": "./pms/i18n.js?v=19campus", "pms/i18n_text.js": "./pms/i18n_text.js?v=19campus",
-    "pms/walk.js": "./pms/walk.js?v=19campus",
+    "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=19campus", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=way1", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=22a", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
+    "pms/i18n.js": "./pms/i18n.js?v=22a", "pms/i18n_text.js": "./pms/i18n_text.js?v=22a",
+    "pms/walk.js": "./pms/walk.js?v=22b",
     "pms/collide.js": "./pms/collide.js?v=lawn2"
   }
 }
 </script>
 <template id="assets3d">
-<link rel="modulepreload" href="./pms/path.js?v=18a">
-<link rel="modulepreload" href="./pms/i18n.js?v=19campus">
-<link rel="modulepreload" href="./pms/i18n_text.js?v=19campus">
-<link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=19campus">
-<link rel="modulepreload" href="./pms/app.js?v=19campus">
+<link rel="modulepreload" href="./pms/path.js?v=22a">
+<link rel="modulepreload" href="./pms/i18n.js?v=22a">
+<link rel="modulepreload" href="./pms/i18n_text.js?v=22a">
+<link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=22a">
+<link rel="modulepreload" href="./pms/app.js?v=22c">
 <link rel="modulepreload" href="./pms/icons.js?v=18">
-<link rel="modulepreload" href="./pms/shaders.js?v=19campus">
-<link rel="modulepreload" href="./pms/surface.js?v=18">
+<link rel="modulepreload" href="./pms/shaders.js?v=22b">
+<link rel="modulepreload" href="./pms/surface.js?v=22a">
 <link rel="modulepreload" href="./pms/vendor/three/build/three.core.js">
 <link rel="modulepreload" href="./pms/vendor/three/build/three.module.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/controls/MapControls.js">
@@ -805,15 +1036,15 @@ THE SOFTWARE.
 <link rel="modulepreload" href="./pms/v16_jkm.js?v=tree1">
 <link rel="modulepreload" href="./pms/v16_hostels.js?v=way1">
 <link rel="modulepreload" href="./pms/v16_kamsis.js?v=tree1">
-<link rel="modulepreload" href="./pms/v16_jrkv.js?v=19campus">
+<link rel="modulepreload" href="./pms/v16_jrkv.js?v=22a">
 <link rel="modulepreload" href="./pms/v16_pi.js?v=fill1">
-<link rel="modulepreload" href="./pms/walk.js?v=19campus">
+<link rel="modulepreload" href="./pms/walk.js?v=22b">
 <link rel="modulepreload" href="./pms/collide.js?v=lawn2">
-<link rel="preload" as="fetch" crossorigin href="./data/campus.glb">
+<link rel="preload" as="fetch" crossorigin href="./data/campus.glb?v=20base">
 <link rel="preload" as="fetch" crossorigin href="./data/protos.glb?v=5">
 <link rel="preload" as="fetch" crossorigin href="./data/instances.bin?v=2">
 <link rel="preload" as="fetch" crossorigin href="./data/hep.glb?v=19campus">
-<link rel="preload" as="fetch" crossorigin href="./data/kamsis.glb">
+<link rel="preload" as="fetch" crossorigin href="./data/kamsis.glb?v=20base">
 <link rel="preload" as="fetch" crossorigin href="./vendor/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js">
 <link rel="preload" as="fetch" crossorigin href="./vendor/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm">
 </template>
@@ -842,7 +1073,11 @@ async function launch() {
     showError(tr('这个浏览器无法启用 WebGL 2，暂时不能显示 3D 地图。请换用新版 Chrome / Safari / Edge。', lang), tr('重试 3D', lang));
     return;
   }
-  document.head.append(document.querySelector('#assets3d').content);
+  const assets = document.querySelector('#assets3d').content;
+  for (const name of ['hep','kamsis']) {
+    if (url.searchParams.get(name)==='old') assets.querySelector('link[href^="./data/'+name+'.glb"]')?.remove();
+  }
+  document.head.append(assets);
   await import('pms/app.js');
 }
 function savedLanguage() {

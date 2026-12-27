@@ -335,10 +335,8 @@ export function createWalkController({
     if (!active) return;
     active = false;
     floors?.reset(); updateLevels();
-    keys.clear();
-    letGo();
+    releaseInput();
     sprintToggle = false;
-    drag = null;
     document.getElementById('walkSprintBtn')?.classList.remove('on');
     document.body.classList.remove('walking');
     const hud = document.getElementById('walkHud');
@@ -453,6 +451,13 @@ export function createWalkController({
     stick?.classList.remove('on');
     stick?.removeAttribute('style');
   }
+  function releaseInput() {
+    keys.clear();
+    drag = null;
+    letGo();
+    vel.set(0, 0, 0);
+    document.querySelectorAll('#walkPad [data-dir].on').forEach(b => b.classList.remove('on'));
+  }
   function push(e) {
     const dx = e.clientX - thumb.x, dy = e.clientY - thumb.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / REACH);
     const amount=Math.max(0,k-REST)/(1-REST);
@@ -480,7 +485,7 @@ export function createWalkController({
 
   // Keyboard movement (only while Walk Mode is active & no input focused)
   window.addEventListener('keydown', (e) => {
-    if (!active) return;
+    if (!active || e.defaultPrevented || document.body.classList.contains('sheet-open')) return;
     if (e.target.matches('input,select,textarea')) return;
     if (e.key === 'Escape') { e.preventDefault(); exit(true); return; }
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
@@ -490,7 +495,7 @@ export function createWalkController({
     }
   });
   window.addEventListener('keyup', (e) => { keys.delete(e.code); });
-  window.addEventListener('blur', () => { keys.clear(); drag = null; letGo(); });
+  window.addEventListener('blur', releaseInput);
 
   // Canvas drag-to-look (smooth natural drag without pointer-lock traps)
   canvas.addEventListener('pointerdown', (e) => {
@@ -546,6 +551,7 @@ export function createWalkController({
     prepare,
     enter,
     exit,
+    releaseInput,
     teleport,
     teleportXZ,
     step,
@@ -609,9 +615,21 @@ export function createWalkers({ THREE, rounds, models, count, colours, near, far
   });
   const people = Array.from({ length: count }, (_, i) => {
     const line = lines[i % lines.length];
-    return { line, s: line.len * ((Math.floor(i / lines.length) + 0.15 + 0.7 * rnd(i, 1)) / Math.ceil(count / lines.length)), k: 0, v: 1.0 + 0.4 * rnd(i, 2), size: 0.95 + 0.09 * rnd(i, 3), sex: rnd(i, 4) < 0.5 ? 0 : 1, step: rnd(i, 6) * 6.28, yaw: null,
+    return { line, s: line.len * ((Math.floor(i / lines.length) + 0.15 + 0.7 * rnd(i, 1)) / Math.ceil(count / lines.length)), k: 0, v: 1.0 + 0.4 * rnd(i, 2), size: 0.95 + 0.09 * rnd(i, 3), sex: rnd(i, 4) < 0.5 ? 0 : 1, step: rnd(i, 6) * 6.28, yaw: null, pace: 1, bend: 0,
       col: new THREE.Color(...colours[Math.floor(rnd(i, 5) * colours.length)]).multiplyScalar(0.93 + 0.12 * rnd(i, 7)), x: 0, y: 0, z: 0 };
   });
+  // Keep every walker on a tested path. A few walk in single file to avoid
+  // placing either person on an unverified shoulder or inside a railing.
+  for(let i=0;i<people.length;i++){
+    const w=people[i];
+    w.pair=null;w.pause=0;w.clock=10+42*rnd(i,10);
+    w.rank=(i*13 % count)/count;
+    if(i%8===3){
+      const lead=people[i-1];
+      w.pair=lead;w.rank=lead.rank;w.line=lead.line;
+      w.gap=1.45+.32*rnd(i,9);w.s=lead.s-w.gap;w.v=lead.v;
+    }
+  }
   const shapes = (m) => (g) => {
     const geo = new THREE.BufferGeometry();
     geo.setIndex(g.index); for (const [k, a] of Object.entries(g.attributes)) geo.setAttribute(k, a);
@@ -630,33 +648,65 @@ export function createWalkers({ THREE, rounds, models, count, colours, near, far
   const spots = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), count);
   spots.count = 0; spots.frustumCulled = false; group.add(spots);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(new THREE.Vector3(), 1.4);
-  const place = (w, s) => {                            // point on the line; w.k remembers the piece
+  const here = new THREE.Vector3(), ahead = new THREE.Vector3();
+  // Cache the segment under the feet, never the next one across a corner.
+  const place = (w, s, out) => {
     const { r, at, len } = w.line; s = ((s % len) + len) % len;
     let k = w.k; if (s < at[k]) k = 0; while (k < at.length - 2 && s > at[k + 1]) k++;
-    const t = (s - at[k]) / (at[k + 1] - at[k] || 1), o = k * 3; w.k = k;
-    return [r[o] + (r[o + 3] - r[o]) * t, r[o + 1] + (r[o + 4] - r[o + 1]) * t, r[o + 2] + (r[o + 5] - r[o + 2]) * t];
+    const t = (s - at[k]) / (at[k + 1] - at[k] || 1), o = k * 3;
+    if (out === here) w.k = k;
+    out.set(r[o] + (r[o + 3] - r[o]) * t, r[o + 1] + (r[o + 4] - r[o + 1]) * t, r[o + 2] + (r[o + 5] - r[o + 2]) * t);
   };
   let last = 0;
   const api = { group, people, seen: false, update, addClose };
-  function update(now, camera, move, walking) {
+  function update(now, camera, move, walking, hour=8.5,raining=false) {
     const dt = move && last ? Math.min(Math.max(now - last, 0) / 1000, 0.15) : 0, c = camera.position, first = !last;
     last = now; api.seen = false;
     if (!group.visible) return;
+    // The highest path is well below this. Skip culling and animation high
+    // above campus, even when the user keeps dragging the map.
+    if(c.y > far+25){group.children.forEach(o=>o.visible=false);return}
+    const dayShare=hour<7 ? .48:hour<10 ? 1:hour<12 ? .8:hour<14 ? 1:hour<17 ? .83:hour<19 ? .68:hour<21 ? .38:.20;
+    const density=dayShare*(raining?.58:1);
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const n = [[0, 0, 0], [0, 0, 0]]; let spot = 0;
     for (const w of people) {
-      if (dt || first) {
-        let d = w.v * dt;
-        // the visitor stands in the way: wait
-        if (walking && w.yaw !== null) { const dx = c.x - w.x, dz = c.z - w.z, D = Math.hypot(dx, dz); if (D < 1.3 && dx * Math.sin(w.yaw) + dz * Math.cos(w.yaw) > 0.2 * D) d = 0; }
+      if(w.rank>=density)continue;
+      if (dt || first || w.yaw===null) {
+        // Ease into bends and give way to a visitor on the same floor.
+        // Stride phase follows distance travelled, including while slowing down.
+        let pace = 1 - .33 * w.bend;
+        if(w.pair){
+          const drift=w.pair.s-w.s-w.gap;
+          pace=Math.min(pace+.10,Math.max(0,w.pair.pace+drift*1.3));
+        }else{
+          w.clock-=dt;
+          if(w.clock<=0 && w.bend<.12){
+            w.pause=(raining?.35:1)*(1.2+2*w.rank);w.clock=29+31*w.rank;
+          }
+          if(w.pause>0){w.pause-=dt;pace=0}
+        }
+        if (walking && w.yaw !== null && Math.abs(c.y - w.y - 1.6) < 1.2) {
+          const dx = c.x - w.x, dz = c.z - w.z, d2 = dx*dx+dz*dz;
+          if (d2 < 5.76) {
+            const distance = Math.sqrt(d2);
+            if (dx*Math.sin(w.yaw) + dz*Math.cos(w.yaw) > .2*distance)
+              pace *= Math.min(1,Math.max(0,(distance-1.28)/1.12));
+          }
+        }
+        w.pace += (pace - w.pace) * Math.min(1,dt*(pace < w.pace ? 7 : 3));
+        const d = Math.min(w.v * dt * w.pace,w.pair?Math.max(0,w.pair.s-w.s-1.02):Infinity);
         w.s += d; w.step += d / (models[w.sex].stride * w.size) * 6.2832;
-        const a = place(w, w.s + 0.45), b = place(w, w.s), yaw = Math.atan2(a[0] - b[0], a[2] - b[2]);
-        [w.x, w.y, w.z] = b;
+        place(w, w.s, here); place(w, w.s + .6, ahead);
+        const yaw = Math.atan2(ahead.x - here.x, ahead.z - here.z);
+        w.x=here.x; w.y=here.y; w.z=here.z;
         if (w.yaw === null) w.yaw = yaw;
         const turn = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)); w.yaw += turn * (1 - Math.exp(-dt * 5));
+        w.bend = Math.min(1, Math.abs(turn)*1.3);
       }
-      const D = Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z);
-      if (D > far) continue;
+      const d2=(w.x-c.x)**2+(w.y-c.y)**2+(w.z-c.z)**2;
+      if (d2 > far*far) continue;
+      const D = Math.sqrt(d2);
       ball.center.set(w.x, w.y + 0.9, w.z);
       if (!frustum.intersectsSphere(ball)) continue;
       const lod = D < reach && n[0][2] + n[1][2] < most ? 2 : D < near ? 0 : 1, { im, step } = sets[w.sex][lod], i = n[w.sex][lod]++;

@@ -2,6 +2,11 @@
 // v16: also returns per-segment `segs` boolean array (true = sheltered walkway/indoor) for color-coded route ribbon.
 export const sheltered = (kind) => kind === 'walkway' || kind === 'indoor';
 export function findPath(adj, sources, targets, cover = false) {
+  return search(adj, sources, targets, cover);
+}
+// With no target, visit the graph once for the whole Nearby list. The cost
+// table then contains plain metres, including any partial edge at the start.
+function search(adj, sources, targets, cover) {
   const n = adj.length;
   const cost = new Float64Array(n).fill(Infinity);
   const prev = new Int32Array(n).fill(-1);
@@ -14,8 +19,8 @@ export function findPath(adj, sources, targets, cover = false) {
   while (true) {
     let u = -1, best = Infinity;
     for (let i = 0; i < n; i++) if (!done[i] && cost[i] < best) { best = cost[i]; u = i; }
-    if (u < 0) return null;
-    if (targets.has(u)) {
+    if (u < 0) return targets ? null : cost;
+    if (targets && targets.has(u)) {
       const path = [], segs = [], lengths = [];
       for (let i = u; i >= 0; i = prev[i]) {
         path.push(i);
@@ -66,7 +71,7 @@ function project([x,y],[a,b],[c,d]) {
   return {xy:[px,py], t, distance:Math.hypot(px-x,py-y)};
 }
 
-export function snapFix(r, xy, ring) {
+export function snapFix(r, xy, ring, motion=null) {
   // Do not route a remote fix down the trunk road or connect it across the estate.
   let inside=false, border=Infinity;
   ring.forEach(([x,y],i)=>{
@@ -79,20 +84,63 @@ export function snapFix(r, xy, ring) {
   for (const [a,b,len,kind] of r.edges) {
     if (kind==='road:trunk') continue;
     const snap=project(xy,r.nodes[a],r.nodes[b]);
-    if (snap.distance>35 || (best && best.distance<=snap.distance)) continue;
-    best={...snap, a,b,len,kind};
+    if(snap.distance>35)continue;
+    // A heading is a tie breaker only. Never prefer a far parallel street
+    // over the road being walked, and do not assume one-way footpaths.
+    let score=snap.distance;
+    if(motion){
+      const [ax,ay]=r.nodes[a],[bx,by]=r.nodes[b],dx=bx-ax,dy=by-ay;
+      const align=Math.abs(dx*motion.ux+dy*motion.uy)/(Math.hypot(dx,dy)||1);
+      const join=motion.last && (a===motion.last.a||a===motion.last.b||b===motion.last.a||b===motion.last.b);
+      score+=2.6*(1-Math.min(1,align))+(join?0:1.5);
+    }
+    if(best && best.score<=score)continue;
+    best={...snap, a,b,len,kind,score};
   }
   return best;
 }
 
+// For long presses, split the exact mapped edges in a private graph. Two
+// pins on the same stretch have a direct segment between them. The original
+// access table, physical distances, edge kinds and saved routes stay intact.
+export function pinnedGraph(base,pins) {
+  if(!pins.size)return base;
+  const nodes=base.nodes.slice(),access={...base.access},edges=[];
+  for(const [a,b,length,kind] of base.edges){
+    let u=a,prev=0;
+    const cuts=[...pins].filter(([,p])=>p.a===a&&p.b===b).sort((x,y)=>x[1].t-y[1].t);
+    for(const [id,p] of cuts){
+      const t=Math.min(1,Math.max(0,p.t));
+      if(length*(t-prev)>.01){
+        const v=length*(1-t)<.01?b:nodes.push(p.xy)-1;
+        const end=v===b?1:t;
+        edges.push([u,v,length*(end-prev),kind]);
+        u=v;prev=end;
+      }
+      access[id]=[u];
+    }
+    if(u!==b)edges.push([u,b,length*(1-prev),kind]);
+  }
+  return {...base,nodes,access,edges};
+}
+
 // A virtual vertex splits only the edge under the fix. No mutation of the shared route graph.
-export function planRoute(r, adj, fromKey, toKey, cover, fix=null) {
+function routeStart(r,adj,fromKey,fix) {
   let graph=adj, sources;
   if (fix) {
     const {a,b,len,t,kind}=fix;
     graph=adj.concat([[[a,t*len,kind],[b,(1-t)*len,kind]]]);
     sources=[[adj.length,0]];
   } else sources=(r.access[fromKey]||[]).map(i=>[i,0]);
+  return {graph,sources};
+}
+export function walkingDistances(r,adj,fromKey,fix=null) {
+  const {graph,sources}=routeStart(r,adj,fromKey,fix);
+  const metres=search(graph,sources,null,false);
+  return key => (r.access[key]||[]).reduce((d,i)=>Math.min(d,metres[i]),Infinity);
+}
+export function planRoute(r, adj, fromKey, toKey, cover, fix=null) {
+  const {graph,sources}=routeStart(r,adj,fromKey,fix);
   const result=findPath(graph,sources,new Set(r.access[toKey]||[]),cover);
   if (!result) return null;
   const coords=result.path.map(i=>i===adj.length?fix.xy:r.nodes[i]);
@@ -100,6 +148,23 @@ export function planRoute(r, adj, fromKey, toKey, cover, fix=null) {
     coords.shift(); result.segs.shift(); result.lengths.shift();
   }
   return {...result, coords, ...exposure(result.lengths,result.segs)};
+}
+
+// Use real positions for arrival, never a point snapped across a lawn.
+// Poor accuracy can offer a manual check, but cannot end a trip on its own.
+export function arrivalState(distance, accuracy, time, since, separation=Infinity, confirm=false) {
+  const limit=Math.max(8,Math.min(12,accuracy));
+  // Only allow an automatic finish in a clearly separated inner area.
+  // At a common access point GPS alone cannot identify the destination.
+  const safe=Math.min(limit,separation*.34);
+  if (accuracy<=15 && distance<=limit &&
+      (confirm || distance>safe || accuracy>separation*.49))
+    return {since:null,manual:true,ambiguous:true};
+  const close = distance <= safe;
+  if (!close || accuracy > 15)
+    return { since:null, manual:accuracy > 15 && accuracy <= 25 && distance <= Math.min(20,accuracy) };
+  const first = since == null || time < since || time-since > 12000 ? time : since;
+  return { since:first, arrived:time-first >= 2000 };
 }
 
 // Project onto the route, preferring continuity around junctions at equal distance.
