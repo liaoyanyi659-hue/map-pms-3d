@@ -160,7 +160,7 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
 #miniWrap b{left:5px;pointer-events:none}
 #rail{position:fixed;z-index:5;bottom:calc(var(--edge) + var(--safe-b));left:50%;transform:translateX(-50%);padding:8px;gap:8px}
 #tour{font-weight:650;flex-direction:column;font-size:12px;gap:5px;width:78px;height:72px;border-radius:12px;color:var(--accent)}
-#tour i{border-radius:100%;background:#dcf4e9;width:34px;height:34px}
+#tour i{border-radius:100%;background:#dcf4e9;color:#08695c;width:34px;height:34px}
 #tour svg{fill:currentColor;width:15px}
 #shots{gap:7px;overflow:auto;scrollbar-width:none}
 #shots button{position:relative;border-radius:11px;overflow:hidden;isolation:isolate;width:108px;height:72px;flex:none;color:white;font-weight:600;font-size:13px;align-items:flex-end;justify-content:flex-start;padding:9px;text-shadow:0 1px 4px #171c26}
@@ -208,11 +208,27 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
 .row{gap:6px}
 .row button{padding:10px;font-size:14px;min-height:42px}
 .row .primary{flex:1}
-#compare .picture{width:100%;border-radius:14px;overflow:hidden;cursor:zoom-in;background:#e9eeee}
-#compare img{width:100%;height:min(39vh,370px);object-fit:contain}
-#compare h2{margin-bottom:5px}
-#compare p{font-size:13px;margin-top:0}
-#compare .index{color:var(--accent);font-weight:700;font-size:12px;letter-spacing:.12em}
+/* The photo has a reserved slot, so neither the camera nor the controls
+   move on image decode. Long notes scroll independently of the buttons. */
+#sheet-scene{display:flex;flex-direction:column;overflow:hidden}
+#sheet-scene .close{z-index:1}
+#sheet-scene .row{flex:none;flex-wrap:nowrap;gap:9px;margin-top:12px}
+#sheet-scene .row button{min-width:46px;min-height:46px}
+#sheet-scene .row .primary{font-weight:650}
+#compare{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#compare .picture{position:relative;width:100%;height:clamp(120px,35dvh,340px);border-radius:14px;overflow:hidden;cursor:zoom-in;background:var(--bg2)}
+#compare img{display:block;width:100%;height:100%;object-fit:contain}
+#compare .zoom{position:absolute;bottom:7px;right:7px;display:flex;align-items:center;gap:5px;background:#10272bd9;color:white;padding:5px 8px;border-radius:12px;font-size:11px}
+#compare .scene-meta{min-height:110px}
+#compare h2{margin:5px 42px 3px 0;line-height:1.2;letter-spacing:0}
+#compare p{font-size:13px;line-height:1.4;margin:0}
+#compare .index{color:var(--accent);font-weight:700;font-size:12px;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+#compare .index span{margin-right:10px}
+#compare .scene-more{color:var(--accent);font-size:13px;min-height:38px;font-weight:650;border-radius:7px}
+#compare .scene-more[aria-expanded=true] svg{transform:rotate(180deg)}
+#compare .model-info{margin:10px 0 0}
+#sheet-scene .tour-track{height:3px;flex:none;margin-top:12px;background:var(--bg2);border-radius:3px}
+.tour-track i{display:block;height:100%;border-radius:inherit;background:var(--accent);transform-origin:left}
 #loading{background:#f0f6f4}#loading .logo{display:block;margin:0 auto 15px;width:56px;height:56px}
 #loading strong{font-size:20px}#loading .bar{background:#d5e6e2;height:5px}
 #photoViewer .close{color:#fff}
@@ -241,11 +257,21 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
  #miniWrap,#unfold{bottom:calc(132px + var(--safe-b))}
  #mini{width:104px;height:133px}
  .sheet,#sheet-sky,#sheet-about,#sheet-card{width:100%;left:0;right:0;top:auto;bottom:0;border-radius:22px 22px 0 0;max-height:64dvh;padding:12px 16px calc(16px + var(--safe-b))}
- #sheet-card,#sheet-scene{max-height:48dvh}
+ #sheet-card{max-height:48dvh}
  .grab{background:#dbe4e4}
  .sheet-open #tools{top:calc(126px + var(--safe-t));bottom:auto}
  .sheet-open .stack,.sheet-open #aboutLink,.sheet-open #btnCompass{display:none}
- #compare img{height:20dvh}#compare h2{font-size:17px}
+ #sheet-scene{max-height:min(60dvh,100dvh - 84px - var(--safe-t));padding:14px 16px calc(14px + var(--safe-b))}
+ #compare .scene-intro{display:grid;grid-template-columns:36% 1fr;gap:14px;align-items:center}
+ #compare .picture{grid-area:1/1;height:clamp(108px,15dvh,154px)}
+ #compare img{object-fit:cover}
+ #compare .zoom{padding:5px;font-size:0;gap:0}
+ #compare .scene-meta{grid-area:1/2;min-height:0}
+ #compare h2{font-size:17px}
+ #compare .index{font-size:11px;letter-spacing:.03em;margin-right:40px}
+ #compare .model-info{font-size:13px;line-height:1.5}
+ #sheet-scene .row{margin-top:10px}
+ #sheet-scene .tour-track{margin-top:10px}
  .lbl{font-size:12px}
  #toast{top:calc(125px + var(--safe-t))}
  body.routing #tools,body.routing #miniWrap,body.routing #unfold{bottom:calc(44px + var(--safe-b))}
@@ -260,13 +286,30 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
 .model-info strong{color:#11685e;margin-right:9px}
 .model-info p{margin:5px 0 8px}
 .model-info .ghost{background:white;box-shadow:0 1px 3px #102b3420;font-weight:600}
-#compare img{height:auto;max-height:40vh}
 #shots button{width:95px}
 #rail{max-width:min(850px,calc(100vw - 390px))}
 #tour{flex-shrink:0}
-@media(max-width:899px){#rail{max-width:calc(100vw - 24px)}#compare img{max-height:20dvh}#compare .model-info{font-size:12px;line-height:1.4;margin:4px 0;padding:6px 9px}#compare .index{font-size:11px}#sheet-scene{max-height:51dvh}#shots button{width:84px}}
-@media(max-height:710px){#compare img{max-height:29dvh}#compare .model-info{font-size:12px;padding:5px}#compare h2{margin-bottom:4px}}
-@media(max-width:899px) and (max-height:710px){#compare img{max-height:15dvh}#compare .model-info{display:none}}
+@media(max-width:899px){#rail{max-width:calc(100vw - 24px)}#shots button{width:84px}}
+@media(max-width:380px){
+ #compare .index span{display:none}
+ #compare .scene-intro{grid-template-columns:33% 1fr;gap:10px}
+ #compare h2{font-size:16px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #sheet-scene .close{top:12px;right:12px}
+ #compare img{object-fit:cover}
+ #compare .zoom{font-size:0;gap:0;padding:5px}
+ #compare h2{font-size:16px}
+ #sheet-scene{top:calc(76px + var(--safe-t));bottom:auto;left:12px;width:clamp(216px,34vw,296px);max-height:calc(100dvh - 86px - var(--safe-t) - var(--safe-b));border-radius:18px;padding:12px}
+ #compare .scene-intro{display:flex;flex-direction:column-reverse;align-items:stretch;gap:8px}
+ #compare .picture{height:clamp(65px,22dvh,114px);width:calc(100% - 50px)}
+ #compare .scene-meta{min-height:92px}
+ #compare h2,#compare .index{margin-right:0}
+ #compare .scene-more{min-height:28px}
+ #sheet-scene .tour-track{margin-top:6px}
+ #sheet-scene .row{gap:4px;margin-top:6px}
+ #sheet-scene .row button{min-width:42px;padding:5px;font-size:13px}
+}
 #routeReturn{display:none;position:fixed;z-index:6;bottom:calc(45px + var(--safe-b));left:50%;transform:translateX(-50%);border-radius:16px;box-shadow:var(--shadow);background:var(--bg);padding:4px;gap:4px}
 #resumeRoute{background:#08796b;color:white;border-radius:12px;padding:0 14px;font-size:14px;font-weight:650;white-space:nowrap}
 #dismissRoute{width:42px;height:44px;color:var(--fg);border-radius:12px}
@@ -341,7 +384,6 @@ body.routing:not(.sheet-open) #routeReturn{display:flex}
 #shortcuts button,#locationBar{background:#fff;box-shadow:var(--shadow);border-radius:18px}
 #shortcuts button,#locationBar button,#guideSearch{min-height:43px;padding:0 13px;color:#09695f;font-size:14px;font-weight:650}
 #shortcuts button:hover,#locationBar button:hover{background:#e6f5ef}
-#shortcuts #freshGuide{background:#fbfffd}
 #locationBar{padding:2px;gap:0}
 #locationBar #stopGPS,#endLive{color:#9f3922}
 #stopGPS{border-left:1px solid #deebe8}
@@ -849,6 +891,7 @@ THE SOFTWARE.
 </section>
 <section id="sheet-scene" class="sheet">
  <button class="close" aria-label="退出导览">✕</button><div id="compare"></div>
+ <div class="tour-track" aria-hidden="true"><i></i></div>
  <div class="row"><button id="prev" class="ghost" aria-label="上一站"><i data-icon="prev"></i></button><button class="primary" id="playTour"></button><button id="next" class="ghost" aria-label="下一站"><i data-icon="next"></i></button></div>
 </section>
 <section id="sheet-card" class="sheet" aria-live="polite">
@@ -1023,7 +1066,7 @@ THE SOFTWARE.
 <script type="importmap">
 {
   "imports": {
-    "pms/app.js": "./pms/app.js?v=23a",
+    "pms/app.js": "./pms/app.js?v=23b",
     "pms/icons.js": "./pms/icons.js?v=18",
     "pms/path.js": "./pms/path.js?v=23a",
     "pms/shaders.js": "./pms/shaders.js?v=23a",
@@ -1049,7 +1092,7 @@ THE SOFTWARE.
 <link rel="modulepreload" href="./pms/i18n.js?v=23a">
 <link rel="modulepreload" href="./pms/i18n_text.js?v=23a">
 <link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=23a">
-<link rel="modulepreload" href="./pms/app.js?v=23a">
+<link rel="modulepreload" href="./pms/app.js?v=23b">
 <link rel="modulepreload" href="./pms/icons.js?v=18">
 <link rel="modulepreload" href="./pms/shaders.js?v=23a">
 <link rel="modulepreload" href="./pms/surface.js?v=23a">

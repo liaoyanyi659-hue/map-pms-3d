@@ -9,6 +9,12 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 
 ## Features · 核心功能
 
+### V23 · 新生指南与实景导览
+
+- **日夜切换**　新生指南入口与其他快捷按钮共用日夜配色。时间滑杆、夜景预设和「跟随夜景使用深色界面」都能控制显示。
+- **14 站导览**　根据屏幕、工具栏和照片面板可用空间取景。JP 从斜前方看北侧楼梯与红廊，游泳池、宿舍和湖畔码头也重新取景。照片保留原样，点开可看整张。导览角度为方便看清建筑而选，和拍摄位置可能不同。建模细节可展开，未核实的细节仍为估计。
+- **自动播放**　跨区时升高镜头，抵达后停留约 5.4 秒。拖动地图、手动切站、放大照片或展开说明会暂停自动播放。系统开启减少动态效果时直接切换。手机自动画质在持续掉帧的转场中可暂时降低分辨率，停稳后恢复。
+
 ### V23 · 快捷路线、定位纠偏与重复加载
 
 - **少点几次**　在「常用地点 → 快捷路线」选择出发地，可直接看最近的餐饮地点和其他常用目的地的步行距离，点一下就规划路线。距离从地图接入点沿路网计算。这里只比较距离，不代表店铺营业。起点选择只在本次打开的标签页内保留。加载页能重用上一条具名路线或交换起终点。
@@ -141,7 +147,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 - **Full Trilingual UI & Search（中 / EN / BM 全三语支持）**
   - Instant switching between **中文 / English / Bahasa Melayu** across all menus, 3D floating pins, photo tour cards, and walk HUD, plus multilingual search aliases and live Malaysia open-hours badges.
 - **14-Stop Photo Tour（实景导览对照）**
-  - Side-by-side real-site campus photos synced with matching 3D camera angles and fullscreen gallery viewer.
+  - Compare each campus photo with a 3D view framed for the available screen space. Open the photo for the full image. The tour prioritizes building visibility, so its viewpoints may differ from the original camera positions.
 
 ---
 

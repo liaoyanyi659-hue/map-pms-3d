@@ -1556,13 +1556,14 @@ controls.addEventListener('end',()=>{draggingMap=false;restoreAfter=performance.
 function motionResolution(now,dt){
   if(!IS_MOBILE||state.quality!=='auto'||!Q)return;
   const full=Math.min(devicePixelRatio||1,Q.dpr);
+  const moving=draggingMap||fly?.tour;
   if(motionScale){
-    if(!draggingMap && now>restoreAfter && now-resizedAt>800){
+    if(!moving && now>restoreAfter && now-resizedAt>800){
       renderer.setPixelRatio(full);motionScale=false;resizedAt=now;wake();
     }
     return;
   }
-  if(!draggingMap||full<1.35||now-resizedAt<3500)return;
+  if(!moving||full<1.35||now-resizedAt<3500)return;
   slowDrag=dt>24&&dt<120?slowDrag+1:Math.max(0,slowDrag-1);
   if(slowDrag>=7){
     renderer.setPixelRatio(Math.max(1,full*.78));motionScale=true;resizedAt=now;slowDrag=0;
@@ -1719,16 +1720,26 @@ function flyTo(target, dist, o = {}) {
   while (a1 - s0.theta > Math.PI) a1 -= 2 * Math.PI;
   while (a1 - s0.theta < -Math.PI) a1 += 2 * Math.PI;
   const p1 = o.polar ?? (state.top ? 0.001 : clamp(s0.phi, 0.55, 1.05));
+  if(o.tour)slowDrag=0;
+  else tourFramed=false;
   fly = { t0: performance.now(), dur: reduce()?1:(o.dur ?? 950), tA: controls.target.clone(), tB: target.clone(), s0,
-    r1: clamp(dist, controls.minDistance, controls.maxDistance), p1, a1, done: o.done };
+    tour:o.tour, lift:o.lift, elapsed:0, r1: clamp(dist, controls.minDistance, controls.maxDistance), p1, a1, done: o.done };
 }
 function stepFly(now) {
   if (!fly) return;
-  const k = clamp((now - fly.t0) / fly.dur, 0, 1), e = ease(k);
+  // Keep long frames (photo decode, tab switching) from skipping a whole turn.
+  // Tour moves ease in gently and climb over intervening roofs on long crossings.
+  if(fly.tour){
+    fly.elapsed+=clamp(now-fly.t0,0,80);
+    fly.t0=now;
+  }
+  const k = clamp((fly.tour?fly.elapsed:now-fly.t0)/fly.dur,0,1);
+  const e = fly.tour ? k*k*(3-2*k) : ease(k);
   controls.target.lerpVectors(fly.tA, fly.tB, e);
   const r = Math.exp(THREE.MathUtils.lerp(Math.log(fly.s0.radius), Math.log(fly.r1), e));
   const sp = new THREE.Spherical(r, THREE.MathUtils.lerp(fly.s0.phi, fly.p1, e), THREE.MathUtils.lerp(fly.s0.theta, fly.a1, e));
   camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sp));
+  if(fly.tour)camera.position.y+=fly.lift*4*e*(1-e);
   if (k >= 1) { const d = fly.done; fly = null; if (d) d(); }
 }
 controls.addEventListener('start', () => { if(fly && state.top)controls.maxPolarAngle=.001;fly=null; });
@@ -1750,6 +1761,7 @@ let offsetTime=0;
 function sheetTarget() {
   const open = document.querySelector('.sheet.open');
   if (!open) return [0, 0];
+  if (open.id==='sheet-scene' && tourOffset)return tourOffset;
   if (innerWidth >= 900) return [(open.offsetWidth+22)/2 * (open.offsetLeft>innerWidth/2 ? 1:-1), -22];
   return [0, (open.offsetHeight - $('#topbar').getBoundingClientRect().bottom - 10) / 2];
 }
@@ -1805,7 +1817,7 @@ const _v=new THREE.Vector3();
 const labelView = new THREE.Matrix4(), labelProjection = new THREE.Matrix4();
 let labelTime = -Infinity;
 function updateLabels(){
-  if(!state.labels)return;
+  if(!state.labels || tourOffset)return;
   // Project immediately through a moving camera. At rest only panel layout
   // can change, so avoid repeated DOM reads, sorting and style writes.
   const now=performance.now();
@@ -1838,7 +1850,7 @@ function updateLabels(){
     const left=x-l.w/2,right=x+l.w/2,top=y-32;
     let show=ok&&left>7&&right<w-7&&top>7&&y<h-10;
     if(!sel){
-      if((nearby&&l.ids.includes(nearby))||((inJP||atBuilding)&&d>24)||route||sheet?.id==='sheet-scene'||used.length>=limit||!l.ids.length&&d>400||d>camera.position.distanceTo(controls.target)*1.55+70)show=false;
+      if((nearby&&l.ids.includes(nearby))||((inJP||atBuilding)&&d>24)||route||used.length>=limit||!l.ids.length&&d>400||d>camera.position.distanceTo(controls.target)*1.55+70)show=false;
       if(show&&used.some(r=>Math.abs(r.x-x)<(r.w+l.w)/2+18 && Math.abs(r.y-y)<52))show=false;
     }
     if(show&&blocks.some(r=>left<r.right+8&&right>r.left-8&&top<r.bottom+6&&y>r.top-8))show=false;
@@ -2017,7 +2029,7 @@ function openSheet(name) {
   setTourStrip(false);
   if(name!=='route' && (tracking || (nearbyOpen() && wantsLocation)))stopLocation();
   if($('#tools').classList.contains('expanded'))$('#moreTools').click();
-  if(name!=='scene')pauseTour();
+  if(name!=='scene')leaveTour();
   if(name!=='route')stopRide();
   if(name!=='card' && (state.sel||state.selPlace))deselect();
   const panel=$('#sheet-'+name);delete panel.dataset.size;
@@ -2030,7 +2042,7 @@ function openSheet(name) {
 function closeSheets() {
   if (tracking || (nearbyOpen() && wantsLocation)) stopLocation();
   setTourStrip(false);
-  stopRide();pauseTour();wake();
+  stopRide();leaveTour();wake();
   const wasCard = $('#sheet-card').classList.contains('open');
   document.body.classList.remove('sheet-open');
   $$('.sheet').forEach((s) => s.classList.remove('open'));
@@ -2048,30 +2060,30 @@ function toast(msg, ms = 2600) {
 }
 
 // v14 navigation and photo comparisons. Cameras are authored in Three's local Y-up metre frame.
+// Tour framing is independent of the old close-up photo matching cameras.
+// [focus x,y,z, visible width and height in metres, polar, azimuth].
 const viewpoints=[
-  ['校园湖','Tasik PMS','campus-lake-day.jpg',[-10,5,88,159,1.35,-.51]],
-  ['伊斯兰中心','Pusat Islam','5-pusat-islam-lake.jpg',[28,5,94,125,1.477,-.69]],
-  ['教学区','JP / JPA / JMSK','3-teaching-jp-jpa.jpg',[8,7,-93,36,1.43,-.42]],
-  ['男生宿舍','Blok A · Asrama Lelaki','2-lake-male-hostel-A.jpg',[114,9,156,110,1.27,-1.22]],
-  ['女生宿舍','Blok 1 · Asrama Perempuan','7-female-hostel-1-cafe.jpg',[116,9,31,119,1.17,.28]],
-  ['体育馆','Kompleks Sukan','4-kompleks-sukan.jpg',[-264,5,310,112,1.18,1.65]]
+  ['校园湖','Tasik PMS','campus-lake-day.jpg',[-13,3,85,117,68,1.24,-0.65]],
+  ['伊斯兰中心','Pusat Islam','5-pusat-islam-lake.jpg',[25,7,87,72,43,1.34,-0.84]],
+  ['教学区','JP / JPA / JMSK','3-teaching-jp-jpa.jpg',[2.5,6,-153,37,22,1.21,2.64]],
+  ['男生宿舍','Blok A · Asrama Lelaki','2-lake-male-hostel-A.jpg',[114,10,155,71,46,1.28,-1.06]],
+  ['女生宿舍','Blok 1 · Asrama Perempuan','7-female-hostel-1-cafe.jpg',[116,10,34,71,44,1.19,-0.82]],
+  ['体育馆','Kompleks Sukan','4-kompleks-sukan.jpg',[-262,6,310,72,50,1.26,2.22]],
+  ['宿舍后侧','Blok B · Asrama Lelaki','6-behind-male-hostels.jpg',[158,10,154,65,46,1.21,-0.18]],
+  ['主校门','Main Gate · 黑色花岗岩校牌','v16-main-gate.jpg',[-33,3,-228,25,17,1.36,-2.41]],
+  ['中央红廊环','HEP · 环形有盖连廊与行政区','v16-hep-ring.jpg',[83,4,-147,63,47,1.04,0.71]],
+  ['伊斯兰中心航拍','Pusat Islam · U形天井附楼','v16-pi-drone.jpg',[40,6,94,92,80,0.83,0.69]],
+  ['JPH 湖畔码头','IVORY INN · 2层与观景码头','v16-jph-jetty.jpg',[-17,3,9,112,63,1.16,-0.76]],
+  ['食堂大厅','Café · 单层开放挑高','v16-cafeteria-hall.jpg',[119,4,90,64,41,1.26,-1.03]],
+  ['游泳池','Kolam Renang · 围墙与弧顶','v16-pool-exterior.jpg',[-53,2,-70,55,43,0.79,-3.34]],
+  ['JKM 工坊与礼堂','Workshops & Dewan Besar','v16-workshops.jpg',[166,6,-322,248,158,0.89,2.41]]
 ];
-viewpoints.push(
-  ['宿舍后侧','Blok B · Asrama Lelaki','6-behind-male-hostels.jpg',[158,8,150,97,1.29,.15]],
-  ['主校门','Main Gate · 黑色花岗岩校牌','v16-main-gate.jpg',[-33,3,-228.5,42,1.38,-2.06]],
-  ['中央红廊环','HEP · 环形有盖连廊与行政区','v16-hep-ring.jpg',[84,4,-151,78,1.1,-2.11]],
-  ['伊斯兰中心航拍','Pusat Islam · U形天井附楼','v16-pi-drone.jpg',[42,6,92,76,1.02,0.96]],
-  ['JPH 湖畔码头','IVORY INN · 2层与观景码头','v16-jph-jetty.jpg',[-22,3,10,82,1.20,-0.90]],
-  ['食堂大厅','Café · 单层开放挑高','v16-cafeteria-hall.jpg',[108,4,90,58,1.18,-1.2]],
-  ['游泳池','Kolam Renang · 围墙与弧顶','v16-pool-exterior.jpg',[-41,3,-70,42,1.33,1.02]],
-  ['JKM 工坊与礼堂','Workshops & Dewan Besar','v16-workshops.jpg',[180,7,-335,165,1.22,2.48]]
-);
 const photoTargets=['','roof_020','roof_041','roof_014','roof_026','roof_006','roof_015','','roof_047','roof_020','roof_027','roof_019','','roof_054'];
-const compareKeys=['','Pusat_Islam','JP','Blok_A','Blok_1','Kompleks_Sukan','Blok_B','','','','','','',''];
 const compact=()=>innerWidth<900;
 const reduce=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 const photoFile=name=>asset('photos/'+name);
-let slide=0, tourTimer=0, filter='全部', favorites=new Set(store.get('saved',[]));
+let slide=0, tourTimer=0, tourPlaying=false, tourFramed=false, tourOffset=null;
+let filter='全部', favorites=new Set(store.get('saved',[]));
 function resetTilt(top=false){
   state.top=top;
   controls.maxPolarAngle=top ? .001 : 1.51;
@@ -2090,38 +2102,95 @@ function homeView(instant=false){
   if(!instant){ closeSheets();clearRoute(); }
   pose(innerWidth/innerHeight<.84?[63,0,5,705,.73,.05]:[52,0,5,Math.max(565,790/camera.aspect),.95,.50],instant);
 }
+function tourViewport(){
+  const sheet=$('#sheet-scene'), tools=$('#tools');
+  const left=sheet.offsetWidth<innerWidth-1 ? sheet.offsetLeft+sheet.offsetWidth+12 : 0;
+  const right=tools.offsetWidth ? innerWidth-tools.offsetLeft+10 : 0;
+  const top=$('#topbar').getBoundingClientRect().bottom+10;
+  const bottom=left?12:sheet.offsetHeight+8;
+  return {w:Math.max(120,innerWidth-left-right),h:Math.max(120,innerHeight-top-bottom),
+    offset:[(right-left)/2,(bottom-top)/2]};
+}
+function frameScene(resize=false){
+  const [x,y,z,width,height,polar,azim]=viewpoints[slide][3];
+  const {w,h,offset}=tourViewport();
+  tourOffset=offset;
+  wake();
+  if(!tourFramed)return;
+  const focal=innerHeight/(2*Math.tan(camera.fov*Math.PI/360));
+  const r=focal*Math.max(width/w,height/h);
+  const dest=new THREE.Vector3(x,y,z);
+  if(resize && fly?.tour){
+    fly.r1=clamp(r,controls.minDistance,controls.maxDistance);
+    return;
+  }
+  // Automatic quality changes can also trigger a resize without changing
+  // the visible frame. Leave the timer and camera alone in that case.
+  if(resize && Math.abs(camera.position.distanceTo(controls.target)-r)<.05)return;
+  resetTilt();
+  const travel=controls.target.distanceTo(dest);
+  const yaw=Math.abs(Math.atan2(Math.sin(azim-controls.getAzimuthalAngle()),Math.cos(azim-controls.getAzimuthalAngle())));
+  const zoom=Math.abs(Math.log(r/camera.position.distanceTo(controls.target)));
+  const dur=resize?420:clamp(1350+Math.sqrt(travel)*60+yaw*320+zoom*320,1450,4150)*(tourPlaying?1:.77);
+  flyTo(dest,r,{polar,azim,dur,tour:true,lift:Math.min(230,travel*.34),done:scheduleTour});
+}
 function pauseTour(){
-  clearInterval(tourTimer);tourTimer=0;
+  clearTimeout(tourTimer);tourPlaying=false;
   $('#playTour').innerHTML=icon('play',16)+esc(t('autoPlay'));
 }
+function leaveTour(){
+  if(fly?.tour)fly=null;
+  tourFramed=false;
+  if(tourOffset){tourOffset=null;$('#labels').hidden=false;labelTime=-Infinity;}
+  pauseTour();
+}
+function scheduleTour(){
+  clearTimeout(tourTimer);
+  if(tourPlaying && !document.hidden && !fly?.tour)
+    tourTimer=setTimeout(()=>showScene(slide+1),5400);
+}
+function playTour(){
+  if(tourPlaying)return pauseTour();
+  tourPlaying=true;
+  $('#playTour').innerHTML=icon('pause',16)+esc(t('pauseTour'));
+  scheduleTour();
+}
+document.addEventListener('visibilitychange',scheduleTour);
 function renderCompareSheet(){
   const [rawTitle,rawMs,file]=viewpoints[slide];
   const [title,ms]=tourLabel(slide,state.lang,rawTitle,rawMs);
   const model=slide?Object.values(S.objects).find(o=>o.roof_id===photoTargets[slide]):null;
   const url=photoFile(file);
   const num=(n)=>String(n).padStart(2,'0');
-  $('#compare').innerHTML=`<div class="index">${esc(t('compareLbl'))}　${num(slide+1)} / ${num(viewpoints.length)}</div>
-    <h2>${esc(title)}</h2><p class="muted">${esc(ms)} · ${esc(t('tapZoom'))}</p>
-    <button class="picture"><img src="${url}" alt="${esc(title)}"></button>
-    ${model?.facade_note?`<div class="model-info"><strong>${esc(t('modelDetail'))}</strong>${esc(tx(model.facade_note))}</div>`:''}`;
+  const note=model?.facade_note, compare=$('#compare');
+  compare.innerHTML=`<div class="scene-intro">
+    <div class="scene-meta">
+      <div class="index"><span>${esc(t('compareLbl'))}</span>${num(slide+1)} / ${num(viewpoints.length)}</div>
+      <h2>${esc(title)}</h2><p class="muted">${esc(ms)}</p>
+      ${note?`<button class="scene-more" aria-expanded="false" aria-controls="sceneNote">${esc(t('modelDetail'))}${icon('down',15)}</button>`:''}
+    </div>
+    <button class="picture" aria-label="${esc(title+' · '+t('tapZoom'))}"><img src="${url}" decoding="async" alt="${esc(title)}"><span class="zoom">${icon('search',15)}${esc(t('tapZoom'))}</span></button>
+  </div>${note?`<div hidden class="model-info" id="sceneNote">${esc(tx(note))}</div>`:''}`;
+  compare.scrollTop=0;
+  $('#sheet-scene .tour-track i').style.transform='scaleX('+((slide+1)/viewpoints.length)+')';
+  if(note)$('#compare .scene-more').onclick=e=>{
+    const el=$('#sceneNote');
+    pauseTour();el.hidden=!el.hidden;
+    e.currentTarget.setAttribute('aria-expanded',String(!el.hidden));
+    if(!el.hidden)compare.scrollTop=Math.max(0,el.offsetTop-compare.offsetTop-42);
+  };
   $('#compare .picture').onclick=()=>{pauseTour();openPhoto(url,title+' · '+ms)};
 }
 function showScene(index){
   if(walk?.active)walk.exit(false);
   if(trip)clearRoute();
+  clearTimeout(tourTimer);
   slide=(index+viewpoints.length)%viewpoints.length;
-  const [,,,fallback]=viewpoints[slide];
-  const cam=S.comparison?.[compareKeys[slide]]??fallback;
   openSheet('scene');
   renderCompareSheet();
-  const framed=cam.slice();
-  if(compact() && ![2,4].includes(slide))framed[3]*=1.1;
-  pose(framed);
-}
-function playTour(){
-  if(tourTimer)return pauseTour();
-  $('#playTour').innerHTML=icon('pause',16)+esc(t('pauseTour'));
-  tourTimer=setInterval(()=>{if(document.hidden || fly)return;showScene(slide+1)},7500);
+  $('#labels').hidden=true;
+  tourFramed=true;
+  frameScene();
 }
 // Index the same aliases once for the main finder and the route planner.
 const termsCache=new Map();
@@ -2419,17 +2488,17 @@ function wireExplore(){
   };
   function fold(on){$('#miniWrap').hidden=on;$('#unfold').hidden=!on;wake()}
   $('#fold').onclick=()=>fold(true);$('#unfold').onclick=()=>fold(false);fold(compact());
-  $('#tour').onclick=()=>{showScene(0);playTour()};
+  $('#tour').onclick=()=>{playTour();showScene(0)};
   $('#prev').onclick=()=>{pauseTour();showScene(slide-1)};
   $('#next').onclick=()=>{pauseTour();showScene(slide+1)};
   $('#playTour').onclick=playTour;pauseTour();
   $('#shots').style.setProperty('--tour',`url("${photoFile('tour.webp')}")`);      // all small pictures in one row, made by blender/scripts/textures_web.py
   viewpoints.forEach(([name,ms],i)=>{
     const b=document.createElement('button');
-    b.innerHTML=`<i style="background-position:${i/(viewpoints.length-1)*100}% 0"></i><span>${esc(tourLabel(i,state.lang,name,ms)[0])}</span>`;b.onclick=()=>showScene(i);$('#shots').appendChild(b);
+    b.innerHTML=`<i style="background-position:${i/(viewpoints.length-1)*100}% 0"></i><span>${esc(tourLabel(i,state.lang,name,ms)[0])}</span>`;b.onclick=()=>{pauseTour();showScene(i)};$('#shots').appendChild(b);
   });
   addEventListener('keydown',e=>{
-    if(!ready || $('#shareDialog').open || $('#pinDialog').open || e.target.matches('input,select,textarea') || e.ctrlKey || e.altKey || e.metaKey)return;
+    if(!ready || $('#shareDialog').open || $('#pinDialog').open || e.target.matches?.('input,select,textarea') || e.ctrlKey || e.altKey || e.metaKey)return;
     if(e.key==='/'){e.preventDefault();showList();$('#search').focus()}
     if($('#sheet-scene').classList.contains('open') && $('#photoViewer').hidden){
       if(e.key==='ArrowRight')$('#next').click();
@@ -2437,7 +2506,12 @@ function wireExplore(){
     }
   });
   $('#search').onkeydown=e=>{if(!e.isComposing&&e.key==='Enter')$('#placeList button')?.click()};
-  controls.addEventListener('start',()=>{pauseTour();stopRide()});
+  controls.addEventListener('start',()=>{tourFramed=false;pauseTour();stopRide()});
+  const sceneSize=new ResizeObserver(()=>{
+    if(tourOffset)frameScene(true);
+  });
+  sceneSize.observe($('#sheet-scene'));
+  sceneSize.observe($('#topbar'));
   buildMini();wireTrip();
 }
 
@@ -3921,7 +3995,7 @@ function wireUI() {
     const sh = $$('#sheet-sky h2'); if (sh.length >= 4) { sh[0].textContent = L.timeH2; sh[1].textContent = L.weatherH2; sh[2].textContent = L.displayH2; sh[3].textContent = L.qualityH2; }
     if (L.toggles) for (const [tid, txt] of Object.entries(L.toggles)) { const inp = $('#' + tid); if (inp?.parentElement) { const n = inp.nextSibling; if (n && n.nodeType === 3) n.textContent = ' ' + txt; } }
     $$('#shots button').forEach((b, i) => { const sp = b.querySelector('span'); if (sp && viewpoints[i]) sp.textContent = tourLabel(i, state.lang, viewpoints[i][0], viewpoints[i][1])[0]; });
-    $('#playTour').innerHTML = icon(tourTimer ? 'pause' : 'play', 16) + esc(tourTimer ? L.pauseTour : L.autoPlay);
+    $('#playTour').innerHTML = icon(tourPlaying ? 'pause' : 'play', 16) + esc(tourPlaying ? L.pauseTour : L.autoPlay);
     if ($('#sheet-scene').classList.contains('open')) renderCompareSheet();
     refreshLabels();
     walk?.refreshUI();
@@ -4182,6 +4256,7 @@ function onResize() {
   camera.fov = walk?.active ? (w < 760 ? 64 : 56) : (w / h < 0.8 ? 58 : w / h < 1.2 ? 50 : 42);
   walk?.refreshUI();
   camera.updateProjectionMatrix();
+  if(tourOffset)frameScene(true);
 }
 addEventListener('resize', onResize);
 
@@ -4241,7 +4316,8 @@ function frame(now) {
   // view offset (sheet open)
   const [ox, oy] = sheetTarget();
   if (Math.abs(ox - viewOff.x) + Math.abs(oy - viewOff.y) > 0.5) wake();
-  const smooth=reduce()?1:1-Math.exp(-Math.max(0,now-offsetTime)/82);offsetTime=now;
+  const dtOffset=Math.max(0,now-offsetTime);offsetTime=now;
+  const smooth=reduce()?1:tourOffset?1-Math.exp(-Math.min(50,dtOffset)/165):1-Math.exp(-dtOffset/82);
   viewOff.x+=(ox-viewOff.x)*smooth;viewOff.y+=(oy-viewOff.y)*smooth;
   if (Math.abs(viewOff.x) + Math.abs(viewOff.y) > 0.5) camera.setViewOffset(innerWidth, innerHeight, viewOff.x, viewOff.y, innerWidth, innerHeight);
   else if (camera.view?.enabled) camera.clearViewOffset();
