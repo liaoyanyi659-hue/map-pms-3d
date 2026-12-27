@@ -3377,9 +3377,10 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   await yieldUI();
   const east = root.userData.v16Hep?.getObjectByName('EAST_Court');                 // garden of the east wings and court of JTMK
   const jp = root.userData.v16Hep?.getObjectByName('JP_Courts');
+  const levels = jp?.userData.jpLevels === 3;
   jp?.removeFromParent();
   east?.removeFromParent();
-  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east, jp: !!jp });
+  buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east, jp: !!jp, levels });
   if (jp) {
     // Same ring origin and ground scale as EAST_Court. Paint and glass are batched separately.
     const key = 'BLD_roof_041_jp_jpa_jmsk';
@@ -3393,6 +3394,7 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
     const pieces = placeCourt(jp, M, patch, K, makeCanvasTex, RING, 'V18_JP_Court', () => key, light, true);
     root.getObjectByName(key).add(pieces[key]);
     V16_WALK_ANCHORS.jp = {
+      stairs: levels ? { ...RING, axes: [125.5,134.55,142.76,151.45,167.45] } : null,
       x: 16.47, y: .183, z: -121.78, yaw: .925, pitch: .092,
       contains(pos) {
         const x = pos.x - RING.x, z = pos.z - RING.z, r2 = x*x + z*z;

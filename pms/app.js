@@ -1233,7 +1233,7 @@ function watchContext() {
     try { sessionStorage.setItem('pms3d.lost', JSON.stringify(info)); } catch { return fallback(); }
     if (ready && !wantsLocation) {
       const r = (v, d = 1) => +v.toFixed(d), hour = state.sunHour === null ? '' : ',' + state.sunHour;
-      if (walk?.active) history.replaceState(null, '', `#walk=${r(walk.pos.x)},${r(-walk.pos.z)},${r(walk.yaw, 3)},${r(walk.pitch, 3)}${hour}`);
+      if (walk?.active) history.replaceState(null, '', `#walk=${r(walk.pos.x, 4)},${r(-walk.pos.z, 4)},${r(walk.yaw, 3)},${r(walk.pitch, 3)}${hour}${walk.deck ? '&jp='+walk.deck : ''}`);
       else if (!/^#[por]=/.test(location.hash)) {
         const p = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), c = controls.target;
         history.replaceState(null, '', `#cam=${r(c.x)},${r(c.y)},${r(c.z)},${r(p.radius)},${r(p.phi, 3)},${r(p.theta, 3)}${hour}`);
@@ -1520,7 +1520,9 @@ function showCard(key, placeId) {
     const hours = p.hours?.length ? `<table class="hours">${p.hours.map(([d, h]) => `<tr><td>${esc(tx(d))}</td><td>${esc(tx(h))}</td></tr>`).join('')}</table>` : '';
     const photos = p.photos?.length ? `<div class="photos">${p.photos.map(([fn, zh]) => [fn, tx(zh)]).map(([fn, cap]) =>
       `<figure data-src="${esc(photoUrl(fn))}" data-cap="${esc(cap)}"><img loading="lazy" src="${esc(photoUrl(fn))}" alt="${esc(cap)}"><figcaption>${esc(cap)}</figcaption></figure>`).join('')}</div>` : '';
-    html += `<div class="place">${head}${p.desc ? `<p>${esc(tx(p.desc))}</p>` : ''}${hours}${photos}</div>`;
+    const hint = id === 'jp_jpa_jmsk' && V16_WALK_ANCHORS.jp?.stairs
+      ? tx('沿楼梯走上二、三楼，或点楼层按钮直达。') + ' ' : '';
+    html += `<div class="place">${head}${p.desc ? `<p>${esc(hint + tx(p.desc))}</p>` : ''}${hours}${photos}</div>`;
   });
   const sceneNumber=photoTargets.indexOf(info?.roof_id);
   if(info?.facade_note){
@@ -2841,7 +2843,7 @@ function frame(now) {
   }
   const t = controls.target;
   const dist = walking ? 42 : camera.position.distanceTo(t);
-  const near = walking ? 0.22 : clamp(dist * 0.02, 0.5, 40);
+  const near = walking ? (walk.deck ? 0.15 : 0.22) : clamp(dist * 0.02, 0.5, 40);
   if (Math.abs(near - camera.near) > camera.near * 0.1) { camera.near = near; camera.updateProjectionMatrix(); }
   // view offset (sheet open)
   const [ox, oy] = sheetTarget();
@@ -2873,7 +2875,7 @@ function frame(now) {
   const lean = clamp(sun.shadow.radius * Math.hypot(sunDir.x, sunDir.z) / Math.max(sunDir.y, 0.05) - 2, 1.4, 5);
   sun.shadow.bias = -Math.min(0.03 + lean * texel, 2.4) / (sc.far - sc.near);
   updateDetail(dist);loadDetail(dist,Q,wake,IS_MOBILE);
-  if (turf) turf.update(walking && walk.world, camera.position.x, camera.position.z, walking ? Q.turf || 0 : 0);
+  if (turf) turf.update(walking && !walk.deck && walk.world, camera.position.x, camera.position.z, walking ? Q.turf || 0 : 0);
   sky.position.copy(camera.position);
   updateLod(false); updateCloseUp();
   rain.update(dist);
@@ -2930,7 +2932,7 @@ async function main() {
     $('#loadBar').style.width = (p * 62).toFixed(0) + '%';
     loadProgress(tx('正在加载校园 3D 模型… {0}%', (p * 100).toFixed(0)));
   };
-  const data = await fetch(asset(DATA + 'scene.json?v=18jp3'));
+  const data = await fetch(asset(DATA + 'scene.json?v=18stairs'));
   if (!data.ok) throw new Error('scene.json: HTTP ' + data.status);
   S = await data.json();
   R = S.routes;
@@ -2950,7 +2952,7 @@ async function main() {
     fetchBuf(DATA + 'campus.glb', (f) => { prog.campus = f; upd(); }),
     fetchBuf(DATA + 'protos.glb?v=5', (f) => { prog.protos = f; upd(); }),
     fetchBuf(DATA + 'instances.bin?v=2', (f) => { prog.inst = f; upd(); }),
-    oldHep ? null : fetchBuf(DATA + 'hep.glb?v=jp3', () => {}).catch((e) => (console.warn('hep.glb', e), null)),
+    oldHep ? null : fetchBuf(DATA + 'hep.glb?v=stairs', () => {}).catch((e) => (console.warn('hep.glb', e), null)),
     oldKamsis ? null : fetchBuf(DATA + 'kamsis.glb', () => {}).catch((e) => (console.warn('kamsis.glb', e), null)),
   ]);
   performance.mark('pms-assets-ready');
@@ -3021,7 +3023,8 @@ async function main() {
       }
       const p = raw.map(Number);
       if (p.length >= 3 && p.slice(0, 3).every(Number.isFinite)) {
-        walk.enter('', { x: p[0], y: 0, z: -p[1], yaw: p[2], pitch: p.length >= 4 && Number.isFinite(p[3]) ? p[3] : 0.03 }, true);
+        const deck = new URLSearchParams(location.hash.slice(1)).get('jp');
+        walk.enter('', { x: p[0], y: 0, z: -p[1], deck, yaw: p[2], pitch: p.length >= 4 && Number.isFinite(p[3]) ? p[3] : 0.03 }, true);
         if (p.length >= 5 && Number.isFinite(p[4])) { state.sunHour = clamp(p[4], 6, 23); applyLook(false); }
         wake(); return true;
       }

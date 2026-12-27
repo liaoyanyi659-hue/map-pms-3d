@@ -26,6 +26,139 @@ function defaultSpots(anchors = {}) {
   };
 }
 
+// Only enabled with the JP mesh that has openings in the five bridge parapets.
+// In each stair's frame t points uphill on the first flight, q across the well.
+// Keep the lower storey while turning: two flights share the same x,z footprint.
+export function createJPFloors(jp) {
+  const rad = Math.PI / 180, run = 3.12, rise = 3.6;
+  const frames = jp.axes.map(angle => {
+    const c = Math.cos(angle * rad), s = Math.sin(angle * rad);
+    return { c, s, x: jp.x + 84.3*c, z: jp.z + 84.3*s };
+  });
+  const tAt = (f, x, z) => (x-f.x)*f.s - (z-f.z)*f.c;
+  const qAt = (f, x, z) => (x-f.x)*f.c + (z-f.z)*f.s;
+  const put = (p, f, t, q) => { p.x = f.x + f.s*t + f.c*q; p.z = f.z - f.c*t + f.s*q; };
+  const height = level => level ? rise * level : .176;
+  const near = (x,z) => x > -7 && x < 50 && z > -157 && z < -66;
+  const lane = q => Math.abs(q) >= .38 && Math.abs(q) <= 1.05;
+  // The columns are in the curved parapet. Allow for their radius and the walker.
+  const clearRadius = 1.05;
+  function closest(x,z) {
+    let best = Infinity, chosen;
+    for (const f of frames) {
+      const d = (f.x-x)**2 + (f.z-z)**2;
+      if (d < best) { chosen = f; best = d; }
+    }
+    return chosen;
+  }
+  // Radius limits include body clearance. Bridge ends narrow between the posts.
+  function onDeck(x,z,level) {
+    const dx = x-jp.x, dz = z-jp.z, r = Math.hypot(dx,dz);
+    const a = Math.atan2(-dz,-dx) / rad + 180;
+    if (a < 122.36 || a > 183.64) return false;
+    if (r >= 76 && r <= 77.26) return true;
+    if (r >= 91.62 && r <= 92.6 && (a < 154.15 || a > 160.86)) return true;
+    const f = closest(x,z), t = tAt(f,x,z), q = qAt(f,x,z);
+    if (Math.abs(q) > 7.49) return false;
+    if (Math.abs(q) > 5.23) return t >= -1.87 && t <= -.71;
+    if (t < -2.18) return false;
+    if (t <= -.14) return true;
+    // Mouth of the stair, leaving the centre rail and the top guard clear.
+    return t <= 0 && lane(q) && (q > 0 || level < 2);
+  }
+  let level = 0, flight = null;
+  function reset() { level = 0; flight = null; }
+  function jump(p, to) {
+    const f = closest(p.x,p.z);
+    level = to; flight = null;
+    put(p,f,-1.56, to === 2 ? .774 : -.774);
+    return Math.atan2(-f.s,f.c);
+  }
+  function floor(p) {
+    if (!flight) return height(level);
+    const t = Math.min(run, Math.max(0,tAt(flight,p.x,p.z)));
+    const distance = qAt(flight,p.x,p.z) < 0 ? t : 2*run-t;
+    return height(level) + distance/(2*run)*(height(level+1)-height(level));
+  }
+  // Reopen only valid deck and flight positions on reload or context restoration.
+  function restore(p, tag) {
+    reset();
+    if (!near(p.x,p.z)) return false;
+    if (tag === 'd1' || tag === 'd2') {
+      const to = Number(tag[1]);
+      if (!onDeck(p.x,p.z,to)) return false;
+      level = to;
+      return true;
+    }
+    if (tag !== 's0' && tag !== 's1') return false;
+    const f = closest(p.x,p.z), t = tAt(f,p.x,p.z), q = qAt(f,p.x,p.z);
+    const landing = t >= run && Math.hypot(t-run,q) <= clearRadius + .0001;
+    if (!(t >= 0 && t <= run && lane(q)) && !landing) return false;
+    level = Number(tag[1]); flight = f;
+    return true;
+  }
+  function piece(p,dx,dz,world) {
+    const x = p.x+dx, z = p.z+dz;
+    const f = flight || closest(p.x,p.z);
+    let t = tAt(f,x,z), q = qAt(f,x,z);
+    const oldT = tAt(f,p.x,p.z), oldQ = qAt(f,p.x,p.z);
+    if (flight) {
+      // Keep the body on its side of the central railing until clear of its end.
+      if (t < run+.36) {
+        if (oldT >= run && Math.abs(oldQ) < .38) t = Math.max(run+.36,t);
+        else if (q * Math.sign(oldQ) < .38) q = Math.sign(oldQ)*.38;
+      }
+      if (t < run) q = Math.max(-1.05,Math.min(1.05,q));
+      else {
+        const d = Math.hypot(t-run,q);
+        if (d > clearRadius) {
+          t = run + (t-run)*clearRadius/d;
+          q *= clearRadius/d;
+        }
+      }
+      if (t <= 0) {
+        if (q > 0) level++;
+        flight = null;
+      }
+      put(p,f,t,q);
+    } else if (oldT <= 0 && t > 0 && lane(q) && (q < 0 ? level < 2 : level > 0)) {
+      if (q > 0) level--;
+      flight = f;
+      put(p,f,t,q);
+    } else if (!level) {
+      world.move(p,dx,dz);
+    } else if (onDeck(x,z,level)) {
+      p.x=x; p.z=z;
+    } else {
+      // Slide parallel to the railing. Try the bridge axes and the local arc.
+      const rx=p.x-jp.x, rz=p.z-jp.z, r=Math.hypot(rx,rz);
+      const along=dx*f.s-dz*f.c, across=dx*f.c+dz*f.s;
+      const tryMove = (vx,vz) => {
+        if (!onDeck(p.x+vx,p.z+vz,level)) return false;
+        p.x+=vx; p.z+=vz; return true;
+      };
+      if (r < 77.34 || r > 91.54) {
+        const tangent=(dx*rz-dz*rx)/r;
+        if (tryMove(tangent*rz/r,-tangent*rx/r)) return;
+      }
+      if (!tryMove(along*f.s,-along*f.c)) tryMove(across*f.c,across*f.s);
+    }
+  }
+  return {
+    reset, jump, floor, restore,
+    get elevated() { return !!flight || level !== 0; },
+    get tag() { return flight ? 's'+level : level ? 'd'+level : ''; },
+    get level() { return level; },
+    get onStairs() { return !!flight; },
+    move(p,dx,dz,world) {
+      if (!level && !flight && !near(p.x,p.z)) return world.move(p,dx,dz);
+      const n = Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075));
+      for (let i=0;i<n;i++) piece(p,dx/n,dz/n,world);
+      return p;
+    },
+  };
+}
+
 export function createWalkController({
   THREE, camera, controls, canvas, anchors,
   wake, closeSheets, pauseTour, stopRide, clearRoute,
@@ -57,6 +190,47 @@ export function createWalkController({
   let savedFov = 42;
   let thumb = null;                                                      // finger on the on-screen stick
 
+  function gotoDeck(i) {
+    yaw = floors.jump(pos,i);
+    pitch = i === 2 ? -.28 : .12;
+    if (i === 2) yaw += 1.22;
+    if (!i) place(pos.x,pos.z,0);
+    else baseGroundY = floors.floor(pos);
+  }
+  // This control lives only in the courtyard. Any floor can also be reached
+  // with the normal walk controls. Clicking a level starts at the nearest stairs.
+  const floors = anchors?.jp?.stairs ? createJPFloors(anchors.jp.stairs) : null;
+  const levels = document.getElementById('jpFloors');
+  let displayed = '';
+  function updateLevels(force = false) {
+    if (!levels || !floors) return;
+    const show = active && (floors.elevated || anchors.jp.contains(pos));
+    const state = show ? floors.tag || 'd0' : '';
+    if (!force && displayed === state) return;
+    displayed = state;
+    levels.hidden = !show;
+    if (!show) return;
+    const L = getStr();
+    levels.ariaLabel = L.jpFloors[0];
+    levels.querySelector('span').textContent = floors.onStairs ? L.jpFloors[1] : 'JP';
+    levels.querySelectorAll('button').forEach((b,i) => {
+      b.textContent = L.jpFloors[i+2];
+      b.setAttribute('aria-pressed', String(!floors.onStairs && i === floors.level));
+      b.classList.toggle('between', floors.onStairs && (i === floors.level || i === floors.level+1));
+    });
+  }
+  if (floors && levels) levels.querySelectorAll('button').forEach((btn,i) => {
+    btn.onclick = () => {
+      if (!active || levels.hidden) return;
+      gotoDeck(i);
+      vel.set(0,0,0);
+      bobPhase = 0;
+      highlightSpot('jp');
+      syncCamera();
+      wake();
+    };
+  });
+
   // Collision world: built in short slices once the page is idle, or finished at once when a walk starts earlier
   let world = null, builder = null;
   function buildStep() {
@@ -74,9 +248,12 @@ export function createWalkController({
     return world;
   }
   // stand at the nearest spot that can be reached on foot, eyes 1.75 m above the floor there
-  function place(x, z, y) {
+  function place(x, z, y, tag) {
+    floors?.reset();
     pos.set(clamp(x, BOUNDS.minX, BOUNDS.maxX), 0, clamp(z, BOUNDS.minZ, BOUNDS.maxZ));
-    const at = ready()?.settle(pos.x, pos.z);
+    ready();
+    if (tag && floors?.restore(pos,tag)) { baseGroundY = floors.floor(pos); return; }
+    const at = world?.settle(pos.x, pos.z);
     if (at) { pos.x = at.x; pos.z = at.z; y = world.floorAt(pos.x, pos.z); }
     baseGroundY = y;
   }
@@ -84,6 +261,8 @@ export function createWalkController({
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   function syncCamera(bob = 0) {
+    pos.y = baseGroundY;
+    updateLevels();
     camera.position.set(pos.x, baseGroundY + EYE_H + bob, pos.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.set(pitch, yaw, 0);
@@ -101,10 +280,17 @@ export function createWalkController({
   }
 
   function teleport(spotId, customPose = null) {
-    const sp = customPose || spots[spotId] || spots.gate;
-    place(sp.x, sp.z, sp.y || 0);
-    yaw = sp.yaw ?? 0;
-    pitch = clamp(sp.pitch ?? 0.03, -0.68, 0.92);
+    const upper = floors && !customPose && (spotId === 'jp2' || spotId === 'jp3');
+    if (upper) {
+      place(spots.jp.x, spots.jp.z, 0);
+      gotoDeck(Number(spotId[2])-1);
+      spotId = 'jp';
+    } else {
+      const sp = customPose || spots[spotId] || spots.gate;
+      place(sp.x, sp.z, sp.y || 0, sp.deck);
+      yaw = sp.yaw ?? 0;
+      pitch = clamp(sp.pitch ?? 0.03, -0.68, 0.92);
+    }
     vel.set(0, 0, 0);
     bobPhase = 0;
     highlightSpot(customPose ? '' : spotId);
@@ -137,6 +323,7 @@ export function createWalkController({
   function exit(flyOut = true) {
     if (!active) return;
     active = false;
+    floors?.reset(); updateLevels();
     keys.clear();
     letGo();
     sprintToggle = false;
@@ -180,7 +367,7 @@ export function createWalkController({
       - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - pad.left;
 
     const sprinting = sprintToggle || keys.has('ShiftLeft') || keys.has('ShiftRight');
-    const spd = sprinting ? SPRINT_SPEED : WALK_SPEED;
+    const spd = floors?.onStairs ? (sprinting ? 3.1 : 2.05) : floors?.elevated ? (sprinting ? 5.3 : 3.45) : sprinting ? SPRINT_SPEED : WALK_SPEED;
 
     fwdVec.set(-Math.sin(yaw), 0, -Math.cos(yaw));
     rightVec.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -199,7 +386,8 @@ export function createWalkController({
     if (curSpeed > 0.02) {
       const x0 = pos.x, z0 = pos.z;
       if (world) {
-        world.move(pos, vel.x * dt, vel.z * dt);
+        if (floors) floors.move(pos,vel.x*dt,vel.z*dt,world);
+        else world.move(pos, vel.x * dt, vel.z * dt);
         // speed after sliding along a wall: no head-bob while pushing against it
         vel.x = (pos.x - x0) / dt; vel.z = (pos.z - z0) / dt;
         curSpeed = Math.hypot(vel.x, vel.z);
@@ -214,8 +402,8 @@ export function createWalkController({
     }
 
     if (world) {                         // step softly up and down kerbs, slabs and decks
-      const gap = world.floorAt(pos.x, pos.z) - baseGroundY;
-      if (Math.abs(gap) > 0.002) { baseGroundY += gap * (1 - Math.exp(-9 * dt)); wake(); }
+      const gap = (floors?.elevated ? floors.floor(pos) : world.floorAt(pos.x, pos.z)) - baseGroundY;
+      if (Math.abs(gap) > 0.002) { baseGroundY += gap * (1 - Math.exp((floors?.elevated ? -20 : -9) * dt)); wake(); }
     }
 
     const bob = (!reduceMotion() && curSpeed > 0.25) ? Math.sin(bobPhase) * 0.045 * Math.min(1, curSpeed / 4) : 0;
@@ -224,6 +412,7 @@ export function createWalkController({
   }
 
   function refreshUI() {
+    updateLevels(true);
     const L = getStr();
     const exitBtn = document.getElementById('walkExitBtn');
     if (exitBtn) exitBtn.textContent = L.walkExit;
@@ -338,6 +527,7 @@ export function createWalkController({
     get yaw() { return yaw; },
     get pitch() { return pitch; },
     get pos() { return pos; },
+    get deck() { return floors?.tag || ''; },
     get world() { return world; },
     prepare,
     enter,

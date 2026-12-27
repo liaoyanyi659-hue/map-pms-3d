@@ -125,7 +125,7 @@ export function placeRingProps(S, buf) {
 
 // east: the ground floor between the east wings and in the court of JTMK comes from Blender (EAST_Court in data/hep.glb),
 // so the closed links between the wings (link: 1) are left out here
-export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east = false, jp = false }) {
+export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east = false, jp = false, levels = false }) {
   const wallMat = {};
   for (const k of KEYS) root.getObjectByName(k).traverse((o) => {
     if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat[k] ??= m;
@@ -153,7 +153,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
       for (const [a, r, dir] of [[86, 24.6, 1], [48, 24.6, 1], [150, 16.8, -1], [75, 16.8, -1]]) kit.door(at(a, r), [dir * Math.cos(a * RAD), dir * Math.sin(a * RAD)]);
       O = RING;
     }
-    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w, jp && k === JP && w.r0 < 106);
+    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w, jp && k === JP && w.r0 < 106, levels);
     if (k === LIB) buildLibrary(kit, LIBRARY);
     if (k === LIB) buildYards(kit);
     if (k === JP) buildJPNorthEnd(kit, M, louvre, makeCanvasTex, patch, K);
@@ -511,7 +511,7 @@ function heightOf(w) {
   return (a, r) => h + w.rise * (1 - Math.abs(a - am) / (am - w.a0));
 }
 
-function buildWing(kit, w, jpCourt = false) {
+function buildWing(kit, w, jpCourt = false, levels = false) {
   const { M, B } = kit, H = heightOf(w), h = w.fl * w.sh;
   const top = (x, z) => H((Math.atan2(z - O.z, x - O.x) / RAD + 360) % 360, Math.hypot(x - O.x, z - O.z));
   const ri = w.inn === 'gal' ? w.r0 + GAL : w.r0, ro = w.out === 'gal' ? w.r1 - GAL : w.r1;
@@ -549,7 +549,8 @@ function buildWing(kit, w, jpCourt = false) {
         for (let f = 1; f < w.fl; f++) {
           kit.flat(M.galleryFloor, W[i - 1], W[i], E[i], E[i - 1], f * w.sh);
           kit.flat(M.galleryCeil, W[i - 1], W[i], E[i], E[i - 1], f * w.sh - 0.22, -1);
-          kit.parapet(E[i - 1], E[i], out, f * w.sh);
+          // The Blender guardrails leave a gap at each accessible bridge.
+          if (!jpCourt || !levels) kit.parapet(E[i - 1], E[i], out, f * w.sh);
         }
         kit.band(M.whiteWall, E[i - 1], E[i], out, h - 0.25, h + 0.05, 0.02, 0.2);
       }
