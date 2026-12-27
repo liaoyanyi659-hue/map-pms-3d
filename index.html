@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b7568">
-<link rel="icon" href="data:,"><title>PMS 3D 校园地图 V22（非官方）</title>
+<link rel="icon" href="data:,"><title>PMS 3D 校园地图 V23（非官方）</title>
 <style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#8fa7c0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
@@ -273,7 +273,7 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
 body.routing:not(.sheet-open) #routeReturn{display:flex}
 @media(min-width:900px) and (max-width:1190px){#rail{max-width:calc(100vw - 360px)}#tour{flex:none}#shots button{width:90px}}
 @media(max-width:359px){#finder:after{display:none}#finder{justify-content:center}#directions{font-size:11px}}
-/* V22: keep the route and destination in view while editing or previewing. */
+/* V23: keep the route and destination in view while editing or previewing. */
 #mobileNav,#routeHead{display:none}
 #cardBody .actions{position:sticky;top:-20px;z-index:1;background:white;padding:9px 0;margin:0 0 8px;border-bottom:1px solid #e3eded}
 .actions button{font-size:13px;padding:8px;line-height:1.25}
@@ -436,7 +436,7 @@ body.live #routeShare{display:none}
 @media(max-width:390px){#cardBody .actions:has([data-act=to]){display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
  #cardBody .actions:has([data-act=to]) button{width:auto;grid-column:span 2}
  #cardBody .actions :is([data-act=from],[data-act=to]){grid-column:span 3!important}}
-/* V22 - calm controls, quick return to familiar places and routes. */
+/* V23 - calm controls, quick return to familiar places and routes. */
 #recentPlaces{margin-top:5px;flex:none}
 #recentPlaces>div{display:flex;align-items:center;gap:6px;overflow:auto;scrollbar-width:none}
 #recentPlaces>div:first-child{justify-content:space-between;font-size:13px}
@@ -542,7 +542,7 @@ body.night-ui #filters button.on{color:#adf6df}
 @media(max-height:590px){#sheet-list #placeList{flex:none;overflow:visible}}
 @media(max-width:520px){body.walking #toast{top:calc(184px + var(--safe-t));pointer-events:none}}
 body.night-ui :is(#placeList button,.place,.sheet h3,.guide-row){border-color:#365157}
-/* V22. Quick actions share the sheet layout, including the phone safe area. */
+/* V23. Quick actions share the sheet layout, including the phone safe area. */
 #loading{background:radial-gradient(ellipse at 28% 8%,#d6eae3,transparent 68%),#f4f6f0;overflow:auto;color:#143c3c;place-items:safe center;padding:20px 0;box-sizing:border-box;transition-duration:.29s}
 #loading .box{width:min(440px,calc(100vw - 36px));text-align:left;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 22px 55px #163c3720,0 1px 5px #163c3714}
 .boot-scene{aspect-ratio:16/9;background:#d6e9e2 url("./photos/v16-aerial-hub.jpg") center 43% /cover}
@@ -670,7 +670,7 @@ body.night-ui #quickStops{color:var(--fg)}
 #earlyFields label{min-height:32px}#earlyRoof{accent-color:#08776b;width:18px;height:18px}
 #earlyResult{padding:10px 12px;background:#f1f6f4;color:#17554d;font-weight:600;border-radius:12px}
 @media(max-height:745px){#loading .box:has(#earlyTrip:not([hidden])) .boot-scene{display:none}}
-/* V22 */
+/* V23 */
 #pinDialog{border:none;border-radius:22px;padding:22px;width:min(360px,calc(100vw - 32px));color:var(--fg);background:var(--bg);box-shadow:var(--shadow)}
 #pinDialog::backdrop{background:rgba(9,36,39,.25)}
 #pinDialog h2{margin:4px 0;font-size:19px}#pinClose{float:right;margin:-8px -6px 0 0;width:44px;min-height:44px}
@@ -680,6 +680,7 @@ body.night-ui #quickStops{color:var(--fg)}
 #navTools button{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:13px;flex:1;background:var(--bg2);color:var(--fg);font-weight:600;min-height:42px;font-size:13px;line-height:1.25;padding:6px}
 #navTools button[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 #navTools svg{flex:none}
+#nextTurn.verify strong{background:#99570d}
 #nextTurn.imminent{color:var(--accent);font-size:19px}
 body.live .mainbar{flex:0 0 auto}
 body.live .brand strong{display:none}
@@ -705,6 +706,34 @@ body.live #sheet-route #routeHead{margin-bottom:6px}
  body.live #navTools{margin:0 0 4px}
  body.live #navTools button{min-height:36px}
 }
+#approachNote:not([hidden]){display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:14px;background:var(--bg2);line-height:1.46;margin-bottom:8px}
+#approachNote i{color:var(--accent);flex:none;padding-top:1px}
+#approachNote b,#approachNote span{display:block;font-size:14px}
+#approachNote span{font-size:13px;color:var(--muted);margin-top:2px}
+#sheet-route #routeResult .route-alt button{min-height:44px}
+/* V23: one thumb-sized switch, the same place grid in both modes. */
+#quickMode{display:flex;gap:4px;background:var(--bg2);border-radius:15px;padding:4px;margin:0 0 12px}
+#quickMode button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-width:0;padding:7px 4px;font-size:14px;color:var(--muted);border-radius:12px;min-height:44px;background:transparent}
+#quickMode [aria-pressed=true]{background:var(--bg);color:var(--accent);font-weight:700;box-shadow:0 1px 4px #143d371a}
+#quickMode i{display:flex}
+#quickPlan:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 12px}
+#quickPlan label{font-size:14px;font-weight:650}
+#quickOrigin{font:inherit;font-size:16px;width:100%;min-width:0;min-height:44px;padding:0 10px;background:var(--bg);color:var(--fg);border:1px solid var(--line,#c0d4d0);border-radius:12px}
+#quickPlan p{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.4;margin:0 0 11px}
+#stopGrid b{font-weight:650;min-width:0}
+#stopGrid small{display:block;font-weight:500;font-size:12px;color:var(--muted);margin-top:4px}
+#stopGrid .nearest{background:#e1f4ed;color:#075e50}
+#stopGrid .nearest small{color:inherit}
+body.night-ui #stopGrid .nearest{color:#abf5e5;background:#1b4a44}
+#earlySwap{padding:0;display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:50%;background:#e7f5f1;color:#076658}
+#earlySwap:disabled{background:#f3f5f4;color:#7b918c}
+#earlySwap svg{transform:rotate(90deg)}
+#earlyRecent:not([hidden]){margin:12px 0 0;border:1px solid #d7e6e2;width:100%;display:flex;gap:10px;align-items:center;text-align:left;min-height:48px;border-radius:13px;background:#fff;color:#125148;padding:9px 12px;font-size:14px;line-height:1.45}
+#earlyRecent svg{flex:none}
+#earlyRecent small{display:block;color:#4b6c65;font-weight:500;font-size:12px}
+#earlyRecent b{min-width:0;overflow-wrap:anywhere}
+#planNow.ready{background:#08796b;color:white}
+@media(max-width:365px){#quickMode button{font-size:13px}#quickMode i{display:none}#stopGrid span{width:26px;height:30px}#stopGrid small{font-size:11.5px}}
 </style>
 <!-- Three.js license
 The MIT License
@@ -790,6 +819,14 @@ THE SOFTWARE.
 <section id="sheet-quick" class="sheet">
  <div class="grab"></div><button class="close" aria-label="关闭">✕</button>
  <h2>常用地点</h2>
+ <div id="quickMode" role="group" aria-label="地点或路线">
+  <button id="quickPlaces" aria-pressed="true"><i data-icon="pin"></i>看地点</button>
+  <button id="quickTrips" aria-pressed="false"><i data-icon="route"></i>快捷路线</button>
+ </div>
+ <div id="quickPlan" hidden>
+  <label for="quickOrigin">出发地</label><select id="quickOrigin"></select>
+  <p>点选目的地查看最短步行路线。</p>
+ </div>
  <div id="stopGrid"></div>
  <details id="mapHelp"><summary>地图操作</summary>
   <div><i data-icon="map"></i><span>拖动地图，双指缩放或旋转。电脑可用右键旋转。</span></div>
@@ -867,6 +904,7 @@ THE SOFTWARE.
     <div id="navTools"><button type="button" id="speakNav" aria-pressed="false"></button><button type="button" id="navFacing" aria-pressed="true"></button></div>
     <div id="nextTurn" role="status"></div>
     <div id="progressText"></div>
+    <div id="approachNote" hidden><i data-icon="pin"></i><div><b></b><span></span></div></div>
     <button type="button" id="arrivalPhoto" hidden><img alt="" decoding="async"><span><b>终点附近实景</b><small></small></span><i data-icon="camera"></i></button>
     <button id="confirmHere" class="primary" hidden>我已到达，结束导航</button>
     <div id="liveTrack"><i></i></div>
@@ -935,7 +973,7 @@ THE SOFTWARE.
  <div id="walkBar"><div id="walkSpots"></div><button type="button" id="walkExitBtn">退出漫游</button></div>
 </div>
 <div id="toast" role="status" hidden></div>
-<button id="aboutLink">非官方示意 · V22</button>
+<button id="aboutLink">非官方示意 · V23</button>
 
 <dialog id="pinDialog" aria-labelledby="pinTitle" aria-describedby="pinRoad">
  <button type="button" class="ghost" id="pinClose" aria-label="关闭">✕</button>
@@ -961,7 +999,7 @@ THE SOFTWARE.
   <div class="box">
     <div class="boot-scene" aria-hidden="true"></div>
     <div class="boot-content">
-    <div class="boot-title"><svg viewBox="0 0 42 42" class="logo" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087b6e"/><path fill="#bdf4cd" d="M6 16 21 8l15 8-15 8z"/><path fill="#fff" d="m6 20 13 7v8L6 28zm30 0-13 7v8l13-7z"/></svg><strong>PMS 3D 校园地图</strong><span>V22</span></div>
+    <div class="boot-title"><svg viewBox="0 0 42 42" class="logo" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087b6e"/><path fill="#bdf4cd" d="M6 16 21 8l15 8-15 8z"/><path fill="#fff" d="m6 20 13 7v8L6 28zm30 0-13 7v8l13-7z"/></svg><strong>PMS 3D 校园地图</strong><span>V23</span></div>
     <div class="bar"><i id="loadBar"></i></div>
     <p id="loadText" role="status">正在加载…</p>
     <p id="netNotice" aria-live="polite" hidden></p>
@@ -970,12 +1008,13 @@ THE SOFTWARE.
     <div id="earlyTrip" hidden>
      <div id="earlyFields">
       <input id="earlySearch" type="search" autocomplete="off">
-      <div><select id="earlyFrom"></select><span>→</span><select id="earlyTo"></select></div>
+      <div><select id="earlyFrom"></select><button type="button" id="earlySwap"></button><select id="earlyTo"></select></div>
       <label><input type="checkbox" id="earlyRoof"><span id="earlyRoofText"></span></label>
      </div>
      <div id="earlyResult" role="status"></div>
     </div>
     <div id="bootPlan" hidden><div id="bootHint" aria-live="polite"></div><div id="bootChoices"></div></div>
+    <button type="button" id="earlyRecent" hidden></button>
     <button class="ghost" id="planNow" hidden></button>
     </div>
   </div>
@@ -984,11 +1023,11 @@ THE SOFTWARE.
 <script type="importmap">
 {
   "imports": {
-    "pms/app.js": "./pms/app.js?v=22c",
+    "pms/app.js": "./pms/app.js?v=23a",
     "pms/icons.js": "./pms/icons.js?v=18",
-    "pms/path.js": "./pms/path.js?v=22a",
-    "pms/shaders.js": "./pms/shaders.js?v=22b",
-    "pms/surface.js": "./pms/surface.js?v=22a",
+    "pms/path.js": "./pms/path.js?v=23a",
+    "pms/shaders.js": "./pms/shaders.js?v=23a",
+    "pms/surface.js": "./pms/surface.js?v=23a",
     "pms/vendor/three/build/three.core.js": "./pms/vendor/three/build/three.core.js",
     "pms/vendor/three/build/three.module.js": "./pms/vendor/three/build/three.module.js",
     "pms/vendor/three/examples/jsm/controls/MapControls.js": "./pms/vendor/three/examples/jsm/controls/MapControls.js",
@@ -998,22 +1037,22 @@ THE SOFTWARE.
     "pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js": "./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
     "pms/vendor/three/examples/jsm/utils/SkeletonUtils.js": "./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js",
     "pms/v16_scene.js": "./pms/v16_scene.js?v=19campus",
-    "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=19campus", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=way1", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=22a", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
-    "pms/i18n.js": "./pms/i18n.js?v=22a", "pms/i18n_text.js": "./pms/i18n_text.js?v=22a",
-    "pms/walk.js": "./pms/walk.js?v=22b",
+    "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=19campus", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=way1", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=23a", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
+    "pms/i18n.js": "./pms/i18n.js?v=23a", "pms/i18n_text.js": "./pms/i18n_text.js?v=23a",
+    "pms/walk.js": "./pms/walk.js?v=23a",
     "pms/collide.js": "./pms/collide.js?v=lawn2"
   }
 }
 </script>
 <template id="assets3d">
-<link rel="modulepreload" href="./pms/path.js?v=22a">
-<link rel="modulepreload" href="./pms/i18n.js?v=22a">
-<link rel="modulepreload" href="./pms/i18n_text.js?v=22a">
-<link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=22a">
-<link rel="modulepreload" href="./pms/app.js?v=22c">
+<link rel="modulepreload" href="./pms/path.js?v=23a">
+<link rel="modulepreload" href="./pms/i18n.js?v=23a">
+<link rel="modulepreload" href="./pms/i18n_text.js?v=23a">
+<link rel="preload" as="fetch" crossorigin href="./data/scene.json?v=23a">
+<link rel="modulepreload" href="./pms/app.js?v=23a">
 <link rel="modulepreload" href="./pms/icons.js?v=18">
-<link rel="modulepreload" href="./pms/shaders.js?v=22b">
-<link rel="modulepreload" href="./pms/surface.js?v=22a">
+<link rel="modulepreload" href="./pms/shaders.js?v=23a">
+<link rel="modulepreload" href="./pms/surface.js?v=23a">
 <link rel="modulepreload" href="./pms/vendor/three/build/three.core.js">
 <link rel="modulepreload" href="./pms/vendor/three/build/three.module.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/controls/MapControls.js">
@@ -1036,9 +1075,9 @@ THE SOFTWARE.
 <link rel="modulepreload" href="./pms/v16_jkm.js?v=tree1">
 <link rel="modulepreload" href="./pms/v16_hostels.js?v=way1">
 <link rel="modulepreload" href="./pms/v16_kamsis.js?v=tree1">
-<link rel="modulepreload" href="./pms/v16_jrkv.js?v=22a">
+<link rel="modulepreload" href="./pms/v16_jrkv.js?v=23a">
 <link rel="modulepreload" href="./pms/v16_pi.js?v=fill1">
-<link rel="modulepreload" href="./pms/walk.js?v=22b">
+<link rel="modulepreload" href="./pms/walk.js?v=23a">
 <link rel="modulepreload" href="./pms/collide.js?v=lawn2">
 <link rel="preload" as="fetch" crossorigin href="./data/campus.glb?v=20base">
 <link rel="preload" as="fetch" crossorigin href="./data/protos.glb?v=5">
@@ -1077,7 +1116,36 @@ async function launch() {
   for (const name of ['hep','kamsis']) {
     if (url.searchParams.get(name)==='old') assets.querySelector('link[href^="./data/'+name+'.glb"]')?.remove();
   }
+  // One cache slot per public data file. Scripts remain browser-managed.
+  // Only prefetch after checking the version, so a hit really skips the transfer.
+  // A blocked or slow Cache API must never hold up startup.
+  const dataLinks=[...assets.querySelectorAll('link[as="fetch"][href^="./data/"]')];
+  for(const link of dataLinks)link.remove();
   document.head.append(assets);
+  const storage=Promise.resolve().then(()=>caches.open('pms-campus-data')).catch(()=>null);
+  const requests=new Map();
+  const slot=href=>href.split('?')[0];
+  window.pmsData={
+    take(href){const hit=requests.get(href);requests.delete(href);return hit},
+    async save(href,bytes){
+      try{
+        const cache=await storage;
+        if(cache)await cache.put(slot(href),new Response(bytes,{headers:{'X-PMS-Source':href}}));
+      }catch{} // private browsing, blocked storage, or storage quota
+    }
+  };
+  for(const link of dataLinks){
+    const href=new URL(link.getAttribute('href'),document.baseURI).href;
+    const check=storage.then(cache=>cache?.match(slot(href))).then(async res=>{
+      if(res?.headers.get('X-PMS-Source')!==href)return null;
+      return res.arrayBuffer();
+    }).catch(()=>null);
+    const timeout=new Promise(resolve=>setTimeout(()=>resolve(null),450));
+    requests.set(href,Promise.race([check,timeout]).then(bytes=>{
+      if(!bytes)document.head.append(link);
+      return bytes;
+    }));
+  }
   await import('pms/app.js');
 }
 function savedLanguage() {

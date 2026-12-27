@@ -1,4 +1,4 @@
-# PMS 3D Campus Map V22 (Unofficial) · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V23 (Unofficial) · 莫占沙理工学院 3D 校园地图
 
 An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
 
@@ -8,6 +8,15 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 ---
 
 ## Features · 核心功能
+
+### V23 · 快捷路线、定位纠偏与重复加载
+
+- **少点几次**　在「常用地点 → 快捷路线」选择出发地，可直接看最近的餐饮地点和其他常用目的地的步行距离，点一下就规划路线。距离从地图接入点沿路网计算。这里只比较距离，不代表店铺营业。起点选择只在本次打开的标签页内保留。加载页能重用上一条具名路线或交换起终点。
+- **步行指引**　路线计算改用最小堆，并保持等距离时的选路顺序。连续定位中遇到突然跳到路线另一段的情况，暂缓更新进度。多次较准的位置显示沿原路往回走时，提示核对方向。距地图接入点约 30 米内显示辨认提醒。该距离为定位点到附近接入点的直线估算，剩余步行距离仍沿路线计算。定位漂移和建筑遮挡会影响结果。包裹中心与 Bizz Mall 相邻，JP 路线只到教学区外围，各系入口待核实。请以现场标示为准。
+- **手机和画面**　优先准备耗时较长的地面与外墙材质，按设备能力分批处理。近景贴图分批请求，短时断网可重试。手机远景暂时隐藏面积小、面数多的细部，靠近后恢复显示，漫游碰撞保留原始形状。静止时减少绘制。调整了建筑接地阴影、窗面反射、JP 平台地面光泽与楼梯底面暖光。明暗、磨损和反射是模拟效果。没有更改模型、路网、校外油棕或照片。建筑位置、尺寸、路线、遮雨距离与步行时间仍为估算。
+- **重复访问**　浏览器允许时，在本机 Cache Storage 内复用公开路网、校园模型和实例数据，按文件版本检查。该缓存不包含用户定位或选点。首次使用、网页和脚本仍可能需要联网。浏览器可能清理或禁用缓存。地图打开后仍能用已载入的路网查路线。更换模型时同步更新 `index.html` 和 `pms/app.js` 的版本参数与 `lengths23` 中的字节数。修改路网时更新版本参数及场景版本检查。
+
+**V23 in brief** · Choose a starting place in Quick routes to compare walking distances, or reopen the last named trip while the map loads. Guidance checks sudden GPS jumps and sustained backtracking. Nearby access points are approximate. JP routes end at the teaching area perimeter. Versioned public map data can be reused locally where browser storage is available. An internet connection may still be needed to open the map.
 
 ### V22 · 加载时查路线、地图选点和语音导航
 

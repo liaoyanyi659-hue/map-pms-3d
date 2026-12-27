@@ -115,36 +115,46 @@ export function bakeLamps(heads, box, cell = 4, reach = 14) {
   t.needsUpdate = true;                  // read point by point, never blended
   return t;
 }
-let packed = false;
-function loadPacks(wake, mobile) {
-  if (packed) return;
-  packed = true;
-  for (const [file, u] of packs) new T.TextureLoader().load(asset('data/' + file + '.jpg'), t => {
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.anisotropy = mobile ? 4 : 8;
-    u.value.dispose();
-    u.value = t;
-    wake();
-  });
-}
-const loaded = new Set();
-export function loadDetail(distance,quality,wake,mobile) {
-  if(distance > 310) return;
-  loadPacks(wake,mobile);                // 0.6 MB in all: every quality step gets them
-  for(const [kind,key] of maps) {        // the lawn (0.23 MB) for everyone, asphalt and roof tiles from the middle step up
-    if(loaded.has(kind) || (kind !== 9 && !quality.shadow)) continue;
-    loaded.add(kind);
-    for(const [field,suffix] of [['uDetail',''],['uBump','_n']]) {
-      new T.TextureLoader().load(asset('data/'+key+suffix+'.webp'), t=>{
-        t.wrapS=t.wrapT=T.RepeatWrapping;
-        t.anisotropy=4;
-        const u=layers.get(kind)[field];
-        u.value.dispose();
-        u.value=t;
-        wake();
-      });
-    }
+// Keep mobile decodes and GPU uploads spread out. A failed request leaves
+// the existing placeholder in place and is eligible for retry after reconnect.
+const detailJobs=[], detailLoader=new T.TextureLoader();
+let activeJobs=0;
+function pumpDetail(){
+  if(document.hidden||navigator.onLine===false)return;
+  while(detailJobs.length && activeJobs<(detailJobs[0].mobile?3:6)){
+    const job=detailJobs.shift();
+    activeJobs++;
+    const done=()=>{activeJobs--;setTimeout(pumpDetail,job.mobile?32:0)};
+    detailLoader.load(asset('data/'+job.file),tex=>{
+      tex.wrapS=tex.wrapT=T.RepeatWrapping;
+      tex.anisotropy=job.anisotropy;
+      job.u.value.dispose();job.u.value=tex;job.wake();done();
+    },undefined,()=>{
+      done();
+      if(navigator.onLine===false)detailJobs.push(job);
+      else if(job.tries++<2)setTimeout(()=>{detailJobs.push(job);pumpDetail()},job.tries*2400);
+    });
   }
+}
+addEventListener('online',pumpDetail);
+document.addEventListener('visibilitychange',pumpDetail);
+let packed=false;
+const loaded=new Set();
+export function loadDetail(distance,quality,wake,mobile){
+  if(distance>310)return;
+  const enqueue=(file,u,anisotropy=4)=>detailJobs.push({file,u,wake,mobile,anisotropy,tries:0});
+  if(!packed){
+    packed=true;
+    for(const [file,u] of packs)enqueue(file+'.jpg',u,mobile?4:8);
+  }
+  for(const [kind,key] of maps){
+    if(loaded.has(kind)||(kind!==9&&!quality.shadow))continue;
+    loaded.add(kind);
+    const layer=layers.get(kind);
+    enqueue(key+'.webp',layer.uDetail);
+    enqueue(key+'_n.webp',layer.uBump);
+  }
+  if(detailJobs.length && !activeJobs)pumpDetail();
 }
 
 

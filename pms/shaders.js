@@ -84,7 +84,10 @@ float pmsShade() {
   float side = near / (near + 3.2) * (1. - .55 * roof), wide = far / (far + 9.), over = roof * 9. / (9. + up * up) * (1. - .6 * (1. - abs(pN.y)));   // weaker on walls, where the edge of an eave is only half caught
   // Separate the narrow contact shadow from the broad ambient shade.
   float contact = near / (near + 1.1) * (1. - smoothstep(.15, 1.5, pW.y));
-  return min(.87, uShadeOn * (1. - (1. - .87 * side) * (1. - .52 * wide) * (1. - .55 * over) * (1. - .225 * contact)));
+  // Contact shading stays local to the ground and fades on vertical faces.
+  // The height map is already sampled for the roof and the nearby walls.
+  contact *= (1. + .50 * max(0.,pN.y)) * (1. - .38 * roof);
+  return min(.85, uShadeOn * (1. - (1. - .87 * side) * (1. - .52 * wide) * (1. - .55 * over) * (1. - .25 * contact)));
 }
 #endif
 uniform vec4 uP;
@@ -1078,7 +1081,9 @@ const surfaceColors = {
     float up = smoothstep(-.22, .23, reflect(-eye,pN).y);
     float pane = pmsN(pW.xz*.19 + floor(pW.y*.31));
     pSmooth = 1.;
-    pRough = .25+.13*pane;
+    float horizon = 1. - smoothstep(.04,.27,abs(reflect(-eye,pN).y-.07));
+    pRough = .21+.125*pane-.032*glancing;
+    pEmit += uFogCol * vec3(.73,.87,.93) * horizon * (.035+.068*glancing) * (1.-uLamp);
     diffuseColor.rgb *= mix(vec3(.72,.78,.74),vec3(.91,.96,1.),up);
     pEmit += uFogCol*mix(vec3(.41,.51,.37),vec3(.57,.79,.99),up)
            * (.021+.14*glancing*glancing)*(.75+.5*pane)*(1.-.93*uLamp);
@@ -1123,6 +1128,14 @@ float pPud = 0.;
     float storey = mod(pW.y + .36, 3.6) - .36;
     if (uLamp > .001) {
       float lx = abs(fract(pUv.x) - .5) * 6.4, ly = 2.85 - storey;
+      // The underside of the landing and the shaded return wall face a warm floor.
+      // Fill their darkest edges without lifting the open sky or the light fittings.
+      if (finish < 4.) {
+        float underside=smoothstep(.15,.88,-pN.y);
+        float low=1.-smoothstep(.18,1.75,abs(storey));
+        pEmit+=diffuseColor.rgb*vec3(1.,.78,.56)*nearJP*uLamp*
+               (.064*underside+.034*low*(1.-facingUp))*(.55+.45*glow);
+      }
       // Narrow pool under the tube, softer amber bounce at floor level.
       float cone = 1. / (1.4 + 1.16*lx*lx + .64*ly*ly);
       vec3 bounce = vec3(1.,.71,.42) * (.039 + .054 * facingUp);
@@ -1143,7 +1156,10 @@ float pPud = 0.;
       float mottled = .69*pmsN(pW.xz*.93) + .31*pmsN(pW.xz*5.9);
       float repair = smoothstep(.52,.64,mottled);
       diffuseColor.rgb *= 1. + nearJP * (.087 - .122*repair - .32*joint + .32*(mottled-.5));
-      pRough=mix(.86,.59,repair*nearJP);
+      // Low sheen on the worn floor, broken by the joints and coarse patches.
+      float polish = nearJP * (1.-joint) * (.28+.72*mottled);
+      pRough=mix(.84,.51,polish);
+      pEmit+=diffuseColor.rgb*vec3(1.,.82,.63)*polish*glow*uLamp*.085;
       pEmit += diffuseColor.rgb * (.031 * nearJP * (1. - uLamp));
       // Only rain produces the thin film visible just inside the gallery.
       if (uWet > .01) {
@@ -1197,6 +1213,8 @@ float pPud = 0.;
       diffuseColor.rgb*=1.-.23*cap;
       pEmit+=vec3(.69,.79,.88)*sky*(.022+.045*edge)*(1.-cap)*(1.-uLamp);
       pEmit+=vec3(1.,.68,.36)*uWindows*(1.-height)*(.022+.021*bay);
+      float rim = smoothstep(.55,.93,edge);
+      pEmit+=mix(uFogCol*vec3(.48,.62,.71),vec3(.045,.033,.021),uLamp)*rim*(1.-cap)*.16;
       pRough=.145+.094*bay+.042*cap;
     }
   } else if (uLit > .5 && pUv.y > .001) {
@@ -1284,7 +1302,11 @@ const COLOR_FINISH = /* glsl */`
   pOcclusion = pmsShade();
   #if PMS_KIND == 0
     // Open-sided JP corridors get daylight reflected off the opposite wall.
-    if (uLit > 2.5) pOcclusion *= .64 + .36*uLamp;
+    if (uLit > 2.5) pOcclusion *= .64 + .21*uLamp;
+    #if defined(PMS_COURT)
+      if(uLamp>.01 && uLit>.5 && abs(pN.y)<.7)
+        pEmit+=diffuseColor.rgb*vec3(.065,.050,.038)*pShelter*uLamp;
+    #endif
   #endif
   pWetF *= 1. - .96*pShelter;
   pPud *= 1. - pShelter;

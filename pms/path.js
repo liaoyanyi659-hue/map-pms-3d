@@ -15,11 +15,42 @@ function search(adj, sources, targets, cover) {
   const done = new Uint8Array(n);
   const dist = new Float64Array(n);
   const roof = new Float64Array(n);
-  for (const [i, d] of sources) if (d < cost[i]) cost[i] = dist[i] = d;
-  while (true) {
-    let u = -1, best = Infinity;
-    for (let i = 0; i < n; i++) if (!done[i] && cost[i] < best) { best = cost[i]; u = i; }
-    if (u < 0) return targets ? null : cost;
+  // Indexed min-heap. Match the original lowest-node tie break exactly.
+  // Store only one entry per node even when a shorter connection is found.
+  const heap=new Int32Array(n),index=new Int32Array(n).fill(-1);
+  let size=0;
+  const before=(a,b)=>cost[a]<cost[b]||(cost[a]===cost[b]&&a<b);
+  const assign=(i,u)=>{heap[i]=u;index[u]=i};
+  function decrease(u){
+    let i=index[u]<0?size++:index[u];
+    while(i){
+      const parent=(i-1)>>1;
+      if(!before(u,heap[parent]))break;
+      assign(i,heap[parent]);i=parent;
+    }
+    assign(i,u);
+  }
+  function take(){
+    const u=heap[0],last=heap[--size];
+    index[u]=-1;
+    if(size){
+      let i=0;
+      while(i*2+1<size){
+        let j=i*2+1;
+        if(j+1<size&&before(heap[j+1],heap[j]))j++;
+        if(!before(heap[j],last))break;
+        assign(i,heap[j]);i=j;
+      }
+      assign(i,last);
+    }
+    return u;
+  }
+  for (const [i,d] of sources) if(d<cost[i]){
+    cost[i]=dist[i]=d;
+    decrease(i);
+  }
+  while (size) {
+    const u=take(),best=cost[u];
     if (targets && targets.has(u)) {
       const path = [], segs = [], lengths = [];
       for (let i = u; i >= 0; i = prev[i]) {
@@ -32,8 +63,9 @@ function search(adj, sources, targets, cover) {
     for (const [v, len, kind] of adj[u]) {
       const under = sheltered(kind);
       const next = best + len * (cover && under ? 0.48 : 1);
-      if (next >= cost[v]) continue;
+      if (done[v] || next >= cost[v]) continue;
       cost[v] = next;
+      decrease(v);
       prev[v] = u;
       prevCov[v] = under ? 1 : 0;
       prevLength[v] = len;
@@ -41,6 +73,7 @@ function search(adj, sources, targets, cover) {
       roof[v] = roof[u] + (under ? len : 0);
     }
   }
+  return targets ? null : cost;
 }
 
 export function routeGraph(r) {
@@ -177,6 +210,29 @@ export function onRoute(coords, arc, xy, previous=0) {
     if (!best || score<best.score) best={...p,along,score};
   }
   return best;
+}
+
+// At a switchback or crossing, the closest point can jump far ahead
+// along the itinerary while the pedestrian has moved just a few metres.
+// Wait for a second consistent reading. Never extrapolate a moving dot.
+export function routeProgress(projection,previous,me,history){
+  const {along}=projection,{time,x,y,acc}=me;
+  const last=history?.last;
+  const jitter=Math.min(5,Math.max(1,acc*.4));
+  if(last && time>last.time && time-last.time<16000){
+    const elapsed=(time-last.time)/1000;
+    const slack=Math.min(17,Math.max(7,acc+last.acc));
+    const change=Math.abs(along-previous);
+    const travel=Math.hypot(x-last.x,y-last.y);
+    if(change>Math.max(18,Math.min(elapsed*3.4,travel*1.65)+slack)){
+      const pending=history.pending;
+      const same=pending && time>pending.time && time-pending.time<8000 &&
+        Math.abs(pending.along-along)<Math.max(9,acc+pending.acc);
+      if(!same||time-pending.time<1200)
+        return {last,along:previous,pending:same?pending:{time,along,acc}};
+    }
+  }
+  return {last:{x,y,time,acc},along:Math.abs(along-previous)>jitter?along:previous};
 }
 
 // Ignore tiny kinks in digitised paths. Use a few metres on each side of a corner
