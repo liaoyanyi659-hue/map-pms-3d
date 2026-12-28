@@ -2,7 +2,7 @@
 // v14 | campus exploration, route preview, mesh contact shadows and close-up materials
 import {asset, atlas, BARK, surfaceUniforms, loadDetail, bakeShade, bakeGlow, bakeLamps, compactGeometry} from 'pms/surface.js';
 import {icon, badge, campusQR} from 'pms/icons.js';
-import {routeGraph, planRoute, snapFix, onRoute, routeProgress, routeTurns, arrivalState, walkingDistances, pinnedGraph} from 'pms/path.js';
+import {routeGraph, planRoute, itinerary, snapFix, onRoute, routeProgress, routeTurns, arrivalState, walkingDistances, pinnedGraph} from 'pms/path.js';
 import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS, V16_LIGHTS, V16_HEADS} from 'pms/v16_scene.js';
 import {upgradeAllCampusPrototypes, placeThings} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, canon, canon2, campusSearchTerms, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
@@ -33,7 +33,7 @@ const clamp = THREE.MathUtils.clamp;
 const b2t = (x, y, h = 0) => new THREE.Vector3(x, h, -y);       // Blender ground (x, y) -> three
 
 const FUNC_ZH = { academic: '教学楼', admin: '行政', food: '餐饮', coopmall: '商店', hostel: '宿舍', mosque: '伊斯兰中心',
-  sports: '体育', lake: '湖', unknown: '建筑' };
+  sports: '体育', hall: '校园设施', lake: '湖', unknown: '建筑' };
 const NIGHT_SHARE = { hostel: 0.75, food: 0.6, coopmall: 0.55, mosque: 0.6, sports: 0.35, academic: 0.25, admin: 0.15 };
 const LIT_ROOMS = { academic: 0.42, admin: 0.2, BLD_Building_12: 0.42 };                 // share of whole rooms lit at night (estimate); other buildings: single windows, NIGHT_SHARE
 const ICON_ID = { library: '📚', parcel: '📦', bizz_mall: '🛍️', dobi_bizz: '🧺', dobi_kamsis: '🧺', track: '🏃', pool: '🏊',
@@ -152,7 +152,23 @@ for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'
   addEventListener(ev, wake, { passive: true });
 let shadowDirty = true;
 
+// Reuse one small, seamless noise lattice for repeated finish samples on
+// mobile. The half-pixel offset gives smooth bilinear values at grid corners.
+function noiseLattice(){
+  const pixels=new Uint8Array(256*256);
+  let seed=38229;
+  for(let i=0;i<pixels.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    pixels[i]=seed>>>24;
+  }
+  const tex=new THREE.DataTexture(pixels,256,256,THREE.RedFormat);
+  tex.magFilter=tex.minFilter=THREE.LinearFilter;
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.needsUpdate=true;
+  return tex;
+}
 const SHARED = {
+  uGrain:{value:IS_MOBILE?noiseLattice():null},
   uBankMap: {value:atlas},
   uWind: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uWindows: { value: 0 }, uLamp: { value: 0 }, uMist: { value: 0 },
   uHazeStart: { value: 600 }, uHazeScale: { value: 14000 }, uFogCol: { value: new THREE.Color(0.5, 0.62, 0.78) },
@@ -214,6 +230,10 @@ function patch(mat, spec, o = {}) {
   const surf = surfOf(mat, spec, o);
   mat.defines = Object.assign({}, mat.defines, { PMS_KIND: spec.kind, PMS_SURF: surf ? 1 : 0 });
   if (IS_MOBILE && (spec.kind === 5 || spec.kind === 9)) mat.defines.PMS_LIGHT_GROUND = 1;
+  if(IS_MOBILE && !o.instanced && [K.GRASS,K.ASPHALT,K.PAVING,K.FACADE,K.ROOF,K.BLOCKS].includes(spec.kind))
+    mat.defines.PMS_GRAIN=1;
+  // These flat sheets have no back layer to blend on top of the front.
+  if(IS_MOBILE && mat.transparent && (spec.kind===K.WATER||mat.name==='MAT_Fence'))mat.forceSinglePass=true;
   const mirrored = mat.name === 'MAT_Water', leafy = mat.name === 'MAT_TreeCards';
   if (!leafy && spec.kind !== K.WATER) mat.defines.PMS_SHADE = 1;
   if (IS_MOBILE && mat.defines.PMS_SHADE && !o.instanced) mat.defines.PMS_ENTRANCES = 1;
@@ -336,11 +356,14 @@ function modelLoader() {
 }
 // Only revisioned models may use a stale HTTP cache entry. On a reload use
 // the browser's normal validation. A stalled read gets one fresh attempt.
-async function readAsset(url, read, versioned = false) {
+async function readAsset(url, read, versioned = false, budget=null) {
   const cached = versioned && url.includes('?v=') &&
     performance.getEntriesByType('navigation')[0]?.type !== 'reload';
   for (let attempt = 0; ; attempt++) {
+    if(budget?.aborted)throw new Error('Optional model timeout');
     const ctrl = new AbortController();
+    const stop=()=>ctrl.abort();
+    budget?.addEventListener('abort',stop,{once:true});
     let timer, transient = true;
     const arm = () => {
       clearTimeout(timer);
@@ -357,18 +380,19 @@ async function readAsset(url, read, versioned = false) {
       }
       return await read(res, arm);
     } catch (e) {
-      if (attempt || !transient) throw e;
-    } finally { clearTimeout(timer); }
+      if (attempt || !transient || budget?.aborted) throw e;
+    } finally { clearTimeout(timer);budget?.removeEventListener('abort',stop); }
     if (!ready) loadProgress(tx('重试加载校园数据…'));
     // Give the connection time to return. A manual retry remains available
     // after a prolonged outage and other completed requests stay in memory.
     if(navigator.onLine===false){
       connectionHint();
       await new Promise(resolve=>{
-        const resume=()=>{clearTimeout(timer);removeEventListener('online',resume);resolve()};
+        const resume=()=>{clearTimeout(timer);removeEventListener('online',resume);budget?.removeEventListener('abort',resume);resolve()};
         const timer=setTimeout(resume,60000);
         addEventListener('online',resume,{once:true});
-        if(navigator.onLine!==false)resume();
+        budget?.addEventListener('abort',resume,{once:true});
+        if(navigator.onLine!==false||budget?.aborted)resume();
       });
     }else await new Promise(resolve => setTimeout(resolve, 650));
   }
@@ -376,7 +400,7 @@ async function readAsset(url, read, versioned = false) {
 // A cached public data file is usable only with this revision, byte length
 // and header. Never save location, route fragments, photos or UI state here.
 const lengths23={'campus.glb':1020288,'protos.glb':587372,'instances.bin':370672,
-  'hep.glb':1222712,'kamsis.glb':270084};
+  'hep.glb':1607016,'kamsis.glb':270084};
 function validBuffer(url,buf){
   const file=url.split('?')[0].split('/').pop();
   if(!buf||buf.byteLength!==lengths23[file])return false;
@@ -386,20 +410,20 @@ function validBuffer(url,buf){
     header.getUint32(8,true)===buf.byteLength;
 }
 async function readScene(){
-  const url=DATA+'scene.json?v=23c',href=asset(url);
+  const url=DATA+'scene.json?v=26d',href=asset(url);
   const bytes=await window.pmsData?.take(href);
   if(bytes)try{
     const s=JSON.parse(new TextDecoder().decode(bytes));
-    if(s.version==='v23' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
+    if(s.version==='v26' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
   }catch{}
   return readAsset(url,async res=>{
     const raw=await res.arrayBuffer(),s=JSON.parse(new TextDecoder().decode(raw));
-    if(s.version!=='v23'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
+    if(s.version!=='v26'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
     window.pmsData?.save(href,raw);
     return s;
   });
 }
-async function fetchBuf(url, onProg) {
+async function fetchBuf(url, onProg, budget=null) {
   const href=asset(url);
   const saved=await window.pmsData?.take(href);
   if(validBuffer(url,saved)){onProg(1);return saved}
@@ -420,7 +444,7 @@ async function fetchBuf(url, onProg) {
     }
     if (got !== total) throw new Error(url + ': incomplete');
     return bytes.buffer;
-  }, true);
+  }, true, budget);
   if(validBuffer(url,buf))window.pmsData?.save(href,buf);
   onProg(1);
   return buf;
@@ -590,13 +614,14 @@ const lumA = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 const PRESET_HOURS = { MORNING: 8.5, NOON: 13.0, DUSK: 18.8, NIGHT: 21.0 };
 // Approximate local twilight, with full night by 20:00.
-const TIME_STOPS = [[6.0, 'MORNING'], [8.5, 'MORNING'], [13.0, 'NOON'], [18.8, 'DUSK'], [20.0, 'NIGHT'], [23.5, 'NIGHT']];
+const TIME_STOPS = [[0,'NIGHT'],[6.15,'NIGHT'],[7.65,'MORNING'],[8.5,'MORNING'],[13,'NOON'],[18.8,'DUSK'],[20,'NIGHT'],[24,'NIGHT']];
 const lerpArr = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 function sampleTimePreset(P, hour) {
   let i = 0;
   while (i < TIME_STOPS.length - 2 && hour > TIME_STOPS[i + 1][0]) i++;
   const [h0, k0] = TIME_STOPS[i], [h1, k1] = TIME_STOPS[i + 1];
   const f = h1 > h0 ? clamp((hour - h0) / (h1 - h0), 0, 1) : 0;
+  const dawn = k0==='NIGHT' && k1==='MORNING';
   const A = P.times[k0], B = P.times[k1];
   let daz = B.sun[0] - A.sun[0];
   if (daz > 180) daz -= 360; else if (daz < -180) daz += 360;
@@ -605,13 +630,18 @@ function sampleTimePreset(P, hour) {
   const sun = [A.sun[0] + daz * f, A.sun[1] + (B.sun[1] - A.sun[1]) * f, A.sun[2] + (B.sun[2] - A.sun[2]) * f,
     lerpArr(A.sun[3], B.sun[3], f), A.sun[4] + (B.sun[4] - A.sun[4]) * f];
   const sky = A.sky.map((c, j) => lerpArr(c, B.sky[j], f));
+  if(dawn){
+    const glow=4*f*(1-f);
+    sky[0]=lerpArr(sky[0],[.94,.56,.36],glow*.58);
+    sun[2]*=.45+.55*f;
+  }
   const hdri = [A.hdri[0] + (B.hdri[0] - A.hdri[0]) * f, lerpArr(A.hdri[1], B.hdri[1], f)];
   const clouds = [lerpArr(P.clouds[k0][0], P.clouds[k1][0], f), lerpArr(P.clouds[k0][1], P.clouds[k1][1], f)];
   return {
     T: { sun, sky, hdri, windows: A.windows + (B.windows - A.windows) * on, lamps: A.lamps + (B.lamps - A.lamps) * on,
       exposure: A.exposure + (B.exposure - A.exposure) * f },
     clouds,
-    nightMix: THREE.MathUtils.smoothstep(hour, 19.25, 20),
+    nightMix: 1-THREE.MathUtils.smoothstep(hour,6.15,7.58)+THREE.MathUtils.smoothstep(hour,19.25,20),
   };
 }
 let _pmremT = 0;
@@ -811,11 +841,14 @@ const puddles = new Set();
 let campusRoot = null;             // walk mode builds its collision world from this
 // v16: car parks, walks and grounds are put together from hundreds of small parts. Parts of one group that share a
 // material become one mesh: the same picture with about half the draw calls
-function mergeParts(root) {
+async function mergeParts(root) {
+  const identity=new THREE.Matrix4();
+  let lastBatch=performance.now();
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4(), mtx = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
   const local = (m) => { const s = m.userData.pmsSpec; return s && (s.kind === K.TANK || (s.kind === K.GENERIC && s.p?.[1] > 0)); };   // tile pattern follows the part's own axes
   for (const top of root.children) {
+    if(performance.now()-lastBatch>26){await yieldUI();lastBatch=performance.now()}
     const building = /^BLD_/.test(top.name) && S.objects[top.name]?.building;
     if (!building && !/^V16_/.test(top.name)) continue;
     const bins = new Map();
@@ -840,7 +873,16 @@ function mergeParts(root) {
       let at = 0;
       for (const o of list) {
         const { position, normal, uv } = o.geometry.attributes, ix = o.geometry.index, count = (ix || position).count;
-        mtx.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(mtx);
+        mtx.multiplyMatrices(inv, o.matrixWorld);
+        // Most generated wall batches already use their parent's frame.
+        // Copy contiguous attributes without building a vector per corner.
+        if(!ix && mtx.equals(identity) && position.itemSize===3 && normal.itemSize===3 && uv.itemSize===2 &&
+           [position,normal,uv].every(a=>!a.isInterleavedBufferAttribute && a.array instanceof Float32Array)){
+          P.set(position.array,at*3);N.set(normal.array,at*3);T.set(uv.array,at*2);
+          at+=count;
+          continue;
+        }
+        nm.getNormalMatrix(mtx);
         const flip = mtx.determinant() < 0;
         for (let t = 0; t < count; t++) {
           const c = flip && t % 3 ? t + (t % 3 === 1 ? 1 : -1) : t, i = ix ? ix.getX(c) : c;
@@ -870,22 +912,56 @@ function yieldUI() {
 let outdoorReady=null;
 // Start the costliest ground variants before the ready-to-draw queue. V16
 // construction adds additional materials, including the hostel facade.
+function shaderGroup(o){
+  return [!!o.isInstancedMesh,!!o.instanceColor,!!o.geometry?.attributes.normal,
+    ...[].concat(o.material).map(m=>[m.type,m.customProgramCacheKey(),JSON.stringify(m.defines),
+      !!m.map,!!m.normalMap,!!m.alphaMap,!!m.alphaTest,m.side,!!m.transparent,m.vertexColors,o.geometry?.attributes.color?.itemSize,!!m.emissiveMap,!!m.roughnessMap,!!m.metalnessMap,!!m.aoMap,!!m.envMap,
+      m.flatShading,m.toneMapped,!!m.fog].join('/'))].join('|');
+}
 function primeGround(root){
   if(plain||lostInfo().n||!renderer.extensions.has('KHR_parallel_shader_compile')||
      (IS_MOBILE && !(navigator.deviceMemory>=6)))return;
   if(!IS_MOBILE){sun.castShadow=true;setLook(false,true)}
-  const sample=[], seen=new Set();
+  // Queue the common finishes while instance setup and compacting geometry
+  // still occupy the CPU. No extra variants on low-memory or recovering GPUs.
+  const sample=[], seen=new Set(), extras=new Map();
   root.traverseVisible(o=>{
-    if(!o.isMesh||!o.material?.userData?.pmsSpec||sample.length>=10)return;
+    if(!o.isMesh||!o.material?.userData?.pmsSpec)return;
     const m=o.material,k=m.userData.pmsSpec.kind;
-    if(![K.PAVING,K.GRASS,K.ASPHALT,K.FACADE,K.PHOTO].includes(k))return;
-    const key=[k,m.vertexColors,m.side,!!m.map].join('/');
-    if(seen.has(key))return;
+    if(![K.PAVING,K.GRASS,K.ASPHALT,K.FACADE,K.PHOTO].includes(k)){
+      if(IS_MOBILE&&!m.transparent){
+        const key=shaderGroup(o), item=extras.get(key);
+        if(item)item.count++;
+        else extras.set(key,{o,count:1});
+      }
+      return;
+    }
+    const key=shaderGroup(o);
+    if(seen.has(key)||sample.length>=10)return;
     seen.add(key);sample.push(o);
   });
+  for(const x of [...extras.values()].sort((a,b)=>b.count-a.count)){
+    if(x.count<3||sample.length>=22)break;
+    sample.push(x.o);
+  }
   if(sample.length)outdoorReady=Promise.all([outdoorReady,
     renderer.compileAsync({traverse:f=>sample.forEach(f),traverseVisible(){}},camera,scene)
       .catch(e=>console.warn('surface',e))]);
+}
+// Start the common instanced programs during CPU packing and shade baking.
+// Reuse the loaded materials, with no extra geometry or fetches.
+function primeInstances(){
+  if(plain||!IS_MOBILE||!(navigator.deviceMemory>=6)||lostInfo().n||
+    !renderer.extensions.has('KHR_parallel_shader_compile'))return;
+  const sample=[],seen=new Set();
+  scene.traverseVisible(o=>{
+    if(!o.isInstancedMesh||!o.material?.userData?.pmsSpec||sample.length>=6)return;
+    const key=shaderGroup(o);
+    if(!seen.has(key)){sample.push(o);seen.add(key)}
+  });
+  if(sample.length)outdoorReady=Promise.all([outdoorReady,
+    renderer.compileAsync({traverse:f=>sample.forEach(f),traverseVisible(){}},camera,scene)
+      .catch(e=>console.warn('instances',e))]);
 }
 function primeOutdoor(root){
   if(!IS_MOBILE || !renderer.extensions.has('KHR_parallel_shader_compile') || plain ||
@@ -918,7 +994,7 @@ async function setupCampus(root) {
   primeOutdoor(root);
   await applyV16CampusFixes(root, patch, K, yieldUI);
   await yieldUI();
-  mergeParts(root);
+  await mergeParts(root);
   await yieldUI();
   for (const top of root.children) {
     const flat = FLAT.test(top.name);
@@ -989,6 +1065,13 @@ async function setupCampus(root) {
   // about 350 m (high), 230 m (middle) and 160 m (low, phones). `things` keeps them solid in walk mode
   root.updateMatrixWorld(true);
   root.traverse((top) => {
+    if (top.isMesh && (top.name==='PMS_Passage' || top.name==='Cyber_marker')) {
+      // Keep the ground corridor in collision even while its roof hides it
+      // in distant views. Both meshes are retained on the entire close approach.
+      top.userData.things=true;
+      fineFacades.push({meshes:[top],box:new THREE.Box3().setFromObject(top),
+        range:IS_MOBILE?(top.name==='Cyber_marker'?115:176):355,on:true});
+    }
     if (top.name === 'JP_Rails' && top.isMesh) {
       // Keep the handrails solid even when starting a walk from the campus overview.
       top.userData.things = true;
@@ -1150,7 +1233,7 @@ function batchCarParks(group, cells) {
     distantCars.push({mesh,parts,active:false,visibleSet:null});
   }
 }
-function setupInstances(protoRoot, buf) {
+async function setupInstances(protoRoot, buf) {
   buf = patchInstancesBuffer(S, buf);
   upgradeAllCampusPrototypes(protoRoot);
   protoRoot.updateMatrixWorld(true);
@@ -1175,7 +1258,9 @@ function setupInstances(protoRoot, buf) {
   const mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
   const col = new THREE.Color();
   const lampHeads = [];
+  let sliceStart=performance.now();
   for (const [name, info] of Object.entries(S.instances)) {
+    if(performance.now()-sliceStart>36){await yieldUI();sliceStart=performance.now()}
     const proto = protoRoot.getObjectByName('P_' + name);
     if (!proto || !info.count) continue;
     const inv = proto.matrixWorld.clone().invert();
@@ -1207,9 +1292,14 @@ function setupInstances(protoRoot, buf) {
     group.name = 'INST_' + name;
     scene.add(group);
     inst[name] = group;
+    const order=new Float64Array(info.count);
+    for(let i=0;i<info.count;i++)order[i]=rnd(i,'o');
     const firstCell = lod.cells.length;
     for (const ids of cells.values()) {
-      ids.sort((x, y) => rnd(x, 'o') - rnd(y, 'o'));
+      if(performance.now()-sliceStart>40){await yieldUI();sliceStart=performance.now()}
+      // Compute once per instance. Preserve the same deterministic cell
+      // order for all geometry, colour and distance levels.
+      if(ids.length>1)ids.sort((x,y)=>order[x]-order[y]);
       const cell = { name, n: ids.length, near: [], far: useLod ? [] : null, x: 0, z: 0, r: 0 };
       for (const { geo, mat, far } of shapes.length ? [shapes[shapeOf(ids[0])]] : parts) {
         for (const [g, list] of [[geo, cell.near], ...(far ? [[far, cell.far]] : [])]) {
@@ -1454,10 +1544,7 @@ async function prepareShaders(fresh) {
   if (IS_MOBILE) {
     const seen=new Set(), first=[], rest=[];
     for(const o of objs) {
-      const key=[!!o.isInstancedMesh,!!o.instanceColor,!!o.geometry?.attributes.normal,
-        ...[].concat(o.material).map(m=>[m.type,m.customProgramCacheKey(),JSON.stringify(m.defines),
-          !!m.map,!!m.normalMap,!!m.alphaMap,!!m.alphaTest,m.side,!!m.transparent,m.vertexColors,o.geometry?.attributes.color?.itemSize,!!m.emissiveMap,!!m.roughnessMap,!!m.metalnessMap,!!m.aoMap,!!m.envMap,
-          m.flatShading,m.toneMapped,!!m.fog].join('/'))].join('|');
+      const key=shaderGroup(o);
       (seen.has(key)?rest:first).push(o);
       seen.add(key);
     }
@@ -1468,12 +1555,12 @@ async function prepareShaders(fresh) {
     const capable=parallel && navigator.deviceMemory>=6 && !lostInfo().n;
     // On an unknown or small memory budget keep at most six new variants
     // in flight. Refill half of them at a time if the driver works in parallel.
-    slots=capable?3:parallel&&!lostInfo().n?2:1;
-    const step=capable?16:6/slots;
+    slots=capable?6:parallel&&!lostInfo().n?2:1;
+    const step=capable?10:6/slots;
     for(let i=0;i<first.length;i+=step)batches.push(first.slice(i,i+step));
     // Duplicates already use the same compiled programs. One cached pass
     // is enough on larger devices, smaller devices keep the short batches.
-    const cachedStep=capable?96:24/slots;
+    const cachedStep=capable?128:24/slots;
     for(let i=0;i<rest.length;i+=cachedStep)batches.push(rest.slice(i,i+cachedStep));
   } else batches.push(objs);
   const total=batches.length;
@@ -1515,7 +1602,7 @@ function watchContext() {
     if(leaving||document.hidden)return;
     leaving=true;
     // Restore only the original named trip, never a GPS coordinate or camera following it.
-    if(tracking && !isPin(tracking.from) && !isPin(tracking.to) && destById.has(tracking.from) && destById.has(tracking.to))
+    if(tracking && !trip?.result.custom && !isPin(tracking.from) && !isPin(tracking.to) && destById.has(tracking.from) && destById.has(tracking.to))
       history.replaceState(null,'',routeHash(tracking.from,tracking.to));
     const fallback = () => {
       if (wantsLocation) stopLocation(false);
@@ -1556,7 +1643,8 @@ controls.addEventListener('end',()=>{draggingMap=false;restoreAfter=performance.
 function motionResolution(now,dt){
   if(!IS_MOBILE||state.quality!=='auto'||!Q)return;
   const full=Math.min(devicePixelRatio||1,Q.dpr);
-  const moving=draggingMap||fly?.tour;
+  const moving=draggingMap||fly?.tour||riding||walk?.moving;
+  if(moving)restoreAfter=now+350;
   if(motionScale){
     if(!moving && now>restoreAfter && now-resizedAt>800){
       renderer.setPixelRatio(full);motionScale=false;resizedAt=now;wake();
@@ -1623,7 +1711,7 @@ function registerSmallParts(root) {
     const pos=g.attributes.position,ids=g.index, n=(ids||pos).count;
     if(smallFit){
       o.userData.things=true;
-      fineFacades.push({meshes:[o],box:new THREE.Box3().setFromObject(o),small:405,on:true});
+      fineFacades.push({meshes:[o],box:new THREE.Box3().setFromObject(o),small:334,on:true});
       return;
     }
     // Repeated small fittings can have thousands of faces in a single
@@ -1649,17 +1737,18 @@ function registerSmallParts(root) {
     const box=new THREE.Box3().setFromObject(o);
     // For small pieces let the nearest surface control the transition.
     o.userData.things=true;
-    const small=detailOnly?Math.min(548,Math.max(280,50*Math.sqrt(area))):Math.max(98,76*Math.sqrt(area));
+    const small=detailOnly?Math.min(410,Math.max(204,39*Math.sqrt(area))):Math.max(98,76*Math.sqrt(area));
     fineFacades.push({meshes:[o],box,small,on:true});
   });
 }
 function updateDetail(dist) {
   const q = Q || qNow();
   // Recheck only on a meaningful move or quality change.
-  if (!detail.key || detailEye.distanceToSquared(camera.position)>9) {
+  if (detail.quality!==q || !detail.key || detailEye.distanceToSquared(camera.position)>9) {
   detailEye.copy(camera.position);
+  detail.quality=q;
   for(const item of fineFacades){
-    const cutoff = item.small ? item.small * (IS_MOBILE ? .745 : 1.16) * (q.detail>700 ? 1.14 : 1) :
+    const cutoff = item.small ? item.small * (IS_MOBILE ? (q.shadow ? .72 : .62) : 1.16) * (q.detail>700 ? 1.14 : 1) :
       item.share ? q.detail * item.share : Math.min(item.range,q.detail*.52);
     const visible = item.box.distanceToPoint(camera.position)<cutoff+(item.on?10:-10);
     if(visible!==item.on){
@@ -1817,7 +1906,7 @@ const _v=new THREE.Vector3();
 const labelView = new THREE.Matrix4(), labelProjection = new THREE.Matrix4();
 let labelTime = -Infinity;
 function updateLabels(){
-  if(!state.labels || tourOffset)return;
+  if(!state.labels || tourOffset || walk?.previewing)return;
   // Project immediately through a moving camera. At rest only panel layout
   // can change, so avoid repeated DOM reads, sorting and style writes.
   const now=performance.now();
@@ -1833,6 +1922,7 @@ function updateLabels(){
   const blocks=[$('.mainbar'),$('.topbtns'),$('#tools'),$('#rail'),$('#mobileNav'),$('#shortcuts'),$('#locationBar'),$('#miniWrap'),$('#unfold'),$('#jpFloors'),$('#walkBar'),$('#walkNearby'),$('#walkSprintBtn'),$('#walkStick'),sheet].filter(e=>e?.offsetWidth).map(e=>e.getBoundingClientRect());
   // Within the JP arc the long-range labels project through the classroom walls.
   const inJP = walk?.active && V16_WALK_ANCHORS.jp?.contains(camera.position);
+  const atStairs = walk?.active && !$('#jpFloors').hidden && $('#jpFloors').dataset.building === 'JTMK';
   const nearby=walk?.active?$('#walkNearby').dataset.place:null;
   // A distant pin can look like a sign inside the hall in front of it.
   // Near a mapped building, leave the nearby indicator and suppress distant
@@ -1850,7 +1940,7 @@ function updateLabels(){
     const left=x-l.w/2,right=x+l.w/2,top=y-32;
     let show=ok&&left>7&&right<w-7&&top>7&&y<h-10;
     if(!sel){
-      if((nearby&&l.ids.includes(nearby))||((inJP||atBuilding)&&d>24)||route||used.length>=limit||!l.ids.length&&d>400||d>camera.position.distanceTo(controls.target)*1.55+70)show=false;
+      if(atStairs||(nearby&&l.ids.includes(nearby))||((inJP||atBuilding)&&d>24)||route||used.length>=limit||!l.ids.length&&d>400||d>camera.position.distanceTo(controls.target)*1.55+70)show=false;
       if(show&&used.some(r=>Math.abs(r.x-x)<(r.w+l.w)/2+18 && Math.abs(r.y-y)<52))show=false;
     }
     if(show&&blocks.some(r=>left<r.right+8&&right>r.left-8&&top<r.bottom+6&&y>r.top-8))show=false;
@@ -1903,6 +1993,65 @@ function subName(name, ms) {
 }
 
 
+// Hours describe actual Malaysia time. Moving the scene sun never moves this clock.
+function opening(id,now=getMalaysiaTime()){
+  const hours=S.places[id]?.hours;
+  if(!hours?.length)return null;
+  const open=checkOpenStatus(hours,now),day=now.getDay();
+  if(open===null)return ['limited',id==='cafeteria'?tx('部分档口可能休息'):tx('开放情况待确认')];
+  if(id==='pool'){
+    if(day>=1&&day<=4&&now.getHours()===13)return ['closed-now',tx('教学午休，14:00 继续')];
+    if(open){
+      if(day>=1&&day<=4&&now.getHours()<17)return ['limited',tx('JPH 教学时段')];
+      const group=['女师生时段','女教职员时段','男教职员时段','男学生时段','女学生时段',null,'男师生时段'];
+      if(group[day])return ['limited',tx(group[day])];
+    }
+  }
+  if(!open)return ['closed-now',t('closedNow')];
+  return ['open-now',t('openNow')];
+}
+function updateOpening(now=getMalaysiaTime()){
+  const el=$('#openStatus');
+  if(!el)return;
+  const status=opening(el.dataset.place,now);
+  if(!status)return;
+  el.className='chip '+status[0];
+  el.textContent=(status[0]==='open-now'?'● ':status[0]==='closed-now'?'○ ':'')+status[1];
+  el.title=tx('按马来西亚时间与现有时间表估算');
+}
+const assigned=store.get('myStops24',{});
+const myStops={home:'',study:''};
+function setMyStop(slot,id){
+  myStops[slot]=myStops[slot]===id?'':id;
+  store.set('myStops24',myStops);
+  if(slot==='home'){
+    if(myStops.home)guideBlock=myStops.home;
+    quickFrom=myStops.home||'gate';
+  }
+}
+function cardTools(dest){
+  if(!dest||!destById.has(dest))return '';
+  const key=destById.get(dest)[2],kind=S.objects[key]?.function;
+  const home=kind==='hostel' && dest.startsWith('BLD_');
+  const study=!home && (kind==='academic'||nearbyKinds.study.includes(dest));
+  const slot=home?'home':'study',active=myStops[slot]===dest;
+  const setBtn=home||study?`<button data-assign="${slot}" aria-pressed="${active}">${icon(home?'hostel':'academic',16)}${esc(home?tx(active?'我的宿舍 · 取消':'设为我的宿舍'):tx(active?'常去教学楼 · 取消':'设为常去教学楼'))}</button>`:'';
+  const origin=myStops.home&&myStops.home!==dest?myStops.home:'gate';
+  const path=origin===dest?null:planRoute(R,adj,destById.get(origin)[2],key,false);
+  const time=path&&path.dist>=.5?'<button data-walkfrom="'+esc(origin)+'">'+icon('route',16)+esc(tx('从 {0} 步行约 {1}',endName(origin),walkDuration(path.dist)))+'</button>':'';
+  return `<div class="card-tools">${time}${setBtn}<button data-near>${icon('locate',16)}${esc(tx('从这里找附近'))}</button></div>`;
+}
+// A visible use is helpful even if an official name is still unknown.
+const describedBlocks = new Set(['BLD_Building_22','BLD_Building_24','BLD_Building_25']);
+// Approximate bearing and straight-line separation from an existing map
+// landmark. Available to the early planner before the model is decoded.
+const compass8=['东','东北','北','西北','西','西南','南','东南'];
+function blockLocation(o){
+  if(!o?.relativeSite)return '';
+  const [id,octant]=o.relativeSite,p=S.places[id];
+  const area=({jrkv:'JRKV',jps:'JPS',jkm:'JKM',coop_mart:'Coop Mart'})[id]||tx(p.name);
+  return tx('{0} 的{1}侧',area,tx(compass8[octant]));
+}
 function showCard(key, placeId) {
   const info = key && placeId!=='dobi_bizz' ? S.objects[key] : null;
   let ids = info ? String(info.info_places || '').split(',').map((s) => s.trim()).filter((s) => S.places[s]) : [];
@@ -1912,7 +2061,9 @@ function showCard(key, placeId) {
   let name = first ? first.name : info && !unnamed ? info.label : '未命名建筑';
   if (info && !unnamed && info.label && !placeId) name = info.label;
   if (unnamed && info && info.function === 'hostel' && !first) name = '宿舍楼';
-  const title = tx(name), sub = [subName(title, first?.ms || info?.label_ms), unnamed && info ? tx('建筑 {0}', info.number || info.label.replace('Building_', '')) : ''].filter(Boolean).join(' · ');
+  if (unnamed && describedBlocks.has(key) && info?.uses)name=info.uses;
+  const relative=!first&&blockLocation(info);
+  const title = relative?tx('建筑 {0}',info.number):tx(name), sub = relative || [subName(title, first?.ms || info?.label_ms), unnamed && info ? tx('建筑 {0}', info.number || info.label.replace('Building_', '')) : ''].filter(Boolean).join(' · ');
   const chips = [];
   const fn = first?.func || info?.function;
   if (first?.cat) chips.push(`<span class="chip cat">${esc(tx(first.cat))}</span>`);
@@ -1925,8 +2076,10 @@ function showCard(key, placeId) {
     if (info.area_m2) chips.push(`<span class="chip">${esc(tx('占地约 {0} m²', Math.round(info.area_m2).toLocaleString()))}</span>`);
   } else if (info?.area_m2) chips.push(`<span class="chip">${esc(tx('面积约 {0} m²', Math.round(info.area_m2).toLocaleString()))}</span>`);
   let html = `<div class="title">${esc(title)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}<div class="chips">${chips.join('')}</div>`;
-  const openSt = first?.hours?.length ? checkOpenStatus(first.hours) : null;
-  if (openSt !== null) html = html.replace('</div><div class="chips">', `</div><div class="chips"><span class="chip ${openSt ? 'open-now' : 'closed-now'}">${openSt ? '● ' + t('openNow') : '○ ' + t('closedNow')}</span>`);
+  if(relative){
+    html+='<p class="uses">'+esc(tx('名称和用途待确认。距参考地标图钉直线约 {0} 米，方位按模型估算。',info.relativeSite[2]))+'</p>';
+  }
+  if(first?.hours?.length)html=html.replace('<div class="chips">','<div class="chips"><span id="openStatus" data-place="'+esc(ids[0])+'"></span>');
   if (info?.uses && info.uses !== name) html += `<p class="uses">${esc(tx('用途：{0}', tx(info.uses)))}</p>`;
   ids.forEach((id, i) => {
     const p = S.places[id];
@@ -1939,8 +2092,12 @@ function showCard(key, placeId) {
     const arrival=id===ids[0]?accessNote(id):'';
     if(arrival)html+='<div class="access-note">'+esc(arrival)+'</div>';
     if(id==='jp_jpa_jmsk'&&V16_WALK_ANCHORS.jp?.stairs)html+='<p>'+esc(hint)+'</p>';
-    html += `<div class="place">${head}${p.desc && !(hint && arrival) ? `<p>${esc(tx(p.desc))}</p>` : ''}${hours}${photos}</div>`;
+    html += `<div class="place">${head}${p.desc && !(arrival && id==='library') ? `<p>${esc(tx(p.desc))}</p>` : ''}${hours}${hours?'<p class="muted small">'+esc(tx('按告示时间估算，临时调整请以现场为准。'))+'</p>':''}${photos}</div>`;
   });
+  if (info?.function==='hostel')html+='<p class="muted small">'+esc(tx('宿舍外观参考部分楼栋照片，其余楼栋的门窗和入口为估算。'))+'</p>';
+  if(['jtmk','library','cafe_koi','jp_jpa_jmsk','jtmk_blue'].includes(ids[0])){
+    html+='<p class="small muted">'+esc(tx('内廊的楼梯、门窗及排水沟参考步行视频，尺寸、具体位置和夜间灯光为估算。'))+'</p>';
+  }
   const sceneNumber=photoTargets.indexOf(info?.roof_id);
   if(info?.facade_note){
     const details=key==='BLD_roof_041_jp_jpa_jmsk'&&V16_WALK_ANCHORS.jp?.stairs ? ' '+tx('窗框、台阶边缘、管件及门牌底板按视频估算，未标注房间号。'):'';
@@ -1968,22 +2125,59 @@ function showCard(key, placeId) {
     share.onclick=()=>shareMap(placeId?'#p='+placeId:'#o='+key,tx(name));
     actions.append(share);
   }
-  body.querySelector('.chips').before(actions);
+  const chipsBox=body.querySelector('.chips');
+  chipsBox.before(actions);
+  updateOpening();
+  if(dest && !isPin(dest[0])){
+    const id=dest[0];
+    const mount=()=>{
+      body.querySelector('.card-tools')?.remove();
+      chipsBox.insertAdjacentHTML('afterend',cardTools(id));
+      const walkFrom=body.querySelector('[data-walkfrom]');
+      if(walkFrom)walkFrom.onclick=()=>useTrip([walkFrom.dataset.walkfrom,id,'short']);
+      const assign=body.querySelector('[data-assign]');
+      if(assign)assign.onclick=()=>{
+        setMyStop(assign.dataset.assign,id);mount();
+        body.querySelector('[data-assign]')?.focus({preventScroll:true});
+        toast(tx('偏好只保存在本机。'));
+      };
+      body.querySelector('[data-near]').onclick=()=>{
+        nearFrom=id;nearCategory='all';openSheet('near');renderNearby();
+      };
+    };
+    mount();
+  }
   favoriteButton(body,placeId || ids[0] || key);
-  if (key === 'BLD_roof_041_jp_jpa_jmsk' && V16_WALK_ANCHORS.jp && walk) {
+  const blueEntry = (key === 'BLD_roof_033_jtmk' || ids[0] === 'jtmk_blue') && V16_WALK_ANCHORS.jp?.stairs?.blueStairs;
+  if ((blueEntry || (key === 'BLD_roof_041_jp_jpa_jmsk' && V16_WALK_ANCHORS.jp)) && walk) {
     const visit = document.createElement('button');
     visit.className = 'ghost';
-    visit.dataset.walk = 'jp';
-    visit.innerHTML = icon('walk', 17) + esc(tx('走进 JP 内院'));
+    visit.dataset.walk = blueEntry ? 'jtmk' : 'jp';
+    visit.innerHTML = icon('walk', 17) + esc(tx(blueEntry ? '到 JTMK 楼梯口' : '走进 JP 内院'));
     visit.onclick = () => {
       fly = null;
       if (wantsLocation) stopLocation(false);
-      walk.enter('jp');
+      if (blueEntry) walk.enter('jtmk',{x:124.97,z:-72.675,yaw:-1.07076,pitch:.06});
+      else walk.enter('jp');
     };
     body.querySelector('.chips').after(visit);
   }
+  if(['jtmk','jtmk_blue','jp_jpa_jmsk'].includes(ids[0])){
+    const from=ids[0]==='jp_jpa_jmsk'?'jp_jpa_jmsk':'jtmk_blue';
+    const to=from==='jtmk_blue'?'jp_jpa_jmsk':'jtmk_blue';
+    const btn=document.createElement('button');
+    btn.className='ghost';
+    btn.dataset.passage=from;
+    btn.innerHTML=icon('route',17)+esc(tx(from==='jtmk_blue'?'蓝色楼梯 → JP 内廊':'JP 内廊 → JTMK 蓝色楼梯'));
+    btn.onclick=()=>useTrip([from,to,'cover']);
+    chipsBox.after(btn);
+  }
   const compare=body.querySelector('[data-compare]');
-  if(compare)compare.onclick=()=>showScene(sceneNumber);
+  if(compare)compare.onclick=()=>{
+    tourReturn={key,placeId,scroll:$('#sheet-card').scrollTop,top:state.top,
+      pose:[...controls.target.toArray(),camera.position.distanceTo(controls.target),controls.getPolarAngle(),controls.getAzimuthalAngle()]};
+    pauseTour();showScene(sceneNumber);
+  };
   body.scrollTop = 0;
   const figs = [...body.querySelectorAll('figure')];
   const gal = figs.map((f) => ({ src: f.dataset.src, cap: f.dataset.cap }));
@@ -2053,7 +2247,7 @@ function closeSheets() {
 let toastT = 0;
 function toast(msg, ms = 2600) {
   const t = $('#toast');
-  delete t.dataset.routePrompt;delete t.dataset.arrived;
+  delete t.dataset.routePrompt;delete t.dataset.arrived;delete t.dataset.clock;
   t.textContent = msg; t.hidden = false;
   clearTimeout(toastT);
   toastT = setTimeout(() => { t.hidden = true; }, ms);
@@ -2082,6 +2276,9 @@ const photoTargets=['','roof_020','roof_041','roof_014','roof_026','roof_006','r
 const compact=()=>innerWidth<900;
 const reduce=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 const photoFile=name=>asset('photos/'+name);
+let tourReturn=null;
+let tourSpeed=Number(store.get('tourSpeed24',1));
+if(![.75,1,1.5].includes(tourSpeed))tourSpeed=1;
 let slide=0, tourTimer=0, tourPlaying=false, tourFramed=false, tourOffset=null;
 let filter='全部', favorites=new Set(store.get('saved',[]));
 function resetTilt(top=false){
@@ -2104,7 +2301,7 @@ function homeView(instant=false){
 }
 function tourViewport(){
   const sheet=$('#sheet-scene'), tools=$('#tools');
-  const left=sheet.offsetWidth<innerWidth-1 ? sheet.offsetLeft+sheet.offsetWidth+12 : 0;
+  const left=!document.body.classList.contains('immersive') && sheet.offsetWidth<innerWidth-1 ? sheet.offsetLeft+sheet.offsetWidth+12 : 0;
   const right=tools.offsetWidth ? innerWidth-tools.offsetLeft+10 : 0;
   const top=$('#topbar').getBoundingClientRect().bottom+10;
   const bottom=left?12:sheet.offsetHeight+8;
@@ -2131,14 +2328,25 @@ function frameScene(resize=false){
   const travel=controls.target.distanceTo(dest);
   const yaw=Math.abs(Math.atan2(Math.sin(azim-controls.getAzimuthalAngle()),Math.cos(azim-controls.getAzimuthalAngle())));
   const zoom=Math.abs(Math.log(r/camera.position.distanceTo(controls.target)));
-  const dur=resize?420:clamp(1350+Math.sqrt(travel)*60+yaw*320+zoom*320,1450,4150)*(tourPlaying?1:.77);
+  const dur=resize?420:clamp(1350+Math.sqrt(travel)*60+yaw*320+zoom*320,1450,4150)*(tourPlaying?1/tourSpeed:.77);
   flyTo(dest,r,{polar,azim,dur,tour:true,lift:Math.min(230,travel*.34),done:scheduleTour});
 }
 function pauseTour(){
   clearTimeout(tourTimer);tourPlaying=false;
   $('#playTour').innerHTML=icon('play',16)+esc(t('autoPlay'));
 }
+function closeTour(){
+  const back=tourReturn;
+  closeSheets();
+  if(!back)return;
+  select(back.key,back.placeId,{fly:false});
+  pose(back.pose);resetTilt(back.top);
+  $('#sheet-card').scrollTop=back.scroll;
+  $('#cardBody [data-compare]')?.focus({preventScroll:true});
+}
 function leaveTour(){
+  tourReturn=null;
+  document.body.classList.remove('immersive');
   if(fly?.tour)fly=null;
   tourFramed=false;
   if(tourOffset){tourOffset=null;$('#labels').hidden=false;labelTime=-Infinity;}
@@ -2147,7 +2355,7 @@ function leaveTour(){
 function scheduleTour(){
   clearTimeout(tourTimer);
   if(tourPlaying && !document.hidden && !fly?.tour)
-    tourTimer=setTimeout(()=>showScene(slide+1),5400);
+    tourTimer=setTimeout(()=>showScene(slide+1),5400/tourSpeed);
 }
 function playTour(){
   if(tourPlaying)return pauseTour();
@@ -2156,7 +2364,25 @@ function playTour(){
   scheduleTour();
 }
 document.addEventListener('visibilitychange',scheduleTour);
+function tourControls(){
+  const focus=document.body.classList.contains('immersive');
+  const expand=$('#tourFocus');
+  expand.setAttribute('aria-pressed',String(focus));
+  expand.textContent=tx(focus?'对照':'沉浸');
+  expand.title=tx(focus?'返回实景对照':'沉浸导览');
+  const jump=$('#tourJump');
+  jump.setAttribute('aria-label',tx('跳到导览站点'));
+  $('#tourSpeed').setAttribute('aria-label',tx('导览速度'));
+  if(jump.dataset.lang!==state.lang){
+    jump.dataset.lang=state.lang;
+    jump.replaceChildren(...viewpoints.map(([name,ms],i)=>new Option((i+1)+' · '+tourLabel(i,state.lang,name,ms)[0],i)));
+  }
+  jump.value=slide;
+  $('#tourSpeed').value=tourSpeed;
+  for(const [i,b] of $$('#shots button').entries())b.setAttribute('aria-current',String(i===slide));
+}
 function renderCompareSheet(){
+  tourControls();
   const [rawTitle,rawMs,file]=viewpoints[slide];
   const [title,ms]=tourLabel(slide,state.lang,rawTitle,rawMs);
   const model=slide?Object.values(S.objects).find(o=>o.roof_id===photoTargets[slide]):null;
@@ -2186,6 +2412,7 @@ function showScene(index){
   if(trip)clearRoute();
   clearTimeout(tourTimer);
   slide=(index+viewpoints.length)%viewpoints.length;
+  store.set('tourStop24',slide);
   openSheet('scene');
   renderCompareSheet();
   $('#labels').hidden=true;
@@ -2198,6 +2425,11 @@ function searchTerms(id,key) {
   const tag=id||key;
   if(!termsCache.has(tag)){
     const terms=campusSearchTerms(S,id,key,tr);
+    const o=S.objects[key];
+    if(o?.relativeSite){
+      terms.push(...['建筑','号楼','building','bangunan'].map(prefix=>canon(prefix==='号楼'?Number(o.number)+prefix:prefix+' '+Number(o.number))));
+      if(o.number==='12')terms.push(...['彩色三角墙','三角壁画','triangle mural','mural segi tiga'].map(canon));
+    }
     const primary=[id,S.places[id]?.ms,S.places[id]?.name,...LANGS.map(l=>tr(S.places[id]?.name||S.objects[key]?.label||'',l))];
     if(!['cafe_siber','parcel'].includes(id))primary.push(...LANGS.map(l=>pinLabel(id,key,l,'')));
     if(id==='jp_jpa_jmsk')primary.push('JP','JPA','JMSK','JP 内院','JP Courtyard','Laman JP');
@@ -2261,10 +2493,26 @@ function directory(){
   for(const [key,o] of Object.entries(S.objects)){
     if(!o.building || o.info_places || o.gone)continue;
     const named=!o.label.startsWith('Building_');
-    rows.push({key,id:null,name:named?o.label:tx('建筑 {0}',o.number),ms:o.label_ms||o.label.replace('_',' '),fn:o.function,
-      cat:o.function==='hostel'?'学生宿舍':key==='BLD_Building_05'?'校园设施':'其他建筑'});
+    rows.push({key,id:null,name:named?o.label:describedBlocks.has(key)?o.uses:tx('建筑 {0}',o.number),ms:blockLocation(o)||o.label_ms||o.label.replace('_',' '),fn:o.function,
+      cat:o.function==='hostel'?'学生宿舍':o.function==='academic'?'教学区域':key==='BLD_Building_05'?'校园设施':'其他建筑'});
   }
   return rows;
+}
+// Keep typed terms in this page only. Persist only named place IDs.
+let searchHistory=[];
+function recentSearches(show){
+  const box=$('#searchLog');box.replaceChildren();box.hidden=!show||!searchHistory.length;
+  if(box.hidden)return;
+  const clear=document.createElement('button');
+  clear.textContent=tx('清除搜索记录');
+  clear.onclick=()=>{searchHistory=[];recentSearches(false);$('#search').focus()};
+  for(const term of searchHistory){
+    const el=document.createElement('button');
+    el.innerHTML=icon('search',14)+esc(term);
+    el.onclick=()=>{$('#search').value=term;buildList()};
+    box.append(el);
+  }
+  box.append(clear);
 }
 function buildList(){
   const q=canon($('#search').value);
@@ -2274,7 +2522,8 @@ function buildList(){
   $('#filters').innerHTML=filters.map(k=>`<button data-f="${k}" class="${k===filter?'on':''}">${fMap[k]||k}</button>`).join('');
   for(const b of $$('#filters button')) b.onclick=()=>{filter=b.dataset.f;buildList()};
   const host=$('#placeList');host.replaceChildren();
-  const available=directory().filter(x=>filter==='收藏'?favorites.has(x.id||x.key):filter==='全部'||x.cat.includes(filter)||filter==='宿舍'&&x.fn==='hostel');
+  const available=directory().filter(x=>filter==='收藏'?(favorites.has(x.id||x.key)||Object.values(myStops).filter(Boolean).includes(x.id||x.key)):filter==='全部'||x.cat.includes(filter)||filter==='宿舍'&&x.fn==='hostel');
+  recentSearches(!q&&filter==='全部');
   recentPlaces(available);
   renderSaved($('#listSaved'),filter==='收藏'&&!q);
   let rows=available;
@@ -2307,7 +2556,13 @@ function buildList(){
 function listItem(x){
   const b=document.createElement('button');
   b.innerHTML=badge(x.id,x.fn)+`<span><span class="nm">${esc(tx(x.name))}</span><span class="ms">${esc(subName(tx(x.name),x.ms))}</span></span>` +icon(favorites.has(x.id||x.key)?'heart':'next',16);
-  b.onclick=()=>select(x.key,x.id);
+  b.onclick=()=>{
+    const term=$('#search').value.trim();
+    if(term&&term.length<=48){
+      searchHistory=[term,...searchHistory.filter(v=>canon(v)!==canon(term))].slice(0,5);
+    }
+    select(x.key,x.id);
+  };
   return b;
 }
 function showList(saved=false){
@@ -2326,18 +2581,22 @@ function favoriteButton(body,id){
     toast(tx(favorites.has(id)?'已加入收藏':'已移除收藏'));
   };sync();
 }
-function fmtHour(h) { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return `${String(hh).padStart(2,'0')}:${String(mm%60).padStart(2,'0')}`; }
+function fmtHour(h) {
+  const m=Math.round(h*60)%1440;
+  return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+}
 function syncSunSlider() {
   const sl = $('#sunSlider'), lb = $('#sunLabel');
   if (!sl || !lb) return;
   const h = state.sunHour !== null ? state.sunHour : (PRESET_HOURS[state.time] ?? 8.5);
-  sl.value = String(Math.round(h * 10));
+  sl.value = String(Math.round(h * 60));
+  sl.setAttribute('aria-valuetext',fmtHour(h));
   lb.textContent = fmtHour(h);
 }
 function updateWeather(){
   const tLbl = state.sunHour !== null ? fmtHour(state.sunHour) : (STR[state.lang].times[state.time] || S.presets.time_items.find(x=>x[0]===state.time)[1]);
   const wLbl = STR[state.lang].weathers[state.weather] || S.presets.weather_items.find(x=>x[0]===state.weather)[1];
-  const nightIcon = state.sunHour !== null ? state.sunHour >= 19.6 : state.time === 'NIGHT';
+  const nightIcon = state.sunHour !== null ? (state.sunHour < 6.8 || state.sunHour >= 19.6) : state.time === 'NIGHT';
   $('#skyButton').innerHTML='<i>'+icon(state.weather==='RAIN'?'rain':state.weather==='CLOUDY'?'cloud':nightIcon?'moon':'sun')+'</i><span>'+tLbl+' · '+wLbl+'</span><i>'+icon('down',16)+'</i>';
 }
 // Inset shares an orthographic projection with the contact texture.
@@ -2384,7 +2643,7 @@ function walkOrientation(now){
   lastWaymark=now;
   const floor=$('#jpFloors'),floorName=floor.querySelector('button[aria-pressed="true"]');
   level.hidden=floor.hidden;
-  if(!level.hidden)level.textContent='JP · '+(floorName?.textContent||STR[state.lang].jpFloors[1]);
+  if(!level.hidden)level.textContent=(floor.dataset.building||'JP')+' · '+(floorName?.textContent||STR[state.lang].jpFloors[1]);
   const {x,z}=walk.pos;
   const id=state.labels&&floor.hidden&&nearestMark(x,z,52);
   tag.dataset.place=id||'';
@@ -2422,6 +2681,7 @@ function guideName(id) {
   if (['parcel','dobi_bizz','cafe_siber'].includes(id)) return tx(p.name);
   return pinLabel(id,key,state.lang,tx(p?.name||S.objects[key]?.label));
 }
+let guideCat=0;
 function renderGuide() {
   const blocks=R.dests.filter(d=>S.objects[d[2]]?.function==='hostel' && d[0].startsWith('BLD_')).map(d=>d[0]);
   const opts=(arr,id)=>arr.map(v=>`<option value="${v}" ${v===id?'selected':''}>${esc(guideName(v))}</option>`).join('');
@@ -2429,16 +2689,27 @@ function renderGuide() {
   home.innerHTML=`<label>${icon('pin',16)}${esc(tx('从这里出发'))}<select id="guideFrom">${opts(['gate','parking_outer','parking_inner','BLD_Building_05','hep','kamsis',...blocks],guideOrigin)}</select></label>
     <p>${esc(tx('点名称看地点，点路线直接出发。'))}</p>`;
   const button=id=>`<button data-go="${id}" ${guideOrigin===id?'disabled':''} aria-label="${esc(tx('路线'))} · ${esc(guideName(id))}">${icon('route',16)}${esc(tx('路线'))}</button>`;
-  const group=(title,ids)=>'<h3>'+esc(tx(title))+'</h3>'+ids.map(id=>{
+  const group=(title,ids)=>'<section><h3>'+esc(tx(title))+'</h3>'+ids.map(id=>{
     const key=destById.get(id)[2],p=S.places[id];
     const k=p?.func||S.objects[key]?.function;
     const label=guideName(id), extra=p?.ms && subName(label,p.ms);
     return `<div class="guideStop"><button data-show="${id}">${badge(id,k)}<span>${esc(label)}${extra?'<small>'+esc(extra)+'</small>':''}</span></button>${button(id)}</div>`;
-  }).join('');
-  stops.innerHTML=`<h3>${esc(tx('找宿舍'))}</h3><div class="guideRow"><select aria-label="${esc(tx('找宿舍'))}" id="guideBlock">${opts(blocks,guideBlock)}</select>${button(guideBlock)}</div>`+
+  }).join('')+'</section>';
+  stops.innerHTML=`<section><h3>${esc(tx('找宿舍'))}</h3><div class="guideRow"><select aria-label="${esc(tx('找宿舍'))}" id="guideBlock">${opts(blocks,guideBlock)}</select>${button(guideBlock)}</div></section>`+
     group('到校常用地点',['BLD_Building_05','hep','admin','gate'])+
     group('吃饭和生活',['cafeteria','cafe_akademik','coop_mart','parcel','dobi_kamsis','dobi_bizz','pusat_islam'])+
     group('上课和自习',['jtmk','jkm','jph','jrkv','jp_jpa_jmsk','library']);
+  const cats=$('#guideCats');
+  const switchGroup=i=>{
+    guideCat=i;
+    [...stops.children].forEach((el,j)=>el.hidden=!!i&&j+1!==i);
+    [...cats.children].forEach((el,j)=>el.setAttribute('aria-pressed',String(j===i)));
+  };
+  cats.replaceChildren(...['全部','住宿','到校','生活','上课'].map((title,i)=>{
+    const b=document.createElement('button');
+    b.textContent=tx(title);b.onclick=()=>switchGroup(i);return b;
+  }));
+  switchGroup(guideCat);
   $('#guideFrom').onchange=e=>{guideOrigin=e.target.value;renderGuide()};
   $('#guideBlock').onchange=e=>{
     guideBlock=e.target.value;
@@ -2476,7 +2747,11 @@ function wireExplore(){
   $('#mobileRoute').onclick=()=>openSheet('route');
   $('#mobileSaved').onclick=()=>showList(true);
   $('#mobileSettings').onclick=()=>openSheet('sky');
-  $('#mobileTour').onclick=()=>setTourStrip(!document.body.classList.contains('tour-open'));
+  $('#mobileTour').onclick=()=>{
+    const opening=!document.body.classList.contains('tour-open');
+    setTourStrip(opening);
+    if(opening)requestAnimationFrame(()=>$('#shots [aria-current=true]')?.scrollIntoView({inline:'center',block:'nearest'}));
+  };
   $('#overview').onclick=()=>{
     closeSheets();resetTilt();
     const tall=camera.aspect<1;
@@ -2488,7 +2763,19 @@ function wireExplore(){
   };
   function fold(on){$('#miniWrap').hidden=on;$('#unfold').hidden=!on;wake()}
   $('#fold').onclick=()=>fold(true);$('#unfold').onclick=()=>fold(false);fold(compact());
-  $('#tour').onclick=()=>{playTour();showScene(0)};
+  $('#tour').onclick=()=>{
+    const last=store.get('tourStop24',0);
+    if(!tourPlaying)playTour();
+    showScene(Number.isInteger(last)&&last>=0&&last<viewpoints.length?last:0);
+  };
+  $('#tourSpeed').onchange=e=>{
+    tourSpeed=Number(e.target.value);store.set('tourSpeed24',tourSpeed);scheduleTour();
+  };
+  $('#tourJump').onchange=e=>{pauseTour();showScene(Number(e.target.value))};
+  $('#tourFocus').onclick=()=>{
+    document.body.classList.toggle('immersive');
+    tourControls();tourFramed=true;frameScene(true);
+  };
   $('#prev').onclick=()=>{pauseTour();showScene(slide-1)};
   $('#next').onclick=()=>{pauseTour();showScene(slide+1)};
   $('#playTour').onclick=playTour;pauseTour();
@@ -2497,6 +2784,8 @@ function wireExplore(){
     const b=document.createElement('button');
     b.innerHTML=`<i style="background-position:${i/(viewpoints.length-1)*100}% 0"></i><span>${esc(tourLabel(i,state.lang,name,ms)[0])}</span>`;b.onclick=()=>{pauseTour();showScene(i)};$('#shots').appendChild(b);
   });
+  const resume=store.get('tourStop24',null);
+  if(Number.isInteger(resume)&&viewpoints[resume])$('#shots').children[resume].setAttribute('aria-current','true');
   addEventListener('keydown',e=>{
     if(!ready || $('#shareDialog').open || $('#pinDialog').open || e.target.matches?.('input,select,textarea') || e.ctrlKey || e.altKey || e.metaKey)return;
     if(e.key==='/'){e.preventDefault();showList();$('#search').focus()}
@@ -2574,7 +2863,7 @@ const commonStops=[
   ['jtmk','academic'],['jph','academic'],['pusat_islam','mosque'],['sukan','sports']
 ];
 let launchStop='',earlyTrip=null,earlyFinish=null;
-function setupEarlyTrip(source='',target='',preference='short'){
+function setupEarlyTrip(source='',target='',preference='short',options){
   const host=$('#earlyTrip'),a=$('#earlyFrom'),b=$('#earlyTo'),search=$('#earlySearch');
   const stops=R.dests,shared=!!source;
   const name=d=>d[0]==='dobi_kamsis'?tx('洗衣卡机'):(S.places[d[0]]?.name?stopLabel(d[0]):destLabel(d));
@@ -2593,13 +2882,14 @@ function setupEarlyTrip(source='',target='',preference='short'){
     earlyTrip=null;
     $('#earlySwap').disabled=!from||!to||from===to;
     if(!from||!to){info.textContent=tx('请选择起点和终点。');return}
-    if(from===to){info.textContent=tx('起点和终点是同一个地方。');return}
-    const r=planRoute(R,adj,from[2],to[2],covered);
+    if(from===to&&!options?.stops.length){info.textContent=tx('起点和终点是同一个地方。');return}
+    const via=options?.stops.map(id=>destById.get(id))||[];
+    const r=itinerary(R,adj,from[2],to[2],covered,null,via.map(d=>d[2]),options?.node??null);
     if(!r){info.textContent=tx('没有找到路线。');return}
     if(r.dist<.5){info.textContent=tx('地图上这两个地点共用同一个路线接入点，请按现场标示前往。');return}
     earlyTrip=[a.value,b.value,covered?'cover':'short'];
-    info.textContent=(shared?name(from)+' → '+name(to)+' · ':'')+
-      tx('约 {0} 米',Math.round(r.dist))+' · '+tx('步行约 {0} 分钟',walkMinutes(r.dist))+' · '+tx('露天约 {0} 米',Math.round(r.open));
+    info.textContent=(shared?[from,...via,to].map(name).join(' → ')+' · ':'')+
+      tx('约 {0} 米',Math.round(r.dist))+' · '+tx('步行约 {0}',walkDuration(r.dist))+' · '+tx('露天约 {0} 米',Math.round(r.open));
   };
   const begin=()=>{
     fill(a);fill(b);a.value=source||'gate';b.value=target||launchStop;
@@ -2665,9 +2955,12 @@ function quickButton(id,glyph,fn){
   return btn;
 }
 function bootPlan(){
-  const hash=location.hash.match(/^#r=([^,]+),([^,]+)(?:,(short|cover))?$/);
+  const hash=location.hash.match(/^#r=([^,]+),([^,]+)(?:,(short|cover)(?:,([^,]+))?)?$/);
   if(hash){
-    try {setupEarlyTrip(decodeURIComponent(hash[1]),decodeURIComponent(hash[2]),hash[3]||'cover')}catch{}
+    try {
+      const a=decodeURIComponent(hash[1]),b=decodeURIComponent(hash[2]),opts=readOptions(a,b,hash[4]);
+      if(opts)setupEarlyTrip(a,b,hash[3]||'cover',opts);
+    }catch{}
     return;
   }
   if(location.hash)return;
@@ -2694,14 +2987,16 @@ function bootPlan(){
 let tripLog=[];
 function recentTrip(){
   const [from,to,kind]=saveKey();
-  if (!trip || trip.gps || trip.pinned || tracking || !destById.has(from) || !destById.has(to)) return;
+  if (!trip || trip.gps || trip.pinned || trip.result.custom || tracking || !destById.has(from) || !destById.has(to)) return;
   tripLog=[[from,to,kind],...tripLog.filter(([a,b])=>from!==a||to!==b)].slice(0,5);
   store.set('trips20',tripLog);
 }
-function useTrip([from,to,kind]){
+function useTrip([from,to,kind,opts]){
+  const config=readOptions(from,to,opts);
+  if(!config)return;
   mode=kind;
   $$('#routeMode button').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
-  startRoute(from,to);
+  startRoute(from,to,config.stops,config.node);
 }
 // Distances start at a named access point or a fresh GPS snap, never a
 // straight line across buildings. Nothing asks for location on panel open.
@@ -2711,7 +3006,12 @@ const nearbyKinds={
   shop:['coop_mart','parcel','dobi_bizz','dobi_kamsis','bizz_mall','hep','admin','parking_inner','parking_outer'],
   study:['library','jp_jpa_jmsk','jtmk','jrkv','jkm','jph','jps']
 };
-function walkMinutes(metres){return Math.max(1,Math.round(metres/R.speed_m_per_min))}
+// Show the same estimate in every view, including short indoor walks.
+function walkDuration(metres){
+  const total=Math.max(1,Math.round(metres*60/R.speed_m_per_min));
+  const m=Math.floor(total/60),s=total%60;
+  return !m?tx('{0} 秒',s):s?tx('{0} 分 {1} 秒',m,s):tx('{0} 分钟',m);
+}
 function nearbyOpen(){return $('#sheet-near').classList.contains('open')}
 function nearOrigin(){
   const target=controls.target;
@@ -2721,9 +3021,10 @@ function renderNearby(){
   if(!nearbyOpen())return;
   const sel=$('#nearStart'),box=$('#nearList'),summary=$('#nearSummary');
   const here=nearFrom==='__me',me=state.me;
-  const choices=R.dests.filter(([id])=>S.places[id]||id===nearFrom);
+  const choices=R.dests;
+  const origins=prioritise(choices);
   sel.innerHTML=(here?'<option value="__me">'+esc(tx('我的位置'))+'</option>':'')+
-    choices.map(([id])=>'<option value="'+esc(id)+'">'+esc(endName(id))+'</option>').join('');
+    origins.map(([id])=>'<option value="'+esc(id)+'">'+esc(endName(id))+'</option>').join('');
   sel.value=nearFrom;
   $('#nearLocate span').textContent=tx(here?'停止定位':'我的位置');
   for(const b of $$('#nearFilters button'))b.setAttribute('aria-pressed',String(b.dataset.type===nearCategory));
@@ -2747,10 +3048,11 @@ function renderNearby(){
     const b=document.createElement('button'),place=S.places[id];
     const glyph=commonStops.find(x=>x[0]===id)?.[1]||place.func||'pin';
     const same=dist<.5;
-    const note=same?tx('共用路线接入点'):tx('步行约 {0} 分钟',walkMinutes(dist));
+    const timing=opening(id);
+    const note=same?tx('共用路线接入点'):tx('步行约 {0}',walkDuration(dist));
     b.dataset.id=id;b.dataset.meters=dist.toFixed(1);
     b.innerHTML='<i>'+icon(glyph,18)+'</i><b>'+esc(id==='dobi_kamsis'?endName(id):stopLabel(id))+
-      '<small>'+esc(note)+'</small></b><strong>'+esc(same?tx('查看目的地'):tx('约 {0} 米',Math.max(1,Math.round(dist))))+'</strong>'+icon('next',16);
+      '<small>'+esc(note)+(timing?' · <span data-hours="'+id+'">'+esc(timing[1])+'</span>':'')+'</small></b><strong>'+esc(same?tx('查看目的地'):tx('约 {0} 米',Math.max(1,Math.round(dist))))+'</strong>'+icon('next',16);
     b.onclick=()=>{
       if(same){select(place.obj||key,id);return}
       if(here&&(!state.me?.fix||state.me.stale||Date.now()-state.me.time>20000)){renderNearby();return}
@@ -2779,6 +3081,10 @@ function wireNearby(){
 // Only named places are available as shortcuts. Location permission is
 // independent, and the optional origin is kept in memory for this tab only.
 let quickRouting=false,quickFrom='gate';
+function prioritise(rows){
+  const rank=id=>id===myStops.home?0:id===myStops.study?1:id.startsWith('BLD_')&&S.objects[id]?.function==='hostel'?2:S.places[id]?3:4;
+  return [...rows].sort((a,b)=>rank(a[0])-rank(b[0]));
+}
 function renderQuick(){
   const origin=$('#quickOrigin');
   const switchMode=on=>{
@@ -2790,7 +3096,7 @@ function renderQuick(){
   $('#quickTrips').setAttribute('aria-pressed',String(quickRouting));
   $('#quickPlan').hidden=!quickRouting;
   if(quickRouting){
-    origin.replaceChildren(...R.dests.map(d=>new Option(destLabel(d),d[0])));
+    origin.replaceChildren(...prioritise(R.dests).map(d=>new Option(destLabel(d),d[0])));
     origin.value=quickFrom;
     origin.onchange=()=>{quickFrom=origin.value;renderQuick()};
   }
@@ -2802,7 +3108,7 @@ function renderQuick(){
   const nearest=quickRouting?nearbyKinds.food.filter(id=>destById.has(id)&&id!==quickFrom&&Number.isFinite(metres(id)))
     .sort((a,b)=>metres(a)-metres(b))[0]:null;
   const first=quickRouting?[nearest,'parcel','jp_jpa_jmsk','library']:ids.slice(0,4);
-  const featured=[...new Set([...first,...favorites,...recents,...ids])]
+  const featured=[...new Set([myStops.home,myStops.study,...first,...favorites,...recents,...ids])]
     .filter(id=>destById.has(id)&&!isPin(id)&&(!quickRouting||id!==quickFrom)).slice(0,10);
   for(const id of featured){
     const place=S.places[id],key=place?.obj||destById.get(id)[2];
@@ -2812,12 +3118,13 @@ function renderQuick(){
     button.dataset.stop=id;
     if(quickRouting){
       const d=metres(id),same=d<.5;
-      const info=same?tx('同一接入点'):Math.round(d)+' m · '+walkMinutes(d)+' '+t('minUnit');
+      const hours=opening(id);
+      const info=same?tx('同一接入点'):Math.round(d)+' m · '+walkDuration(d);
       button.lastChild.remove();
       const caption=document.createElement('b');
       if(id===nearest)button.classList.add('nearest');
       caption.innerHTML=(id===nearest?'<small>'+esc(tx('最近的餐饮'))+'</small>':'')+
-        esc(stopLabel(id))+'<small>'+esc(info)+'</small>';
+        esc(stopLabel(id))+'<small>'+esc(info)+(hours?' · <span data-hours="'+id+'">'+esc(hours[1])+'</span>':'')+'</small>';
       button.append(caption);
     }
     grid.append(button);
@@ -2840,19 +3147,46 @@ function readSavedRoutes(){
   tripLog=Array.isArray(recent)?recent.filter(x=>Array.isArray(x)&&x.length===3&&destById.has(x[0])&&
     destById.has(x[1])&&x[0]!==x[1]&&['short','cover'].includes(x[2])).slice(0,5):[];
   const raw=store.get('savedRoutes19',[]);
-  savedRoutes=Array.isArray(raw)?raw.filter(x=>Array.isArray(x)&&x.length===3&&
-    destById.has(x[0])&&destById.has(x[1])&&['short','cover'].includes(x[2])).slice(0,12):[];
+  savedRoutes=Array.isArray(raw)?raw.filter(x=>Array.isArray(x)&&(x.length===3||x.length===4)&&
+    destById.has(x[0])&&destById.has(x[1])&&['short','cover'].includes(x[2])&&readOptions(x[0],x[1],x[3])).slice(0,12):[];
 }
-function accessNote(id){
+// Sides of the footprint, not claims about a department or a specific door.
+const arrivalSide={
+  jp_jpa_jmsk:{998:'JP 西北侧 · 近校门方向',999:'JP 东北侧 · 靠 HEP',1000:'JP 西南侧 · 近 JPH 方向',1137:'JP 东南侧 · 连接 JTMK 内廊'},
+  jtmk:{1008:'JTMK 西南侧 · 靠图书馆',1011:'JTMK 西北侧 · 近 HEP 方向',1012:'JTMK 东南侧',1113:'JTMK 东北侧',1115:'JTMK 内院 · 蓝色楼梯旁'},
+  cafe_koi:{1009:'Cafe Koi 南侧',987:'Cafe Koi 东北侧',1010:'Cafe Koi 东南侧'},
+  library:{1003:'图书馆西侧',1005:'图书馆南侧'},
+  hep:{966:'HEP 北侧',968:'HEP 东南侧',969:'HEP 西北侧'}
+};
+const passageLabels={stairs:'蓝色楼梯',court:'草地弯道',arch:'弧顶连廊',sign:'Cyber Library 红牌',jp:'JP 内院连廊'};
+function accessNote(id,node){
+  if(S.objects[id]?.relativeSite)return tx('建筑名称和用途待确认，接入点为估算。');
+  const side=arrivalSide[id]?.[node];
+  const label=side?tx(side)+' · ':'';
+  const p=S.places[id]?.xy,point=R.nodes[node],hint=generalAccessNote(id);
+  if(!side&&p&&point&&!isPin(id)&&!['gate','track','tasik'].includes(id)){
+    const d=Math.hypot(p[0]-point[0],p[1]-point[1]);
+    if(d>25)return tx('接入点到图钉直线约 {0} 米，请按现场标示找入口。',Math.round(d));
+  }
+  return label+hint;
+}
+function generalAccessNote(id){
   if(isPin(id))return tx('终点位于选点附近的步道，请按现场标示通行。');
   const notes={
     dobi_bizz:'看门口的 COOP DOBI 招牌。接入点在旁边的小路上，位置为估算。',
     dobi_kamsis:'这里是 Coop Mart 门口的洗衣卡机。洗衣房在宿舍内，请按楼内标示前往。',
     parcel:'包裹中心靠近 Bizz Mall，请按包裹中心标示确认。',
+    cafe_koi:'接入点在楼旁步道，店面位置为估算，请留意 Cafe Koi 招牌。',
     cafe_siber:'与 HEP 共用入口，Café Siber 在楼下。',
     hep:'路线到 HEP 楼旁。进楼后请按学生事务处标示前往。',
-    jp_jpa_jmsk:'路线到教学区外侧。各系入口待确认，漫游可直接看 JP 内院。',
+    jp_jpa_jmsk:'请按 JP、JPA 或 JMSK 的现场指示找入口。内廊按视频还原，转角和距离为估算。',
+    jtmk:'内院两端的蓝色圆台相对，从背面上楼。往 JP 沿底层弯廊走。靠 Kamsis 一侧是草地，门窗、检查盖、楼梯尺寸和棚架接点为估算。',
+    library:'告示显示 Mini Library 在 Aras 1 的 Bilik Studio UIDM。内廊的 Cyber Library 红牌仅作路标。',
+    admin:'行政办公室与 HEP 分开。请按 Pejabat Admin 指示找入口。',
+    jkm:'路线到 JKM 楼旁，工坊入口请看现场指示。',
+    jrkv:'路线到 JRKV 楼旁，具体门口和楼层待确认。',
     gate:'终点在校内路口，距校门标记约 25 米。',
+    kamsis:'女生宿舍旁的铁丝网沿走道内侧转弯。围网范围、出入口和雨棚接点为估算。',
     track:'路线到田径场旁，场内标记不是入口。',
     tasik:'路线到湖边步道，请按现场标示通行。'
   };
@@ -2866,8 +3200,29 @@ function endName(id){
   if(id==='cafe_siber'||id==='parcel')return tx(S.places[id].name);
   return pinLabel(id,d[2],state.lang,destLabel(d).split(' · ')[0]);
 }
-function saveKey(){return [$('#routeFrom').value,$('#routeTo').value,mode]}
-function savedIndex(tuple){return savedRoutes.findIndex(x=>x.every((s,i)=>s===tuple[i]))}
+// Named journeys only. Never put coordinates, private pins or GPS in links.
+function journeyOptions(to){
+  const stops=viaIds(),node=fixedEnd?.id===to?fixedEnd.node:null;
+  if(!stops.length&&node==null)return '';
+  return [stops.join('.'),node??''].join('~');
+}
+function readOptions(from,to,token=''){
+  if(!token)return {stops:[],node:null};
+  if(typeof token!=='string'||!/^[a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)?~\d{0,6}$/.test(token))return null;
+  const [ids,end]=token.split('~'),stops=ids?ids.split('.'):[];
+  const order=[from,...stops,to];
+  if(order.some((v,i)=>!destById.has(v)||isPin(v)||i>0&&order[i-1]===v))return null;
+  const node=end?Number(end):null;
+  if(node!==null&&!R.access[destById.get(to)[2]]?.includes(node))return null;
+  return {stops,node};
+}
+function saveKey(){
+  const to=$('#routeTo').value,opts=journeyOptions(to);
+  const key=[$('#routeFrom').value,to,mode];
+  if(opts)key.push(opts);
+  return key;
+}
+function savedIndex(tuple){return savedRoutes.findIndex(x=>x.length===tuple.length&&x.every((s,i)=>s===tuple[i]))}
 function renderSaved(box,show){
   box.hidden=!show||!savedRoutes.length;
   box.replaceChildren();
@@ -2878,8 +3233,10 @@ function renderSaved(box,show){
     const [from,to,preference]=tuple;
     const row=document.createElement('div');
     const go=document.createElement('button'),remove=document.createElement('button');
-    const name=endName(from)+' → '+endName(to);
-    go.innerHTML=icon('route',17)+'<span>'+esc(name)+'<small>'+esc(t(preference==='cover'?'modeCover':'modeShort'))+'</small></span>';
+    const opts=readOptions(from,to,tuple[3]);
+    if(!opts)continue;
+    const name=[from,...opts.stops,to].map(endName).join(' → ');
+    go.innerHTML=icon('route',17)+'<span>'+esc(name)+'<small>'+esc(t(preference==='cover'?'modeCover':'modeShort')+(opts.node!=null?' · '+tx('终点已固定'):''))+'</small></span>';
     go.ariaLabel=tx('打开路线')+' '+name;
     go.onclick=()=>useTrip(tuple);
     remove.innerHTML=icon('close',16);remove.ariaLabel=tx('移除路线')+' '+name;
@@ -2903,10 +3260,29 @@ function syncRouteActions(){
     save.title=tx(active?'移除路线':'路线只保存在本机。');
   }
   const note=$('#endNote'),id=$('#routeTo').value;
-  note.textContent=trip?accessNote(id):'';
+  note.textContent=trip?accessNote(id,trip.result.path.at(-1)):'';
   note.hidden=!note.textContent;
   $('#quickReverse').hidden=!trip||trip.gps||!!tracking;
   $('#walkEnd').hidden=!trip||!!tracking;
+}
+// Only an explicit return from a walk may restore a named journey. Memory
+// only. Do not keep the route geometry, GPS or a dropped pin.
+let walkReturn=null;
+function rememberJourney(){
+  walkReturn=trip&&!tracking&&!trip.gps&&!trip.pinned ?
+    {key:saveKey(),f:trip.f,resume:trip.resume,summary:$('#sheet-route').classList.contains('summary')} : null;
+}
+function restoreJourney(userExit){
+  const saved=walkReturn;
+  walkReturn=null;
+  if(!saved||!userExit)return false;
+  useTrip(saved.key);
+  if(!trip)return false;
+  trip.resume=saved.resume;
+  setRouteSummary(saved.summary);
+  renderTrip();
+  followTrip(saved.f,true);
+  return true;
 }
 function exploreEnd(){
   if(!trip||tracking)return;
@@ -2914,15 +3290,15 @@ function exploreEnd(){
   const target=S.places[id]?.xy;
   const facing=target&&Math.hypot(target[0]-p.x,target[1]+p.z)>1.5?
     Math.atan2(p.x-target[0],p.z+target[1]):headingAt(trip.len);
-  const pose={x:p.x,z:p.z,yaw:facing,pitch:.04};
+  const pose={x:p.x,z:p.z,yaw:facing,pitch:.01,arrival:id!=='dobi_bizz'};
   fly=null;
   if(wantsLocation)stopLocation(false);
   if(id==='dobi_bizz'){
     // Look from the open car park towards the shop front, beside path 848.
     pose.x=273.12;pose.z=27.34;pose.yaw=Math.atan2(pose.x-target[0],pose.z+target[1]);
   }
-  if(id==='jp_jpa_jmsk'&&V16_WALK_ANCHORS.jp)walk.enter('jp',null,true);
-  else walk.enter('',pose,true);
+  rememberJourney();
+  walk.enter('',pose,true);
 }
 function nearestMark(x,z,reach){
   let result='';
@@ -2935,8 +3311,11 @@ function nearestMark(x,z,reach){
 }
 
 function buildRouteGraph() {
-  adj = routeGraph(R);
-  for (const d of R.dests) { destById.set(d[0], d); if (!destByObj.has(d[2])) destByObj.set(d[2], d); }
+  for(const slot of ['home','study']){
+    const id=assigned?.[slot];
+    if(destById.has(id))myStops[slot]=id;
+  }
+  if(myStops.home)guideBlock=quickFrom=myStops.home;
   readSavedRoutes();
   fillRouteSelects();
 }
@@ -2945,7 +3324,7 @@ function buildRouteGraph() {
 function destLabel(d) {
   if(isPin(d[0]))return pinName(d[0]);
   const m = d[1].match(/^Building_(\d+) · (.+)$/), p = S.places[d[0]], o = S.objects[d[2]];
-  if (m) return tx('建筑 {0}', m[1]) + ' · ' + tx(m[2]);
+  if (m) return tx('建筑 {0}', m[1]) + ' · ' + (blockLocation(o)||tx(describedBlocks.has(d[2])?o.uses:m[2]));
   if (d[0]==='dobi_kamsis')return tx('洗衣卡机')+' · Coop Mart';
   if (d[0]==='dobi_bizz')return 'Coop Dobi · Bizz Mall';
   if (state.lang === 'zh') return d[1];
@@ -2953,6 +3332,28 @@ function destLabel(d) {
   return sub ? name + ' · ' + sub : name;
 }
 
+let fixedEnd=null;
+function viaIds(){return [$('#via1').value,$('#via2').value].filter(Boolean)}
+function setVia(ids){
+  $('#via1').value=ids[0]||'';$('#via2').value=ids[1]||'';
+  $('#viaBox summary').textContent=ids.length?tx('途经 {0}',ids.map(endName).join(' → ')):tx('添加途经点');
+  if(!ids.length)$('#viaBox').open=false;
+}
+function resetStops(ids=[]){
+  fixedEnd=null;
+  setVia(ids);
+  $('#viaBox').open=!!ids.length;
+}
+function planJourney(origin,to,cover,fix){
+  const ids=viaIds();
+  const lock=fixedEnd?.id===to?fixedEnd.node:null;
+  const path=itinerary(R,adj,origin,destById.get(to)[2],cover,fix,ids.map(id=>destById.get(id)[2]),lock);
+  if(path){
+    path.stops?.forEach((s,i)=>s.id=ids[i]);
+    path.custom=!!ids.length||lock!=null;
+  }
+  return path;
+}
 function fillRouteSelects(qRaw = $('#routeFilter').value) {
   const q = canon(qRaw);
   const ranked=[...R.dests,...[...mapPins.keys()].map(id=>destById.get(id))].map(d=>({d,rank:q?rankTerm(d[0],d[2],q,d[1]+' '+destLabel(d)):0}));
@@ -2962,6 +3363,15 @@ function fillRouteSelects(qRaw = $('#routeFilter').value) {
   const blds = matches.filter(d=>d[0].startsWith('BLD_'));
   if(!q)blds.sort((a,b)=>Number(b[1].includes('宿舍'))-Number(a[1].includes('宿舍')));
   const opts = (list) => list.map((d) => `<option value="${esc(d[0])}">${esc(destLabel(d))}</option>`).join('');
+  if(!q||!$('#via1').options.length){
+    const ids=viaIds(),all=opts(prioritise(R.dests));
+    for(const [i,el] of $$('#viaBox select').entries()){
+      const title=tx('途经点 {0}（可选）',i+1);
+      el.setAttribute('aria-label',title);
+      el.innerHTML='<option value="">'+esc(title)+'</option>'+all;
+    }
+    setVia(ids);
+  }
   $('#routeEmpty').hidden = !!(places.length || blds.length);
   for (const id of ['#routeFrom', '#routeTo']) {
     const sel = $(id), keep = sel.value;
@@ -3062,9 +3472,9 @@ function renderTrip() {
   const summary=$('#sheet-route').classList.contains('summary');
   $('#routeToggle').textContent=summary?tx('展开详情'):tx('收起详情');
   fitRouteNames();
-  const estimate=[from.value,to.value].some(id=>S.places[id]?.func==='pin');
+  const estimate=[from.value,to.value].some(id=>['gate','parking_inner','parking_outer'].includes(id));
   const pct = Math.round(under / meters * 100);
-  const min = walkMinutes(meters);
+  const duration = walkDuration(meters);
   const {open,longest,lengths,segs}=trip.result;
   const outside=tx('露天约 {0} 米',Math.round(open));
   const continuous=tx('最长一段 {0} 米',Math.round(longest));
@@ -3073,14 +3483,14 @@ function renderTrip() {
     const diff=Math.round(Math.abs(altInfo.dist-meters));
     const saved=Math.round(Math.abs(altInfo.open-open));
     const altLabel=altInfo.mode==='cover'?t('modeCover'):t('modeShort');
-    const detail=altLabel+' · '+Math.round(altInfo.dist)+' m · '+tx('露天约 {0} 米',Math.round(altInfo.open));
+    const detail=altLabel+' · '+Math.round(altInfo.dist)+' m · '+walkDuration(altInfo.dist)+' · '+tx('露天约 {0} 米',Math.round(altInfo.open));
     const delta=diff<1?tx('距离相近，露天少 {0} 米',saved):tx('多走 {0} 米，露天少 {1} 米',diff,saved);
     let main=saved>1?(mode==='short'||diff<1?delta:tx('有盖路线多走 {0} 米，露天少 {1} 米',diff,saved)):detail;
     if(state.weather==='RAIN'&&mode==='short'&&saved>=15&&diff<=Math.max(45,meters*.25))
       main=tx('雨天建议走有盖路线，露天少 {0} 米。',saved);
     altHtml=`<div class="route-alt"><span><strong>${esc(main)}</strong>${main===detail?'':'<span class="small altDetails">'+esc(detail)+'</span>'}</span><button id="switchAltMode" aria-label="${esc(altLabel)}">${esc(altInfo.mode==='cover'?tx('选有盖'):tx('选最短'))}</button></div>`;
   }
-  $('#routeResult').innerHTML=`<b>${min} ${esc(t('minUnit'))}</b>　${Math.round(meters)} m · ${esc(t('shelter'))} ${pct}%
+  $('#routeResult').innerHTML=`<b>${esc(duration)}</b>　${Math.round(meters)} m · ${esc(t('shelter'))} ${pct}%
     <div class="exposure">${esc(outside)} · ${esc(continuous)}</div>
     <span class="small muted route-note">${esc(tx('路线与遮盖为估算，请按现场标示通行。'))}</span>
     ${estimate?`<span class="small">${esc(tx('校门和停车场的路线接入点为估算，请按现场标示通行。'))}</span>`:''}
@@ -3093,6 +3503,46 @@ function renderTrip() {
       $('#routeResult').append(warn);
     }
   }
+  const {stops=[],path,coords}=trip.result;
+  const actions=document.createElement('div');
+  actions.className='via-actions';
+  for(const stop of stops){
+    const btn=document.createElement('button');
+    btn.textContent=(stops.indexOf(stop)+1)+' · '+tx('途经 {0}',endName(stop.id))+' · '+Math.round(stop.metres)+' m';
+    btn.onclick=()=>{stopRide();followTrip(trip.arc[stop.index]/trip.len,true)};
+    actions.append(btn);
+  }
+  const accesses=R.access[destById.get(to.value)[2]];
+  if(accesses?.length>1&&!isPin(to.value)){
+    const [x,y]=coords.at(-1),[u,v]=altInfo?.coords.at(-1)||[x,y];
+    const gap=Math.round(Math.hypot(x-u,y-v));
+    if(gap>1){
+      const note=document.createElement('span');
+      note.textContent=tx('两种路线的终点相距约 {0} 米',gap);
+      actions.append(note);
+    }
+    const btn=document.createElement('button');
+    btn.textContent=tx(fixedEnd?'终点已固定 · 取消':'固定此终点');
+    btn.setAttribute('aria-pressed',String(!!fixedEnd));
+    btn.onclick=()=>{
+      fixedEnd=fixedEnd?null:{id:to.value,node:path.at(-1)};
+      runRoute();
+    };
+    actions.append(btn);
+  }
+  if(walk && !trip.gps && !trip.pinned && !stops.length && path.includes(1131) &&
+      path.every(i=>i===1008||i>=1115&&i<=1117||i>=1120&&i<=1137)){
+    const preview=document.createElement('button');
+    preview.dataset.preview='passage';
+    preview.innerHTML=icon('walk',16)+esc(tx(trip.resume?'继续漫游':'沿内廊走一遍'));
+    preview.onclick=()=>{
+      fly=null;if(wantsLocation)stopLocation(false);
+      rememberJourney();
+      walk.preview(coords,endName(to.value),path.map(i=>passageLabels[S.routes.passageMarks[i]]),endName(from.value),trip.resume);
+    };
+    actions.prepend(preview);
+  }
+  if(actions.childElementCount)$('#routeResult').append(actions);
   // A distance strip in travel order mirrors the map's green and blue sections.
   const runs=[];
   lengths.forEach((d,i)=>{
@@ -3116,7 +3566,7 @@ function followTrip(f, animate = false) {
   const at = sampleTripPt(s);
   const targetAz = tracking ? (tracking.north?0:headingAt(s)) : state.top?0:headingAt(s);
   const polar = state.top ? 0.001 : 0.72;
-  const range = compact() ? 132 : 96;
+  const range = tracking&&tracking.showArea ? (compact()?102:78) : compact() ? 132 : 96;
   if (animate) {
     trip.azim = targetAz;
     flyTo(at, range, { polar, azim: targetAz, dur: 640 });
@@ -3142,18 +3592,32 @@ const endMarkers= ['起','终'].map((s,i)=>{
   const node=document.createElement('span'); node.className='endpoint '+(i?'end':'');
   node.textContent=tx(s);node.dataset.zh=s;node.hidden=true;document.body.append(node);return node;
 });
+const stopMarkers=[1,2].map(i=>{
+  const el=document.createElement('span');el.className='endpoint via';
+  el.hidden=true;el.textContent=i;document.body.append(el);return el;
+});
 const turnPin=document.createElement('span');
 turnPin.id='turnPin';turnPin.className='endpoint';turnPin.hidden=true;
 turnPin.setAttribute('aria-hidden','true');
 document.body.append(turnPin);
 function drawEnds(){
-  const turn=trip && !tracking && focusStep>0 && trip.turns[focusStep-1];
+  const turn=trip && !tracking && focusStep>0 && trip.focus;
   if(!turn && !turnPin.hidden)turnPin.hidden=true;
   if(turn){
     _v.copy(turn.anchor ??= sampleTripPt(turn.at)).project(camera);
     const x=(_v.x+1)*innerWidth/2,y=(1-_v.y)*innerHeight/2;
     turnPin.hidden=Math.abs(_v.z)>=1||x<0||x>innerWidth||y<0||y>innerHeight;
     turnPin.style.transform='translate('+Math.round(x-14)+'px,'+Math.round(y-29)+'px)';
+  }
+  for(const [i,marker] of stopMarkers.entries()){
+    const s=trip?.result.stops?.[i];
+    if(!s||tracking&&i>0){if(!marker.hidden)marker.hidden=true;continue}
+    const number=String((tracking?tracking.stops.length-trip.result.stops.length:0)+i+1);
+    if(marker.textContent!==number)marker.textContent=number;
+    _v.copy(trip.points[s.index]).project(camera);
+    const x=(_v.x+1)*innerWidth*.5,y=(1-_v.y)*innerHeight*.5;
+    marker.hidden=Math.abs(_v.z)>=1||x<0||y<0||x>innerWidth||y>innerHeight;
+    marker.style.transform='translate('+Math.round(x-14)+'px,'+Math.round(y-29)+'px)';
   }
   let first;
   for(const [i,el] of endMarkers.entries()){
@@ -3186,10 +3650,20 @@ function walkSteps(){
     const name=id&&id!==to?tx('接近 {0}',endName(id)):'';
     steps.push({at:turn.at,symbol:back?'↶':left?'↰':'↱',title:tx(back?'回转':left?'左转':'右转'),name});
   }
+  for(const s of trip.result.stops||[])steps.push({at:trip.arc[s.index],symbol:'◎',title:tx('途经 {0}',endName(s.id))});
+  // Match stable node IDs in travel order, including the reverse journey.
+  const marks=S.routes.passageMarks;
+  if(marks)for(let i=1;i<trip.points.length-1;i++){
+    const key=marks[trip.result.path[i]];
+    if(!key||steps.some(s=>Math.abs(s.at-trip.arc[i])<4))continue;
+    const title={stairs:'经过蓝色楼梯',court:'沿草地旁的弧形走廊走',arch:'经过弧顶连廊',sign:'经过 Cyber Library 红牌',jp:'经过 JP 内院连廊'}[key];
+    if(title)steps.push({at:trip.arc[i],symbol:'↑',title:tx(title)});
+  }
+  steps.sort((a,b)=>a.at-b.at);
   steps.push({at:trip.len,symbol:'◎',title:tx('到达 {0} 附近',endName(to))});
   for(let i=1;i<steps.length;i++){
     const v=steps[i],delta=(v.at-steps[i-1].at)*trip.meters/trip.len;
-    v.distance=tx('再走约 {0} 米',Math.max(1,Math.round(delta)));
+    v.distance=delta<.5?'':tx('再走约 {0} 米',Math.max(1,Math.round(delta)));
     v.detail=[v.distance,v.name].filter(Boolean).join(' · ');
   }
   return steps;
@@ -3208,6 +3682,7 @@ function renderStepControl(){
   if(!step){focusStep=-1;control.hidden=true;return}
   $('#stepBack').disabled=!focusStep;
   $('#stepNext').disabled=focusStep===list.length-1;
+  trip.focus=focusStep<list.length-1?step:null;
   const progress=(focusStep+1)+' / '+list.length;
   turnPin.innerHTML=stepIcon(step.symbol);
   const title=step.distance&&focusStep<list.length-1?step.distance+' · '+step.title:step.title;
@@ -3234,7 +3709,7 @@ function stepInfo(){
 function renderSteps(){
   if(!trip||tracking)return;
   const head=$('#stepsHead'),box=$('#stepsList'),d=walkSteps(),photo=endPhoto();
-  const note=accessNote($('#routeTo').value);
+  const note=accessNote($('#routeTo').value,trip.result.path.at(-1));
   head.replaceChildren();box.replaceChildren();
   $('#stepsScroll').scrollTop=0;
   if(photo){
@@ -3277,7 +3752,7 @@ function wireTrip(){
   $('#quickReverse').onclick=()=>{
     if(!trip||tracking||trip.gps)return;
     const from=$('#routeFrom').value,to=$('#routeTo').value;
-    startRoute(to,from);
+    startRoute(to,from,viaIds().reverse());
   };
   $('#confirmHere').onclick=()=>{
     if(tracking?.manual&&state.me&&!state.me.stale&&Date.now()-state.me.time<=20000)finishNavigation();
@@ -3320,7 +3795,13 @@ function wireTrip(){
     for(const t of $$('#routeMode button')) t.classList.toggle('on',t===b);
     if(trip)runRoute();
   };
-  $('#routeFrom').onchange=$('#routeTo').onchange=()=>{clearRoute();resetRouteFilter()};
+  $('#routeFrom').onchange=$('#routeTo').onchange=e=>{
+    if(e.target.id==='routeTo')fixedEnd=null;
+    clearRoute();resetRouteFilter();
+  };
+  for(const sel of $$('#viaBox select'))sel.onchange=()=>{
+    clearRoute();setVia(viaIds());$('#viaBox').open=true;
+  };
   $('#routeFilter')?.addEventListener('input', (e) => fillRouteSelects(e.target.value));
   $('#routeCopy')?.addEventListener('click', async () => {
     const f = $('#routeFrom').value, to = $('#routeTo').value;
@@ -3410,6 +3891,7 @@ function shareMap(hash,title) {
   const code=$('#shareCode'), grid=campusQR(url);
   code.hidden=!grid;
   if(grid) {
+    code.width=code.height=(grid.length+8)*8;
     const ctx=code.getContext('2d');
     ctx.fillStyle='#fff';
     ctx.fillRect(0,0,code.width,code.height);
@@ -3435,7 +3917,8 @@ function shareMap(hash,title) {
 }
 
 function routeHash(from, to) {
-  return '#r=' + encodeURIComponent(from) + ',' + encodeURIComponent(to) + ',' + mode;
+  const opts=journeyOptions(to);
+  return '#r=' + encodeURIComponent(from) + ',' + encodeURIComponent(to) + ',' + mode+(opts?','+opts:'');
 }
 
 function runRoute({live=false}={}) {
@@ -3444,14 +3927,16 @@ function runRoute({live=false}={}) {
   clearRoute(live);
   if (from==='__me'&&!state.me?.near){$('#routeResult').textContent = tx('请重新定位或选择校内起点。');return}
   if (!from || !to){$('#routeResult').textContent = tx('请选择起点和终点。');return}
-  if (from === to) { $('#routeResult').textContent = tx('起点和终点是同一个地方。'); return; }
+  if(fixedEnd?.id!==to)fixedEnd=null;
+  const order=[from,...viaIds(),to];
+  if (order.some((id,i)=>i>0&&order[i-1]===id)) { $('#routeResult').textContent = tx('起点和终点是同一个地方。'); return; }
   const dTo = destById.get(to);
   const gps=from==='__me', fix=gps?state.me?.fix:null;
   if(gps && (!fix || Date.now()-state.me.time>20000)) {
     $('#routeResult').textContent=tx('定位不够准确，请稍后重试或手选起点。');return;
   }
   const origin=destById.get(from)?.[2];
-  const res=planRoute(R,adj,origin,dTo[2],mode==='cover',fix);
+  const res=planJourney(origin,to,mode==='cover',fix);
   if (!res) { $('#routeResult').textContent = tx('没有找到路线。'); return; }
   if(res.dist<.5){
     $('#routeResult').textContent = tx('地图上这两个地点共用同一个路线接入点，请按现场标示前往。');
@@ -3463,7 +3948,7 @@ function runRoute({live=false}={}) {
     return;
   }
   const altMode = mode === 'cover' ? 'short' : 'cover';
-  const altRes=planRoute(R,adj,origin,dTo[2],altMode==='cover',fix);
+  const altRes=planJourney(origin,to,altMode==='cover',fix);
   const pts=res.coords.map(([x,y])=>b2t(x,y,.9));
   const segs=res.segs;
   if (!routeFx.mat) {
@@ -3485,12 +3970,15 @@ function runRoute({live=false}={}) {
   }
   beacon(pts[0], [0.02, 0.85, 0.12]);
   beacon(pts[pts.length - 1], [1.0, 0.18, 0.02]);
+  for(const s of res.stops||[])beacon(pts[s.index],[1,.53,.04]);
   if (from !== '__me'&&!isPin(from)&&!isPin(to))history.replaceState(null,'',routeHash(from,to));
   else if(location.hash.startsWith('#r='))history.replaceState(null,'',location.pathname+location.search);
   initTrip(pts,res,altRes?{mode:altMode,...altRes}:null);
 }
 
-function startRoute(fromId, toId) {
+function startRoute(fromId, toId,stops=[],node=null) {
+  resetStops(stops);
+  if(node!=null)fixedEnd={id:toId,node};
   if($('#toast').dataset.arrived)$('#toast').hidden=true;
   clearRoute();
   resetRouteFilter();
@@ -3529,6 +4017,7 @@ function stopLocation(restore=true){
   $('#btnLocate').classList.remove('active');
   if(nearbyOpen()&&nearFrom==='__me'){nearFrom=nearOrigin();renderNearby()}
   if(!restore)return;
+  if(previous)setVia(previous.stops);
   if (trip?.gps) clearRoute();
   resetRouteFilter();
   if(previous && !trip && previous.from!=='__me' && destById.has(previous.from)){
@@ -3555,8 +4044,23 @@ function focusPosition(){
   else if(tracking&&tracking.started)followTrip(trip.f,true);
   else flyTo(b2t(me.x,me.y,0),220);
 }
+function activeDest(){return trip?.result.stops?.[0]?.id||tracking?.to}
 function finishNavigation(){
   const id=tracking.to;
+  if(trip.result.stops?.length){
+    const reached=activeDest(),me=state.me;
+    if(!me?.fix||me.stale||!tracking.manual)return;
+    setVia(viaIds().slice(1));
+    Object.assign(tracking,{started:false,manual:false,showArea:false,arriveAt:null,endNode:null,
+      focusEnd:null,along:0,awayAt:null,lastAlong:null,peak:null,progress:null,said:'',status:''});
+    resetRouteFilter();
+    $('#routeFrom').value='__me';
+    runRoute({live:true});
+    if(!trip){stopLocation();return}
+    toast(tx('已确认 {0}，继续下一段',endName(reached)));
+    stepNavigation(me);
+    return;
+  }
   stopLocation(false);clearRoute();resetRouteFilter();
   if(isPin(id)){closeSheets();flyTo(b2t(...mapPins.get(id).xy,0),80)}
   else select(S.places[id]?S.places[id].obj:destById.get(id)[2],S.places[id]?id:null);
@@ -3564,8 +4068,9 @@ function finishNavigation(){
   $('#toast').dataset.arrived='1';
 }
 function renderArrival(){
-  const el=$('#arrivalPhoto'),photo=tracking?.showArea&&endPhoto(tracking.to);
+  const el=$('#arrivalPhoto'),photo=tracking?.showArea&&endPhoto(activeDest());
   $('#confirmHere').hidden=!tracking?.manual;
+  $('#confirmHere').textContent=tx(trip?.result.stops?.length?'确认途经点':'我已到达，结束导航');
   $('#endLive').textContent=tx(tracking?.manual?'取消导航':'结束导航');
   if(!photo){el.hidden=true;return}
   const [fn,caption]=photo;
@@ -3624,9 +4129,12 @@ function renderLive(){
   const {status,started,along,lock}=tracking;
   let symbol='◎',msg=tx(status||'正在定位…');
   const left=started?Math.max(0,trip.len-along):0;
+  const via=trip.result.stops?.[0];
   if(started&&!status){
     const turn=trip.turns.find(turn=>turn.at>along+2);
-    if(turn){
+    if(via&&(!turn||trip.arc[via.index]<=turn.at)){
+      symbol='◎';msg=tx('途经 {0}',endName(via.id));
+    }else if(turn){
       const side=Math.abs(turn.angle)>2.7?'回转':turn.angle>0?'左转':'右转';
       symbol=side==='回转'?'↶':side==='左转'?'↰':'↱';
       msg=tx('约 {0} 米后{1}',Math.max(5,Math.round((turn.at-along)/5)*5),tx(side));
@@ -3651,20 +4159,23 @@ function renderLive(){
     const withinError=tracking.accessDistance<=Math.max(2,state.me?.acc||0);
     check.querySelector('b').textContent=withinError?tx('接入点在定位误差范围内'):
       tx('距地图接入点约 {0} 米',Math.round(tracking.accessDistance));
-    check.querySelector('span').textContent=accessNote(tracking.to)||tx('按现场标示确认入口，地图位置为估算。');
+    check.querySelector('span').textContent=accessNote(activeDest(),tracking.endNode)||tx('按现场标示确认入口，地图位置为估算。');
   }
   const detail=[];
-  if(started && !status && left>=1)detail.push(tx('剩余约 {0} 米',Math.round(left)));
+  if(via)detail.push(tx('途经 {0}',endName(via.id)));
+  if(started && !status && left>=1)detail.push(tx('剩余约 {0} 米',Math.round(left))+' · '+walkDuration(left));
   if(state.me&&!state.me.stale)detail.push(tx('定位精度约 {0} 米',Math.round(state.me.acc)));
   if(started&&!status){
     const turn=trip.turns.find(v=>v.at>along+2);
-    if(turn&&turn.at-along<65){
+    const i=trip.arc.findIndex((s,i)=>s>along+2 && s-along<32 && s<(turn?.at??Infinity) && S.routes.passageMarks?.[trip.result.path[i]]);
+    if(!closeTurn && i>=0)detail.push(tx('接近 {0}',tx(passageLabels[S.routes.passageMarks[trip.result.path[i]]])));
+    else if(turn&&turn.at-along<65){
       const pt=sampleTripPt(turn.at),id=nearestMark(pt.x,pt.z,25);
       if(id)detail.push(tx('接近 {0}',endName(id)));
     }
-    if(check.hidden&&left<40&&accessNote(tracking.to))detail.push(accessNote(tracking.to));
+    if(check.hidden&&left<40&&accessNote(activeDest(),tracking.endNode))detail.push(accessNote(activeDest(),tracking.endNode));
   }
-  if(check.hidden && tracking.showArea && status && accessNote(tracking.to))detail.push(accessNote(tracking.to));
+  if(check.hidden && tracking.showArea && status && accessNote(activeDest(),tracking.endNode))detail.push(accessNote(activeDest(),tracking.endNode));
   if(state.me?.fix?.distance>12 && !status)detail.push(tx('距离地图上的道路约 {0} 米',Math.round(state.me.fix.distance)));
   detail.push(tx('请按现场标示通行。'));
   const next=$('#nextTurn');
@@ -3680,7 +4191,7 @@ function beginNavigation(){
   if(!trip||tracking)return;
   focusStep=-1;renderStepControl();stopRide();
   $('#toast').hidden=true;
-  tracking={from:$('#routeFrom').value,to:$('#routeTo').value,along:0,lock:true,started:false,awayAt:null};
+  tracking={stops:viaIds(),from:$('#routeFrom').value,to:$('#routeTo').value,along:0,lock:true,started:false,awayAt:null};
   delete $('#sheet-route').dataset.size;
   document.body.classList.add('live');
   $('#liveHud').hidden=false;
@@ -3703,7 +4214,8 @@ function stepNavigation(me){
   nav.status='';
   // A different mapped entrance may be far from the planned path. Check
   // it before rerouting, and require consecutive fixes by the same entrance.
-  const ends=R.access[destById.get(nav.to)[2]];
+  const via=trip.result.stops?.[0];
+  const ends=via?[via.node]:fixedEnd?.id===nav.to?[fixedEnd.node]:R.access[destById.get(nav.to)[2]];
   let distance=Infinity, endNode=null;
   for(const i of ends){
     const d=Math.hypot(x-R.nodes[i][0],y-R.nodes[i][1]);
@@ -3711,8 +4223,8 @@ function stepNavigation(me){
   }
   if(nav.endNode!==endNode)nav.arriveAt=null;
   nav.endNode=endNode;
-  const spacing=distance<=12?entranceSpacing(nav.to,endNode):Infinity;
-  const arrival=arrivalState(distance,acc,time,nav.arriveAt,spacing,nav.to==='jp_jpa_jmsk'||isPin(nav.to));
+  const spacing=distance<=12?entranceSpacing(activeDest(),endNode):Infinity;
+  const arrival=arrivalState(distance,acc,time,nav.arriveAt,spacing,!!via||nav.to==='jp_jpa_jmsk'||isPin(nav.to));
   nav.arriveAt=arrival.since;
   nav.showArea=distance<=42;
   nav.accessDistance=distance;
@@ -3727,15 +4239,16 @@ function stepNavigation(me){
       flyTo(b2t(x,y,0),compact()?112:94,{polar:.57,dur:490,...(nav.north?{azim:0}:{})});
     }
     if(nav.started){
-      const p=onRoute(trip.result.coords,trip.arc,[x,y],nav.along);
+      const p=onRoute(via?trip.result.coords.slice(0,via.index+1):trip.result.coords,trip.arc,[x,y],nav.along);
       if(p.distance<=16)nav.along=p.along;
     }
     nav.status=arrival.ambiguous?'已接近终点，请核对现场标示后确认到达。':nav.manual?'定位有误差，请核对终点附近的实景或标示。':'已到终点附近，请核对现场标示。';
+    if(via)nav.status='请核对现场标示，确认已到途经点。';
     renderLive();return;
   }
   nav.focusEnd=null;
   if(nav.started){
-    const p=onRoute(trip.result.coords,trip.arc,[x,y],nav.along);
+    const p=onRoute(via?trip.result.coords.slice(0,via.index+1):trip.result.coords,trip.arc,[x,y],nav.along);
     if(p.distance>Math.max(16,acc*1.45)){
       nav.progress=nav.peak=null;
       // Do not change the itinerary on a single jump or within GPS uncertainty.
@@ -3769,7 +4282,7 @@ function stepNavigation(me){
   }
   if(!nav.started || nav.awayAt!==null){
     const rerouting=nav.started;
-    const check=planRoute(R,adj,null,destById.get(nav.to)[2],mode==='cover',fix);
+    const check=planJourney(null,nav.to,mode==='cover',fix);
     if(!check){nav.status='当前位置无法接上路线，请手选起点。';renderLive();return}
     if(check.dist<.5){
       nav.status='已到路线接入点附近，请核对现场标示。';renderLive();return;
@@ -3939,15 +4452,50 @@ function wireUI() {
   $('#timeSeg').innerHTML = P.time_items.map(([k, zh]) => `<button data-k="${k}">${zh}</button>`).join('');
   $('#weatherSeg').innerHTML = P.weather_items.map(([k, zh]) => `<button data-k="${k}">${zh}</button>`).join('');
   $('#qualitySeg').innerHTML = Object.entries(QUALITY_MODES).map(([k, zh]) => `<button data-k="${k}">${zh}</button>`).join('');
-  $('#timeSeg').addEventListener('click', (e) => { const k = e.target.dataset?.k; if (k) { state.time = k; state.sunHour = null; applyLook(); } });
-  $('#sunSlider')?.addEventListener('input', (e) => { state.sunHour = Number(e.target.value) / 10; applyLook(true); });
-  $('#sunSlider')?.addEventListener('change', (e) => { state.sunHour = Number(e.target.value) / 10; applyLook(false); });
-  $('#btnLiveTime')?.addEventListener('click', () => {
-    const my = getMalaysiaTime();
-    const h = clamp(my.getHours() + my.getMinutes() / 60, 6.0, 23.0);
-    state.sunHour = h; applyLook(false);
-    toast(tx('已同步马来西亚时间 {0}', fmtHour(my.getHours() + my.getMinutes() / 60)));
-  });
+  let followClock=false, lastMinute=-1, scrubFrame=0;
+  function clockMode(on){
+    followClock=on;
+    $('#btnLiveTime').setAttribute('aria-pressed',String(on));
+    cancelAnimationFrame(scrubFrame);scrubFrame=0;
+  }
+  function syncClock(force=false) {
+    if(document.hidden)return;
+    const now=getMalaysiaTime(),minute=now.getHours()*60+now.getMinutes();
+    if(!force&&minute===lastMinute)return;
+    lastMinute=minute;
+    if(followClock && minute/60!==state.sunHour){
+      state.sunHour=minute/60;
+      applyLook();
+    }
+    updateOpening(now);
+    if(nearbyOpen()||$('#sheet-quick.open')){
+      for(const node of $$('[data-hours]'))node.textContent=opening(node.dataset.hours,now)?.[1]||'';
+    }
+  }
+  setInterval(syncClock,15000);
+  document.addEventListener('visibilitychange',()=>syncClock(true));
+  window.addEventListener('hashchange',()=>{if(/^#(cam|walk)=/.test(location.hash))clockMode(false)});
+  $('#timeSeg').onclick=e=>{
+    const k=e.target.dataset?.k;
+    if(k){clockMode(false);state.time=k;state.sunHour=null;applyLook()}
+  };
+  $('#sunSlider').oninput=e=>{
+    if(followClock){
+      clockMode(false);
+      if($('#toast').dataset.clock)$('#toast').hidden=true;
+    }
+    state.sunHour=Number(e.target.value)/60;
+    if(!scrubFrame)scrubFrame=requestAnimationFrame(()=>{scrubFrame=0;applyLook(true)});
+  };
+  $('#sunSlider').onchange=e=>{
+    clockMode(false);state.sunHour=Number(e.target.value)/60;applyLook();
+  };
+  $('#btnLiveTime').onclick=()=>{
+    clockMode(!followClock);
+    if(followClock){syncClock(true);toast(tx('已同步马来西亚时间 {0}',fmtHour(state.sunHour)))}
+    else toast(tx('已暂停时间同步'));
+    $('#toast').dataset.clock='1';
+  };
   // texts and tooltips written in index.html (in Chinese): remembered once, then shown in the chosen language
   const HAN = /[\u4e00-\u9fff]/, fixed = [];
   for (const e of document.body.querySelectorAll('*')) {
@@ -3960,7 +4508,7 @@ function wireUI() {
     if (ready && !$('#toast').dataset.routePrompt) $('#toast').hidden=true;
     store.set('lang', state.lang);
     document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
-    document.title = tx('PMS 3D 校园地图 V23（非官方）');
+    document.title = tx('PMS 3D 校园地图 V26（非官方）');
     fixed.forEach((f) => f()); credits();
     for(const el of $$('.sheet .grab'))el.setAttribute('aria-label',tx('调整面板高度'));
     if(tracking){silence();tracking.said='';renderLive()}
@@ -4030,7 +4578,7 @@ function wireUI() {
     if ($('#sheet-' + name).classList.contains('open')) closeSheets();
     else { if (state.sel) deselect(); openSheet(name); if (name === 'list') showList(); }
   }));
-  $$('.sheet .close').forEach((b) => b.addEventListener('click', closeSheets));
+  $$('.sheet .close').forEach((b) => b.addEventListener('click', b.closest('#sheet-scene')?closeTour:closeSheets));
   $('#btnLocate').onclick=()=>{if(tracking){tracking.lock=true;focusPosition();renderLive();return}closeSheets();locate()};
   $('#recenter').onclick=()=>locate();
   $('#stopGPS').onclick=()=>stopLocation();
@@ -4056,7 +4604,7 @@ function wireUI() {
   $('#search').addEventListener('input', buildList);
   $('#routeGo').addEventListener('click', runRoute);
   $('#routeClear').addEventListener('click', () => {
-    clearRoute();if(mapPins.size){mapPins.clear();rebuildPins()}resetRouteFilter();
+    resetStops();clearRoute();if(mapPins.size){mapPins.clear();rebuildPins()}resetRouteFilter();
     $('#routeFrom').value=$('#routeTo').value='';
     syncRouteActions();
     $('#sheet-route').scrollTop=0;
@@ -4065,7 +4613,7 @@ function wireUI() {
     const a = $('#routeFrom'), b = $('#routeTo');
     const av = a.value, bv = b.value;
     if(av==='__me')return toast(tx('定位只能用作起点'));
-    const active=!!trip;resetRouteFilter();a.value=bv;b.value=av;clearRoute();if(active)runRoute();
+    const active=!!trip;resetStops(viaIds().reverse());resetRouteFilter();a.value=bv;b.value=av;clearRoute();if(active)runRoute();
   });
   $('#photoViewer .close').addEventListener('click', () => { $('#photoViewer').hidden = true; });
   $('#photoViewer').addEventListener('click', (e) => { if (e.target.id === 'photoViewer') e.currentTarget.hidden = true; });
@@ -4087,7 +4635,7 @@ function wireUI() {
     }
     if (e.key === 'Escape') {
       if (document.body.classList.contains('sheet-open')) e.preventDefault();
-      closeSheets();
+      if($('#sheet-scene').classList.contains('open'))closeTour();else closeSheets();
     }
   });
 
@@ -4104,8 +4652,14 @@ function wireUI() {
   wireExplore();wireNearby();
   walk = createWalkController({
     THREE, camera, controls, canvas: renderer.domElement, anchors: V16_WALK_ANCHORS,
-    wake, closeSheets, pauseTour, stopRide, clearRoute, resetTilt, flyTo, toast,
-    getStr: () => STR[state.lang], reduceMotion: reduce,
+    wake, closeSheets, pauseTour, stopRide, clearRoute, resetTilt, flyTo, toast, restoreJourney,
+    canReturn:()=>!!walkReturn,
+    savePreview(f,dir,speed){
+      if(!walkReturn)return;
+      walkReturn.f=f;
+      walkReturn.resume=f>0&&f<1?{f,dir,speed}:null;
+    },
+    getStr: () => STR[state.lang], translate:tx, reduceMotion: reduce,
     getSolids: () => ({ root: campusRoot, cells: lod.cells }),
   });
   turf = createTurf({ THREE, material: turfMaterial() });
@@ -4284,7 +4838,7 @@ function frame(now) {
   const animatePeople = !reduce() && now-wakeT<(IS_MOBILE ? (tracking?4000:Q.shadow?15000:9000) : 180000);
   const movingPeople = animatePeople && walkers?.seen;
   if (!fly && !riding && walk?.active && !walk.moving && now-wakeT>=700) {
-    const delay=rain.mesh.visible || movingPeople ? 48 : IS_MOBILE ? (now-wakeT>8000?900:250) : 125;
+    const delay=rain.mesh.visible || movingPeople ? 48 : IS_MOBILE ? (now-wakeT>8000?1500:250) : 125;
     if(now-lastDraw<delay){lastActive=false;return}
   }
   if(!fly && !riding && !walk?.active && now-wakeT>=700){
@@ -4292,15 +4846,15 @@ function frame(now) {
     const rest=IS_MOBILE && !rain.mesh.visible && !movingPeople && animation;
     // Once the camera, people and wind have settled, redraw on actual input.
     // Keep a slow safety refresh for async updates and a separate navigation cadence.
-    const delay = rest ? (now-wakeT>6500?(tracking?200:320):90) :
-      animation?(IS_MOBILE?50:33):(IS_MOBILE?(now-wakeT>4500?1200:250):125);
+    const delay = rest ? (now-wakeT>6500?(tracking?200:600):90) :
+      animation?(IS_MOBILE?50:33):(IS_MOBILE?(now-wakeT>4500?2000:250):125);
     if(now-lastDraw<delay){lastActive=false;return}
   }
   SHARED.uTime.value = now / 1000;
   SHARED.uWind.value = reduce() || camera.position.y>80 ? 0 : 1-Math.min(1,Math.max(0,now-wakeT-4500)/1500);
   if (fly) wake();
   const walking = !!(walk && walk.step(now));
-  if(!walking)motionResolution(now,now-lastDraw);
+  motionResolution(now,now-lastDraw);
   if (!walking) {
     rideFrame(now);stepFly(now);
     controls.update();
@@ -4370,7 +4924,7 @@ function frame(now) {
   renderMirror();
   renderer.render(scene, camera);
   if (shaderErrors.length && !plain) { goPlain(); return; }
-  if (active && lastActive && !motionScale && now>=restUntil) autoStep(now - lastDraw, now);
+  if (active && lastActive && (!motionScale||walk?.moving||riding) && now>=restUntil) autoStep(now - lastDraw, now);
   lastDraw = now; lastActive = active;
   walkOrientation(now);updateLabels();drawMini();drawEnds();
   $('#needle').style.transform = `rotate(${walk?.active ? walk.yaw : controls.getAzimuthalAngle()}rad)`;
@@ -4397,9 +4951,10 @@ async function main() {
   loadProgress(tx('正在加载…'));
   const oldHep = /[?&]hep=old\b/.test(location.search), oldKamsis = /[?&]kamsis=old\b/.test(location.search);
   const prog = { campus: 0, protos: 0, inst: 0, hep: 0, kamsis: 0 };
-  const WGT = { campus: 1020, protos: 587, inst: 371, hep: oldHep ? 0 : 1222, kamsis: oldKamsis ? 0 : 270 };
+  const WGT = { campus: 1020, protos: 587, inst: 371, hep: oldHep ? 0 : Math.round(lengths23['hep.glb']/1000), kamsis: oldKamsis ? 0 : 270 };
   const weight = Object.values(WGT).reduce((sum,n)=>sum+n,0);
   const upd = () => {
+    if(failed)return;
     const p = Object.keys(WGT).reduce((a, k) => a + WGT[k] * prog[k], 0) / weight;
     $('#loadBar').style.width = (p * 62).toFixed(0) + '%';
     loadProgress(tx('正在加载校园 3D 模型… {0}%', (p * 100).toFixed(0)));
@@ -4407,11 +4962,23 @@ async function main() {
   const stopNetwork=watchNetwork();
   let campus,protos,ib,hep,kamsis;
   const {loader,draco}=modelLoader();
-  const model=async(url,progress)=>loader.parseAsync(await fetchBuf(DATA+url,progress),DATA);
+  const model=async(url,progress,budget)=>loader.parseAsync(await fetchBuf(DATA+url,progress,budget),DATA);
+  const extras=new AbortController();
+  let deadline,usedFallback=false,failed=false;
+  async function optional(name,url){
+    try{
+      return await model(url,f=>{prog[name]=f;upd()},extras.signal);
+    }catch(e){
+      usedFallback=true;
+      if(!failed){prog[name]=1;upd()}
+      console.warn(name,e);return null;
+    }
+  }
   try {
   S = await readScene();
   R = S.routes;
   adj=routeGraph(R);
+  for (const d of R.dests) { destById.set(d[0], d); if (!destByObj.has(d[2])) destByObj.set(d[2], d); }
   performance.mark('pms-planner-ready');
   bootPlan();
   if (S.lawn_box) {                       // v12 lawn mask: tree shade and trodden grass (GRASS shader)
@@ -4426,14 +4993,22 @@ async function main() {
   }
   // Decode each model as soon as its bytes arrive. Do not hold up the
   // campus decoder on a slow auxiliary hostel or HEP transfer.
-  [campus, protos, ib, hep, kamsis] = await Promise.all([
+  const required=Promise.all([
     model('campus.glb?v=20base', (f) => { prog.campus = f; upd(); }),
     model('protos.glb?v=5', (f) => { prog.protos = f; upd(); }),
     fetchBuf(DATA + 'instances.bin?v=2', (f) => { prog.inst = f; upd(); }),
-    oldHep ? null : model('hep.glb?v=19campus', f=>{prog.hep=f;upd()}).catch(e=>{prog.hep=1;upd();console.warn('hep.glb',e);return null}),
-    oldKamsis ? null : model('kamsis.glb?v=20base', f=>{prog.kamsis=f;upd()}).catch(e=>{prog.kamsis=1;upd();console.warn('kamsis.glb',e);return null}),
   ]);
-  } finally { stopNetwork();draco.dispose(); }
+  const optionalModels=Promise.all([
+    oldHep?null:optional('hep','hep.glb?v=26d'),
+    oldKamsis?null:optional('kamsis','kamsis.glb?v=20base')
+  ]);
+  [campus,protos,ib]=await required;
+  // Start the grace period only after the essential downloads. Abort stalled
+  // transfers, never an in-progress parse that still needs the decoder.
+  deadline=setTimeout(()=>extras.abort(),8000);
+  [hep,kamsis]=await optionalModels;
+  } catch(e){failed=true;extras.abort();throw e}
+  finally { clearTimeout(deadline);stopNetwork();draco.dispose(); }
   performance.mark('pms-assets-ready');
   loadProgress(tx('正在搭建场景…'));
   watchContext();
@@ -4445,6 +5020,7 @@ async function main() {
 
   performance.mark('pms-models-ready');
   await setupCampus(campus.scene);
+  performance.mark('pms-build-ready');
   await yieldUI();
   scene.traverse((o) => {                 // v13: water surfaces (hidden in their own reflection), lake box
     if (!o.isMesh) return;
@@ -4452,7 +5028,9 @@ async function main() {
     if (names.includes('MAT_Water') || names.includes('MAT_Pool')) mirror.water.push(o);
     if (names.includes('MAT_Water')) mirror.box.expandByObject(o);
   });
-  setupInstances(protos.scene, unpackInstances(ib));
+  await setupInstances(protos.scene, unpackInstances(ib));
+  primeInstances();
+  performance.mark('pms-instances-ready');
   await yieldUI();
   if (IS_MOBILE) {
     // Keep the number of active lights constant through day/night switches. Encode the
@@ -4466,7 +5044,16 @@ async function main() {
     });
     SHARED.uEntranceAt.value=bakeLamps(entrances,SHARED.uShadeBox.value);
   }
-  { const geos = new Set(); scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) geos.add(o.geometry); }); for (const g of geos) compactGeometry(g, THREE); }
+  // Yield between chunks, especially when a visitor is using the early planner.
+  const geos=new Set();
+  scene.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh)geos.add(o.geometry)});
+  let lastYield=performance.now();
+  for(const g of geos){
+    compactGeometry(g,THREE);
+    if(performance.now()-lastYield>32){await yieldUI();lastYield=performance.now()}
+  }
+  geos.clear();
+  performance.mark('pms-packed');
   await yieldUI();
   const under = carBoxes();               // the ground is a little darker below and beside the parked cars
   campusRoot.add(under);
@@ -4486,14 +5073,14 @@ async function main() {
       const raw = wm[1].split(',');
       if (raw.length === 1 || (raw.length === 2 && Number.isFinite(Number(raw[1])))) {
         walk.enter(raw[0], null, true);
-        if (raw.length === 2) { state.sunHour = clamp(Number(raw[1]), 6, 23); if(ready)applyLook(false); }
+        if (raw.length === 2) { state.sunHour = clamp(Number(raw[1]), 0, 23+59/60); if(ready)applyLook(false); }
         wake(); return true;
       }
       const p = raw.map(Number);
       if (p.length >= 3 && p.slice(0, 3).every(Number.isFinite)) {
         const deck = new URLSearchParams(location.hash.slice(1)).get('jp');
         walk.enter('', { x: p[0], y: 0, z: -p[1], deck, yaw: p[2], pitch: p.length >= 4 && Number.isFinite(p[3]) ? p[3] : 0.03 }, true);
-        if (p.length >= 5 && Number.isFinite(p[4])) { state.sunHour = clamp(p[4], 6, 23); if(ready)applyLook(false); }
+        if (p.length >= 5 && Number.isFinite(p[4])) { state.sunHour = clamp(p[4], 0, 23+59/60); if(ready)applyLook(false); }
         wake(); return true;
       }
     }
@@ -4503,18 +5090,17 @@ async function main() {
       if (parts.length >= 6 && parts.every(Number.isFinite)) {
         if (walk?.active) walk.exit(false);
         closeSheets(); pose(parts.slice(0, 6), true);
-        if (parts.length >= 7 && Number.isFinite(parts[6])) { state.sunHour = clamp(parts[6], 6, 23); if(ready)applyLook(false); }
+        if (parts.length >= 7 && Number.isFinite(parts[6])) { state.sunHour = clamp(parts[6], 0, 23+59/60); if(ready)applyLook(false); }
         wake(); return true;
       }
     }
-    const rm = location.hash.match(/^#r=([^,]+),([^,]+)(?:,(short|cover))?$/);
+    const rm = location.hash.match(/^#r=([^,]+),([^,]+)(?:,(short|cover)(?:,([^,]+))?)?$/);
     if (rm) {
       try {
         const f = decodeURIComponent(rm[1]), to = decodeURIComponent(rm[2]);
         if (!isPin(f)&&!isPin(to)&&destById.has(f) && destById.has(to)) {
-          mode = rm[3] || 'cover';
-          for (const b of $$('#routeMode button')) b.classList.toggle('on', b.dataset.mode === mode);
-          startRoute(f, to);
+          if(!readOptions(f,to,rm[4]))return false;
+          useTrip([f,to,rm[3]||'cover',rm[4]]);
           return true;
         }
       } catch {}
@@ -4561,6 +5147,7 @@ async function main() {
   loading.classList.add('done');
   setTimeout(() => { if (loading.classList.contains('done')) loading.remove(); }, 600);
   performance.mark('pms-3d-ready');
+  if(usedFallback)toast(tx('部分楼宇暂用简化模型，网络恢复后可刷新。'),5500);
   if(pendingWarm.length)setTimeout(warmWhenIdle,1600);
   const lost = lostInfo();
   if (lost.told === false) {              // started again by watchContext: same time of day, and say what happened

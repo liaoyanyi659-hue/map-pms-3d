@@ -1,4 +1,4 @@
-# PMS 3D Campus Map V23 (Unofficial) · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V26 (Unofficial) · 莫占沙理工学院 3D 校园地图
 
 An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
 
@@ -8,6 +8,49 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 ---
 
 ## Features · 核心功能
+
+### V26 · 对准终点，沿内廊继续走
+
+- **终点漫游**　从路线最后一个接入点开始，JP 的西北、东北、西南和东南四个接入点各自保留。若正前方紧贴墙或柱子，镜头会转向较开阔的一侧。JP 卡片仍可单独进入内院。JP、JTMK、图书馆、HEP 和 Cafe Koi 会根据终点提示方位。接入点和各系办公室、柜台或店门可能有一段距离，请按现场指示通行。
+- **内廊漫游**　打开 `#r=jtmk_blue,jp_jpa_jmsk,cover`，点「沿内廊走一遍」。进度条可定位并暂停，点箭头原地掉头，倍速依次为 1×、1.5× 和 2×。上方分别显示下一个路标和终点的剩余距离。拖动场景可暂停环视，摇杆或方向键接管步行。点「返回路线」可继续原路线或内廊漫游。临时进度只保留在这次页面会话中，排除 GPS 和地图选点。
+- **步行时间**　以每分钟 80 米按路段长度估算，短路线也显示分秒。JTMK 楼区自动选点到 JP 约 81 米，蓝色楼梯到 JP 约 116 米。两者约为 1 分 1 秒和 1 分 27 秒。倍速只控制预览。带途经点和固定终点的分享链接在加载过程中也显示相同的路线摘要。
+- **JTMK 内院**　按现场说明，两端楼梯镜像布置，蓝色弧形平台相对，从各自背面起步。点卡片的「到 JTMK 楼梯口」，可沿踏步上楼、绕过半圆平台折返，也能用楼层键直达四层。漫游开放楼梯和相连的小平台，房间及楼上通廊未开放。通往 JP 的导航和预览仍走底层。楼层数参照照片，梯段尺寸、扶手和上层布局为估算。
+- **有盖走道**　补齐弧顶走廊转角和宿舍 D 座旁矮棚至过街高棚的接点，更新棚下路线。女生宿舍旁原有两段围栏统一为铁丝网，沿宿舍侧转弯，在原通道留出入口。走道接缝、网栏长度与开口位置为估算，未核实的围栏范围不延伸。
+- **Kamsis 方向的草地和连廊**　根据补充实拍截图，00:46 对应 JTMK 与图书馆之间朝宿舍看的草地，保留露天通行，加入两侧边沟、检查盖、百叶窗和短雨檐。01:10–01:11 参考中庭草坪、丛生植物和花盆，01:18 参考拱顶、细钢架、柱脚及沟盖，补接往 Kamsis 的雨棚。门窗位置、盖板数量、花木、雨棚长度和接点为估算。门仅作外观参考，未指定房间或入口。天气随地图设置。
+- **模型依据**　对照 12 月 24 日与 26 日两段实拍，细化 JTMK 蓝色半圆平台、栏杆、上方小窗、楼梯踏步、地面修补和排水盖板、横向弧顶连廊检查盖、盆栽和 Cyber Library 红牌附近玻璃门。图书馆与 Cafe Koi 一带沿用原有建筑轮廓和店面照片，HEP 沿用现场视频模型。门窗数量、把手、台阶尺寸、地面接缝、墙脚水痕、店面位置与夜间开灯情况为估算。红牌用于辨认位置，Mini Library 的迁址信息仍按告示列出。未把私人影像放进项目。
+- **待核实建筑**　32 栋建筑保留编号和“名称和用途待确认”提示。编号为 01、02、03、06、07、08、10、12、13、28、30、33、36、37、38、39、40、41、42、43、44、45、46、47、48、49、50、51、52、53、54、55。卡片方位和直线距离从模型包围盒中心与地图地标图钉估算，取八方位、距离约到 5 米。22 栋已有步行接入点。可搜「三角壁画」定位 12 号楼，28 号楼的层数仍参照 Coop Mart 旁的同类楼估计。
+- **手机与加载**　提前请求语言和路线模块，复用路线图、重复顶点法线和实例排序值。Blender 新细节与原连廊共用 `data/hep.glb`，该文件增加 281,192 字节。连廊主体和红牌仍合计两次绘制，近处复用 JP 的地面、栏杆和暖光材质。远景收起细小构件，保留碰撞。低配备用入口 `?hep=old&kamsis=old` 保留路线，画面不含完整的 Blender 连廊。
+
+**V26 in brief** · Walk from the actual route endpoint. The corridor preview supports scrubbing, changing speed, turning around and returning to a named trip. Building numbers, directions and straight-line offsets help identify 32 buildings whose names and uses remain unverified. Layout, entrances, lighting and journey times are estimates.
+
+**Ringkasan V26** · Mula berjalan dari titik akhir laluan. Pratonton koridor boleh dijeda, dilaras kelajuannya atau diteruskan dalam arah bertentangan. Kembali ke laluan asal untuk menyambung perjalanan. Nama dan kegunaan 32 bangunan belum disahkan. Arah, jarak lurus, pintu masuk, pencahayaan dan masa perjalanan ialah anggaran.
+
+### V25 · 从 JTMK 内院走到 JP
+
+- **实地辨认**　两段 2026 年 12 月的步行视频在蓝色楼梯附近衔接。沿底层弯廊，可看到排水沟、盖板、草地、盆栽、圆弧休息平台、横向弧顶连廊、灰墙红柱及 PERPUSTAKAAN SIBER / Cyber Library 红牌。红牌是视频中的路标。Mini Library 的迁址告示写的是 Aras 1、Bilik Studio UIDM，确切房门位置待确认。
+- **使用方式**　从 JTMK 卡片点「蓝色楼梯 → JP 内廊」，或打开 `#r=jtmk_blue,jp_jpa_jmsk,cover`，然后选「沿内廊走一遍」。点上方按钮暂停或继续，拖动可环视，摇杆或方向键接管。也可从 JP 卡片反向走，或用 `#walk=jtmk` 自由漫游。
+- **两个起点**　从蓝色楼梯前的走廊到 JP 内院约 116 米。从 JTMK 楼区自动规划会选靠近图书馆一侧的接入点，到同一内院约 81 米。原有入口保留。路线到教学区，具体办公室和房间须看现场指示。向上延伸的楼梯用于辨认建筑，自动预览全程留在底层。
+- **估算范围**　按现有楼群轮廓对齐视频，弧度、间距、廊宽、柱位、楼梯、花木、排水沟、牌面位置、标高、照明和遮雨距离均为估算。无法从视频核实每扇门、未拍摄的背面或临时施工情况。手机画面与 GPS 模拟均不能代替真机和实地核实。
+- **资料**　分开显示 HEP 与楼下 Café Siber 的营业信息。按泳池告示拆开教学时段，13:00–14:00 休息。明确 Coop Mart 的洗衣卡机、包裹中心柜台及 16 号教学楼的用途。28 号楼的楼层是参照相邻建筑的估计。宿舍立面沿用部分楼栋照片，其余入口和细节为估计。
+- **实现**　连廊在 Blender 中建模，合到现有 `data/hep.glb` 内。近景新增两次绘制，远景隐藏这两组细节。轻量备用模式保留底层通路和导航，外观细节简化。保留原有独立的 JP 楼梯与高层漫游。没有加入现场视频或私人截图。
+
+**V25 in brief** · The JTMK blue stairs and JP courtyard are now linked via the ground-floor corridor. The red Cyber Library sign is a landmark. Access points, architecture, distances and shelter are estimated from two walking videos and the existing campus model. Follow local signs.
+
+**Ringkasan V25** · Koridor aras bawah menghubungkan tangga biru JTMK dengan laman JP. Papan tanda merah Cyber Library ialah mercu tanda. Pintu masuk, bentuk bangunan, jarak dan bahagian berbumbung dianggarkan berdasarkan dua video dan model kampus. Ikut papan tanda di lokasi.
+
+### V24 · 途经导航、全天光照与导览
+
+- **路线**　在起点和终点之间可加两个途经点。地图按顺序编号，点路线卡上的站名可以看位置。算法比较每站可用接入点的组合，上一段终点就是下一段起点。经过每站请对照现场标示，再点「确认途经点」。当前位置误差大时先等定位稳定。
+- **同一个终点**　比较最短和有盖路线时，如果两者落点有明显距离，会显示差距。点「固定此终点」可让两种方案和偏航重算都使用所选接入点。校门、停车场、各楼接入点、步行时间和遮盖程度仍是估算。路网及建筑测量依据沿用 V23。
+- **收藏和链接**　具名路线的途经顺序、偏好和固定终点随收藏及链接一起保存。例如 `#r=gate,library,cover,cafeteria.jp_jpa_jmsk~`，顺序为主校门、食堂、JP 教学区、图书馆。旧的两点路线链接照常使用。分享时请留意链接里包含你选的地点。GPS 起点和临时选点不进入收藏或链接。
+- **找地点**　新生指南可按住宿、到校、生活和上课筛选。快捷路线和附近都可以选择 64 个起点。卡片可设置宿舍和常去教学楼，按路网查看从宿舍或主校门出发的预计步行时间。选中搜索结果后，最近五个搜索词仅在当前页面暂存，可清空。宿舍、常去教学楼、收藏和导览进度保存在本机浏览器。
+- **时间**　支持 00:00–23:59。点「当前大马时间」后会跟随马来西亚时间，再点一次或手动调节即可停止。地图光照、窗光、雨后路面和人流为模拟效果。营业提示参考真实马来西亚时间和已有时间表，可能受假期、分组或临时关闭影响，以现场安排为准。
+- **导览**　可以选站、续播、切换 0.75×、1×、1.5× 和沉浸模式。从地点卡打开照片对照后，点关闭或按 Esc 可返回该地点和视角。
+- **手机**　复用小型纹理表现表面细节，提前准备常用材质，分批处理模型。自动画质在移动卡顿时可临时降低分辨率。必要数据就绪后，若 HEP 或宿舍模型仍有超过 8 秒未完成的传输，会沿用原有的简化 3D 模型并提示刷新。未增加校外油棕细节。
+
+**V24 in brief** · Add up to two stops and lock the destination access point. Check each stop on site before confirming it. Hours follow Malaysia time, independently of the simulated sky. Resume the tour, change speed or use Focus to see more of the buildings.
+
+**Ringkasan V24** · Tambah hingga dua persinggahan dan kunci titik akhir. Semak papan tanda sebelum mengesahkan setiap persinggahan. Waktu operasi mengikut waktu Malaysia. Sambung lawatan, ubah kelajuan atau pilih Fokus untuk melihat bangunan dengan lebih jelas.
 
 ### V23 · 新生指南与实景导览
 
@@ -79,7 +122,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 - On phones the bottom bar opens the map, routes, photo tour, saved places and settings. The route summary leaves most of the map visible. Open **Details** to edit the trip, compare alternatives or copy the link. Place cards keep directions and favourites near the top.
 - Search and route filters share aliases across Chinese, English and Malay. The main gate (`#p=gate`) is separate from the admin office. The car parks outside and inside the gate (`#p=parking_outer`, `#p=parking_inner`) follow the existing satellite-based layout in `pms/v16_carpark.js`. The gate pin follows the model based on site photos in `pms/v16_scene.js`.
 - **位置估算**　校门路线接到校内路口，距校门标记约 25 米。两处停车场的路线接入点也为估算。请按现场标示通行。
-- The 64 route choices use existing network points. Gate directions end at the junction about 25 m inside campus. Both parking access points are estimates. Shared route points do not establish that two places have the same physical entrance. No new walkways, parking bays or entrances have been inferred.
+- V26 offers 65 route choices including the JTMK blue stairs. Gate directions end at the junction about 25 m inside campus. Both parking access points are estimates. Shared route points do not establish that two places have the same physical entrance. The JTMK–JP corridor follows the filmed walk. Its alignment and connecting access points are approximate.
 - Sky, water colour, wall relief, roof sheen, shade and night lighting are visual estimates. On phones, nearby entrance lights are approximated from the existing lamp positions using a small lookup texture. The transition to night uses the same shaders as daytime. Desktops retain individual lights. No new images or models are needed.
 
 - **Real-Site 3D Campus Landmarks（实景建筑建模）**
@@ -91,7 +134,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - **Main gate car parks** laid out from satellite imagery: a long one between the highway and the campus fence, and a small one with a red-roofed car shed behind the gate wall (ways in, bay count, lamps and cars are estimates).
   - **JKM**: the L-shaped main block under a wide vault, the long hall with two small courts, the north workshop, the covered spine through to the north road, the middle and east halls with the parking alley between them, the 94 m wing on the campus road and the car parks on both sides, at their real size from satellite imagery and an aerial photo (heights, doors and parking bays are estimates).
   - **Student hostels** (men A-E, women 1-5): one design with two light wells, a higher pyramid roof, gabled window bays, an open staircase, sunshade hoods, block plates and covered walks from door to door; plan and roofs from satellite imagery, walls from the photos of Blok A, Blok B and Blok 1 (the other blocks and the entrance side are assumed to match)
-  - **Between the hostels** (`pms/v16_kamsis.js`): Coop Mart block and its twin (four floors, one design), Bizz Mall with its verandah and parcel counter, the standalone **Coop Dobi** self-service laundry pavilion along the south-west edge of the Bizz Mall car park (five stacked 13 kg washer-dryers, signboard, token changer, louvered side screens, bench and table from the owner's photos; roof pitch and rear housing depth are estimates), the covered walks that join them, the car parks beside the roads, the service yard east of the cafeteria and the small stores, all placed by the satellite picture. Floor counts, the open passage under the two blocks and the order of the shops are estimates.
+  - **Between the hostels** (`pms/v16_kamsis.js`): Coop Mart block and its twin (five storeys, the second block inferred from its neighbour), Bizz Mall with its verandah and parcel counter, the standalone **Coop Dobi** self-service laundry pavilion along the south-west edge of the Bizz Mall car park (five stacked 13 kg washer-dryers, signboard, token changer, louvered side screens, bench and table from the owner's photos; roof pitch and rear housing depth are estimates), the covered walks that join them, the car parks beside the roads, the service yard east of the cafeteria and the small stores, all placed by the satellite picture. Floor counts, the open passage under the two blocks and the order of the shops are estimates.
   - **Teaching ring** (`pms/v16_ring.js`): JP / JPA, Cafe Koi, library, JTMK and the two east wings on one common centre, HEP as a half ring round the lawn with the red covered walk closing the other half, and the covered walks to the admin office, Cafe Akademik, Cafe Koi and JP, placed by the satellite picture (accurate to about 1–2 m). The walking routes follow the new layout. Floors, doors and the open strips between the blocks are estimates. The ground floor between the two east wings, the lane beside them and the court of JTMK are a Blender model (`EAST_Court` in `data/hep.glb`) after a site video of December 2026: walls with angular colour patches, orange pillars, garden with an open stair, orange zebra crossing with a canopy on both sides, curved gallery and court with planters and benches. All its measures, the number and order of doors and windows, the place of plants, benches and cars, and the stairs above the first floor are estimates; wall paintings, boards and signs are plain fields of colour. `?hep=old` shows the plainer version with closed links between the wings.
     - **JP courtyard (V18)** — A second walk-through video from December 2026 continues from the blue steps at JTMK past the library. The JP section shows peach walls, return stairs with rounded landings, upper bridges, a fenced yard, stone tables and a mint and lilac wall. The Blender mesh `JP_Courts` shares `data/hep.glb`. The rounded drains, rail returns, door panels, air-conditioning grille and slatted bench follow close views in the footage. The segment from 03:06 to 04:50 also shows a lamp grille under a stair, the noticeboard on the wall beside the Café Koi window, alternating solid parapets and vertical bars, transom windows above the painted wall and the drain at the exit. Thin rails, wire, lamp grilles and small leaves share a distance-limited batch. Stains, wet patches, reflections and lighting are simulated. The upper window pattern and door locations above the mural are estimates. In walk mode, select JP Courtyard. Five sets of stairs connect all three storeys to the bridges and open galleries. Use the floor buttons to jump between floors. From the JP entrance, the top floor opens with a view across the courtyard. Walking up the stairs preserves the camera direction. Direct links are `#walk=jp,10` (ground), `#walk=jp2,10` (first floor) and `#walk=jp3,10` (second floor). Classroom interiors are outside the walkable area. The existing roof outline sets the scale. Courtyard dimensions, stair count and spacing, upper railing openings, door, window and furniture positions, paving, canopy dimensions and the alignment of the last exit with the north end are estimates. The closed Cafe Koi doorway is placed provisionally for this view. The existing storefront and navigation point are retained pending confirmation. The sign does not indicate a second business. The original footage stays private.
   - **Main gate** (`GATE_Main` in `data/hep.glb`, modelled in Blender; ground, sign and boards in `pms/v16_scene.js`), after two site photos of December 2026 taken from the road and an oblique aerial picture: slim pink-white pillars with a sunk pink field, orange side gates in two leaves on both sides of the sign and at the outer side of both lanes, dark name wall with a flat arch, pale panel and red letters, hedge in two rows, lawn island with foxtail palms and a brick path beside the exit lane, MASUK board on the wall, white barrier arms, solar lamp, two huts with striped roofs and two white boards on the lawn across the road. Estimates: all measures (from the height of people and cars in the photos), the pattern of the iron, how far the sliding gates stand open, the length of the island, the exact places of the palms, huts and boards, and the second line on the sign ("MUADZAM SHAH", hidden by the hedge in the photos). The boards carry no text because it cannot be read. The blue and orange booth and the bus stop beside the gate are not modelled. The brick pattern of the straight path to the hub is an estimate too. `?hep=old` shows the earlier gate.
@@ -117,7 +160,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
     - *Kompleks Sukan*: lawn island with kerbs, log tables, young trees, rust and algae stains. Places are estimates.
     - *JPH / Pusat Islam car park*: strip lot beside the lawn, flat car shed, refuse house with five bins, notice board and stop sign, after two satellite pictures and one photo. Shed size, bay lines and lamps are estimates.
     - *Way up beside Cafe Koi*: high arched crossing over the junction, arched walk with brick plinths, two grass banks and drains, after two photos. The real path climbs with the ground and has some steps; the map is flat there. The size of the banks is an estimate.
-    - *Walk along the main road*: pale grey posts with rust specks, old low concrete wall, two coconut palms, green net fence and wire fence. How far the fences run and where the palms stand are estimates.
+    - *Walk along the main road*: pale grey posts with rust specks, old low concrete wall, two coconut palms, chain-link fencing on the women's hostel side with a continuous corner. The extent of the fencing, openings and palm positions are estimates.
     - *Main gate*: bank machine booth beside the gate wall. "RAKYAT" and "24" can be read in the photos, "BANK" is filled in.
     - *Pusat Parcel*: the hall inside Bizz Mall with the counter, after two photos. The size of the hall, the way in, the plain walls and the queue are estimates; the first word of the board on the green wall cannot be read and is left out.
     - *Covered walks at night*: warm light from the tubes on the floor, the posts and the underside of the roof. How bright it is, the lamps in two older walks at the hostels and those on three sides of the Bizz Mall porch are estimates.
@@ -143,7 +186,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
   - 中文 / English / Bahasa Melayu for the whole interface, including place cards, route list, messages and the About page.
 - **Dynamic Day / Dusk / Night & Weather（昼夜光影、天气与夜景氛围）**
   - Phase 1 uses the campus lake day and sunset photos as colour references. Sky, light, surface colours and wind ripples are visual estimates. Phones use sky reflections only. Desktop planar reflections depend on quality.
-  - Continuous 06:00–23:00 sun slider + live Malaysia Time (`UTC+8`) sync, Clear / Cloudy / Rain weather modes, planar lake reflections on **Tasik PMS**, warm courtyard & lakeside pier lanterns, and glowing architectural signage at night. In the teaching blocks whole classrooms are lit and the open corridors have lamps; which rooms are lit, and the number and place of the lamps, are estimates.
+  - Continuous 00:00–23:59 sun slider + live Malaysia Time (`UTC+8`) sync, Clear / Cloudy / Rain weather modes, planar lake reflections on **Tasik PMS**, warm courtyard & lakeside pier lanterns, and glowing architectural signage at night. In the teaching blocks whole classrooms are lit and the open corridors have lamps; which rooms are lit, and the number and place of the lamps, are estimates.
 - **Full Trilingual UI & Search（中 / EN / BM 全三语支持）**
   - Instant switching between **中文 / English / Bahasa Melayu** across all menus, 3D floating pins, photo tour cards, and walk HUD, plus multilingual search aliases and live Malaysia open-hours badges.
 - **14-Stop Photo Tour（实景导览对照）**

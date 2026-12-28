@@ -183,6 +183,47 @@ export function planRoute(r, adj, fromKey, toKey, cover, fix=null) {
   return {...result, coords, ...exposure(result.lengths,result.segs)};
 }
 
+// Keep every possible access at each intermediate stop. The next leg MUST
+// leave from the very node reached, even in a building with several doors.
+export function itinerary(r,adj,from,to,cover,fix=null,via=[],lock=null){
+  const ends=r.access[to]||[];
+  if(lock!=null&&!ends.includes(lock))return null;
+  if(!via.length&&lock==null)return planRoute(r,adj,from,to,cover,fix);
+  const {graph,sources}=routeStart(r,adj,from,fix);
+  let states=new Map(sources.map(([node])=>[node,{cost:0,legs:[]}]));
+  for(let j=0;j<=via.length;j++){
+    const last=j===via.length;
+    const targets=last?[new Set(lock==null?ends:[lock])]:[...new Set(r.access[via[j]]||[])].map(n=>new Set([n]));
+    const frontier=[...states].map(([node,s])=>[node,s.cost]);
+    const next=new Map();
+    for(const target of targets){
+      const leg=findPath(j?adj:graph,frontier,target,cover);
+      if(!leg)continue;
+      const prev=states.get(leg.path[0]);
+      // The initial distances in the queue are weighted costs, not metres.
+      const cost=leg.dist-(cover ? .52*leg.covered : 0);
+      next.set(leg.path.at(-1),{cost,legs:[...prev.legs,leg]});
+    }
+    if(!next.size)return null;
+    states=next;
+  }
+  const {legs}=states.values().next().value;
+  const path=[],segs=[],lengths=[],stops=[];
+  let dist=0,covered=0;
+  legs.forEach((leg,i)=>{
+    const skip=!i&&fix&&leg.lengths[0]<.01?1:0;
+    path.push(...leg.path.slice(i?1:skip));
+    for(let k=skip;k<leg.lengths.length;k++){
+      const len=leg.lengths[k];
+      lengths.push(len);segs.push(leg.segs[k]);
+      dist+=len;if(leg.segs[k])covered+=len;
+    }
+    if(i<via.length)stops.push({index:path.length-1,node:path.at(-1),metres:dist});
+  });
+  const coords=path.map(n=>n===adj.length?fix.xy:r.nodes[n]);
+  return {path,coords,segs,lengths,stops,dist,covered,...exposure(lengths,segs)};
+}
+
 // Use real positions for arrival, never a point snapped across a lawn.
 // Poor accuracy can offer a manual check, but cannot end a trip on its own.
 export function arrivalState(distance, accuracy, time, since, separation=Infinity, confirm=false) {
@@ -202,6 +243,7 @@ export function arrivalState(distance, accuracy, time, since, separation=Infinit
 
 // Project onto the route, preferring continuity around junctions at equal distance.
 export function onRoute(coords, arc, xy, previous=0) {
+  if(coords.length===1)return {along:0,distance:Math.hypot(xy[0]-coords[0][0],xy[1]-coords[0][1])};
   let best=null;
   for (let i=1;i<coords.length;i++) {
     const p=project(xy,coords[i-1],coords[i]);

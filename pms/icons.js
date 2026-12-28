@@ -33,16 +33,18 @@ const paths={
 export const icon=(id,size=20)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" fill="none" aria-hidden="true"><path d="${paths[id]||paths.pin}"/></svg>`;
 export const badge=(id,kind)=>`<span class="badge ${kind}">${icon(id==='library'?id:kind,15)}</span>`;
 
-// QR Model 2, version 6-M, byte mode. A campus link uses at most 96 ASCII
-// bytes. All encoding is local, including the four error-correction blocks.
+// QR Model 2, byte mode. Version 6-M for ordinary links and 9-M for
+// longer links with intermediate stops. All encoding stays on device.
 export function campusQR(url) {
   const bytes=new TextEncoder().encode(url);
-  if(bytes.length>106)return null;
+  if(bytes.length>180)return null;
+  const long=bytes.length>106;
+  const capacity=long?182:108, ecc=long?22:16;
   const data=[0x40 | bytes.length>>4];
   let nibble=bytes.length&15;
   for(const b of bytes){data.push(nibble<<4 | b>>4);nibble=b&15}
   data.push(nibble<<4);
-  for(let pad=0;data.length<108;pad++)data.push(pad%2?17:236);
+  for(let pad=0;data.length<capacity;pad++)data.push(pad%2?17:236);
 
   function mul(x,y) {
     let z=0;
@@ -50,31 +52,42 @@ export function campusQR(url) {
     return z;
   }
   let poly=[1],power=1;
-  for(let i=0;i<16;i++){
+  for(let i=0;i<ecc;i++){
     const next=[...poly,0];
     poly.forEach((c,j)=>next[j+1]^=mul(c,power));
     poly=next;power=mul(power,2);
   }
   const blocks=[];
-  for(let i=0;i<108;i+=27){
-    const part=data.slice(i,i+27),check=Array(16).fill(0);
+  let offset=0;
+  for(const size of long?[36,36,36,37,37]:[27,27,27,27]){
+    const part=data.slice(offset,offset+size),check=Array(ecc).fill(0);
+    offset+=size;
     for(const b of part) {
       const f=check.shift()^b;check.push(0);
-      for(let j=0;j<16;j++)check[j]^=mul(f,poly[j+1]);
+      for(let j=0;j<ecc;j++)check[j]^=mul(f,poly[j+1]);
     }
-    blocks.push([...part,...check]);
+    blocks.push({part,check});
   }
   const words=[];
-  for(let j=0;j<43;j++) for(const block of blocks)words.push(block[j]);
-
-  const n=41,base=Array.from({length:n},()=>Array(n).fill(null));
+  for(const field of ['part','check'])for(let j=0;j<blocks.at(-1)[field].length;j++){
+    for(const block of blocks)if(j<block[field].length)words.push(block[field][j]);
+  }
+  const n=long?53:41,base=Array.from({length:n},()=>Array(n).fill(null));
   for(let j=0;j<n;j++)base[6][j]=base[j][6]=!(j%2);
-  for(const [cx,cy] of [[3,3],[37,3],[3,37],[34,34]]){
-    const alignment=cx===34,r=alignment?2:4;
+  const alignmentCenters=long?[[6,26],[26,6],[26,26],[26,46],[46,26],[46,46]]:[[34,34]];
+  for(const [cx,cy] of [[3,3],[n-4,3],[3,n-4],...alignmentCenters]){
+    const alignment=cx!==3&&cy!==3,r=alignment?2:4;
     for(let y=cy-r;y<=cy+r;y++) for(let x=cx-r;x<=cx+r;x++){
       if(x<0||x>=n||y<0||y>=n)continue;
       const d=Math.max(Math.abs(y-cy),Math.abs(x-cx));
       base[y][x]=alignment?d!==1:d!==2&&d!==4;
+    }
+  }
+  if(long){
+    // Two mirrored copies of the version 9 BCH word.
+    for(let bit=0;bit<18;bit++){
+      const x=n-11+bit%3,y=Math.floor(bit/3);
+      base[y][x]=base[x][y]=!!(0x09a99>>bit&1);
     }
   }
   base[n-8][8]=true;

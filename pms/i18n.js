@@ -31,11 +31,11 @@ export const STR = {
     compareLbl: '实景对照', tapZoom: '点击照片放大', modelDetail: '建模细节',
     toHere: '到这里去', fromHere: '从这里出发',
     openNow: '营业 / 开放中', closedNow: '当前非营业时间',
-    aboutBtn: '非官方示意 · V23',
+    aboutBtn: '非官方示意 · V26',
     topView: '俯视', view3d: '3D',
     walkTitle: '第一人称地面漫游',
     walkExit: '退出漫游',
-    jpFloors: ["JP 楼层","楼梯","1 层","2 层","3 层"],
+    jpFloors: ["JP 楼层","楼梯","1 层","2 层","3 层","4 层"],
     walkHint: 'WASD / 方向键移动 · 拖拽环视 · Shift 加速 · 点小地图瞬移 · Esc 退出',
     walkHintMobile: '右边摇杆走路 · 拖动画面看四周',
     walkStick: '步行摇杆',
@@ -44,6 +44,7 @@ export const STR = {
     walkSpots: {
       gate: '主校门',
       ring: '中央红廊环',
+      jtmk:'JTMK 蓝色楼梯',
       jp: 'JP 内院',
       jetty: 'JPH 湖畔码头',
       pi: '伊斯兰中心天井',
@@ -94,11 +95,11 @@ export const STR = {
     compareLbl: 'REAL PHOTO', tapZoom: 'Tap photo to zoom', modelDetail: '3D Model Notes',
     toHere: 'Directions Here', fromHere: 'Start From Here',
     openNow: 'Open now', closedNow: 'Closed now',
-    aboutBtn: 'Unofficial · V23',
+    aboutBtn: 'Unofficial · V26',
     topView: 'Top', view3d: '3D',
     walkTitle: 'First-Person Ground Walk',
     walkExit: 'Exit Walk',
-    jpFloors: ["JP floors","Stairs","G","1","2"],
+    jpFloors: ["JP floors","Stairs","G","1","2","3"],
     walkHint: 'WASD / Arrows to walk · Drag to look · Shift sprint · Click minimap · Esc exit',
     walkHintMobile: 'Right stick to walk · Drag to look',
     walkStick: 'Walk joystick',
@@ -107,6 +108,7 @@ export const STR = {
     walkSpots: {
       gate: 'Main Gate',
       ring: 'Central Ring',
+      jtmk:'JTMK blue stairs',
       jp: 'JP Courtyard',
       jetty: 'JPH Jetty',
       pi: 'Mosque Courtyard',
@@ -157,11 +159,11 @@ export const STR = {
     compareLbl: 'FOTO SEBENAR', tapZoom: 'Ketik foto untuk zum', modelDetail: 'Butiran Model',
     toHere: 'Pergi ke Sini', fromHere: 'Mula dari Sini',
     openNow: 'Dibuka sekarang', closedNow: 'Tutup sekarang',
-    aboutBtn: 'Tidak rasmi · V23',
+    aboutBtn: 'Tidak rasmi · V26',
     topView: 'Atas', view3d: '3D',
     walkTitle: 'Mod Jalan Kaki Aras Tanah',
     walkExit: 'Keluar Mod Jalan',
-    jpFloors: ["Aras JP","Tangga","G","1","2"],
+    jpFloors: ["Aras JP","Tangga","G","1","2","3"],
     walkHint: 'WASD / Anak panah jalan · Seret lihat · Shift laju · Klik peta mini · Esc keluar',
     walkHintMobile: 'Kayu ria kanan: jalan · Seret: lihat',
     walkStick: 'Kayu ria berjalan',
@@ -170,6 +172,7 @@ export const STR = {
     walkSpots: {
       gate: 'Pintu Utama',
       ring: 'Laluan Bulat',
+      jtmk:'Tangga Biru JTMK',
       jp: 'Laman JP',
       jetty: 'Jeti Tasik JPH',
       pi: 'Pusat Islam',
@@ -214,10 +217,11 @@ export const PIN_LABELS = {
   jkm: { zh: 'JKM', en: 'JKM', ms: 'JKM' },
   jrkv: { zh: 'JRKV', en: 'JRKV', ms: 'JRKV' },
   jtmk: { zh: 'JTMK', en: 'JTMK', ms: 'JTMK' },
-  jp_jpa_jmsk: { zh: 'JP / JPA', en: 'JP / JPA', ms: 'JP / JPA' },
+  jp_jpa_jmsk: { zh: 'JP / JPA / JMSK', en: 'JP / JPA / JMSK', ms: 'JP / JPA / JMSK' },
+  jtmk_blue: { zh: 'JTMK 蓝色楼梯', en: 'JTMK blue stairs', ms: 'Tangga Biru JTMK' },
   cafe_akademik: { zh: '学术区食堂', en: 'Academic Cafe', ms: 'Kafe Akademik' },
   kamsis: { zh: '学生宿舍区', en: 'Hostels (Kamsis)', ms: 'Kamsis' },
-  dobi_kamsis: { zh: '宿舍洗衣房', en: 'Hostel Laundry', ms: 'Dobi Kamsis' },
+  dobi_kamsis: { zh: '洗衣卡机', en: 'Laundry card machine', ms: 'Mesin kad dobi' },
   pool: { zh: '游泳池', en: 'Swimming Pool', ms: 'Kolam Renang' },
   tasik: { zh: '校园湖', en: 'PMS Lake', ms: 'Tasik PMS' },
   BLD_Building_05: { zh: '大礼堂', en: 'Dewan Besar', ms: 'Dewan Besar' },
@@ -225,12 +229,12 @@ export const PIN_LABELS = {
   BLD_Building_35: { zh: '男生宿舍 B 座', en: 'Male Hostel B', ms: 'Blok B (Lelaki)' },
   BLD_Building_31: { zh: '男生宿舍 C 座', en: 'Male Hostel C', ms: 'Blok C (Lelaki)' },
   BLD_Building_32: { zh: '男生宿舍 D 座', en: 'Male Hostel D', ms: 'Blok D (Lelaki)' },
-  BLD_Building_29: { zh: '男生宿舍 E 座', en: 'Male Hostel E', ms: 'Blok E (Lelaki)' },
   BLD_Building_27: { zh: '女生宿舍 1 座', en: 'Female Hostel 1', ms: 'Blok 1 (Perempuan)' },
   BLD_roof_021h_hostel: { zh: '女生宿舍 2 座', en: 'Female Hostel 2', ms: 'Blok 2 (Perempuan)' },
   BLD_Building_26: { zh: '女生宿舍 3 座', en: 'Female Hostel 3', ms: 'Blok 3 (Perempuan)' },
   BLD_roof_023h_hostel: { zh: '女生宿舍 4 座', en: 'Female Hostel 4', ms: 'Blok 4 (Perempuan)' },
   BLD_Building_23: { zh: '女生宿舍 5 座', en: 'Female Hostel 5', ms: 'Blok 5 (Perempuan)' },
+  BLD_Building_29: { zh: '男生宿舍 E 座', en: 'Male Hostel E', ms: 'Blok E (Lelaki)' },
 };
 
 export function pinLabel(id, key, lang, fallback) {
@@ -272,9 +276,10 @@ export const SEARCH_ALIASES = {
   pool: 'swimming pool kolam renang swim 游泳 泳池',
   coop_mart: 'koop mini mart kedai koperasi shop store convenience 便利店 小卖部',
   parcel: 'bizz mall pos courier delivery pickup collect pusat bungkusan parcel centre parcel center 收件 包裹 快递 取件 取包裹',
-  jp_jpa_jmsk: 'jp 内院 jp courtyard laman jp perdagangan jabatan perdagangan jpa jmsk jp block 商科 商学 商学院 商科楼',
+  jp_jpa_jmsk: 'jp 内院 jp courtyard laman jp perdagangan jabatan perdagangan jpa jmsk jp block unit peperiksaan jabatan pengajian am 考试组 考试处 商科 商学 商学院 商科楼',
   dobi_bizz: 'laundry dobi wash 洗衣 coop dobi dobi coop dobi bizz',
-  dobi_kamsis: 'laundry dobi wash 洗衣',
+  jtmk_blue: 'blue stairs tangga biru laluan jtmk jp 走廊 连廊 蓝色楼梯 内廊',
+  dobi_kamsis: 'laundry dobi wash dobi kamsis 洗衣 宿舍洗衣房 洗衣卡',
   sukan: 'sports complex stadium gym kompleks sukan 体育',
   track: 'running track field padang football stadium 田径 操场',
   admin: 'pejabat pentadbiran office 行政',
@@ -297,7 +302,8 @@ export function campusSearchTerms(scene,id,key,tr) {
   const p=scene.places[id],o=scene.objects[key],name=p?.name||o?.label||'';
   const block=o?.function==='hostel' && o.label.match(/宿舍\s*([A-E1-5])\s*座/i)?.[1];
   const variants=block ? ['blok','block','kamsis','asrama','dorm','hostel','宿舍',
-    /[A-E]/i.test(block)?'asrama lelaki':'asrama perempuan'].map(word=>word+' '+block) : [];
+    ...(/[A-E]/i.test(block)?['asrama lelaki','hostel lelaki','male hostel','男宿','男寝','男生宿舍','男生宿舍楼']:['asrama perempuan','hostel perempuan','female hostel','女宿','女寝','女生宿舍','女生宿舍楼'])].map(word=>word+' '+block) : [];
+  if(block)variants.push(block+'座', block+'栋',block+' block',block+'座宿舍');
   return [p?.ms,...variants,o?.label_ms,o?.number,o?.roof_id,key,id,SEARCH_ALIASES[id||key],
     o?.function==='hostel' && 'asrama hostel 宿舍 kamsis',
     ...LANGS.flatMap(l=>[tr(name,l),pinLabel(id,key,l,''),o?.number&&tr('建筑 {0}',l,o.number)])]
@@ -322,14 +328,15 @@ function matchDay(label, dow) {
 }
 
 export function getMalaysiaTime() {
-  const now = new Date();
-  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-  return new Date(utcMs + 8 * 3600000);
+  // Read Malaysia civil time independently of the device's time zone and DST.
+  const clock=new Date(Date.now()+8*3600000);
+  return new Date(clock.getUTCFullYear(),clock.getUTCMonth(),clock.getUTCDate(),
+    clock.getUTCHours(),clock.getUTCMinutes(),clock.getUTCSeconds());
 }
 
-export function checkOpenStatus(hours) {
+export function checkOpenStatus(hours, when=getMalaysiaTime()) {
   if (!Array.isArray(hours) || !hours.length) return null;
-  const my = getMalaysiaTime();
+  const my = when;
   const dow = my.getDay();
   const mins = my.getHours() * 60 + my.getMinutes();
   let matchedRow = false;
@@ -339,10 +346,11 @@ export function checkOpenStatus(hours) {
     const t = String(timeStr || '');
     if (/关闭|非营业|休息/.test(t)) return false;
     const spans = [...t.matchAll(/(\d{1,2}):(\d{2})\s*[–\-~]\s*(\d{1,2}):(\d{2})/g)];
+    if(!spans.length)return null;
     for (const m of spans) {
       const a = Number(m[1]) * 60 + Number(m[2]);
       const b = Number(m[3]) * 60 + Number(m[4]);
-      if (mins >= a && mins <= b) return true;
+      if (mins >= a && mins < b) return true;
     }
   }
   return matchedRow ? false : null;

@@ -1,7 +1,7 @@
 import { createWalkWorld } from 'pms/collide.js';
 // v16.1: solid walls, lake, trees and cars; eye level follows the floor (see collide.js)
 // v16 | First-Person Ground Walk Mode (1.75 m eye level, WASD/Arrows, drag-to-look, on-screen stick for touch and D-pad for the mouse, 9 landmark presets)
-export const WALK_SPOT_IDS = ['gate', 'ring', 'jp', 'jetty', 'pi', 'cafe', 'atas', 'jrkv', 'dewan', 'hall'];
+export const WALK_SPOT_IDS = ['gate', 'ring', 'jtmk', 'jp', 'jetty', 'pi', 'cafe', 'atas', 'jrkv', 'dewan', 'hall'];
 
 function defaultSpots(anchors = {}) {
   // Static curated spots in Three.js Y-up coords (x = bx, z = -by); dynamic anchors override jetty/pi with exact world coords!
@@ -9,6 +9,7 @@ function defaultSpots(anchors = {}) {
   return {
     gate: { x: -49.2, y: 0.12, z: -242.5, yaw: lookYaw(-49.2, -242.5, -32.0, -229.0), pitch: 0.04 },
     ring: { x: 74.4, y: 0.0, z: -169.6, yaw: lookYaw(74.4, -169.6, 83.6, -150.2), pitch: 0.04 },
+    jtmk: anchors.jp?.stairs?.blueStairs ? {x:137.1,y:.13,z:-78.7,yaw:lookYaw(137.1,-78.7,131.24,-75.22),pitch:.145} : {x:144.53,y:.16,z:-77.29,yaw:lookYaw(144.53,-77.29,135.37,-71),pitch:-.055},
     jp: anchors.jp,
     jetty: anchors.jetty
       ? { ...anchors.jetty, pitch: -0.02 }
@@ -35,11 +36,27 @@ export function createJPFloors(jp) {
     const c = Math.cos(angle * rad), s = Math.sin(angle * rad);
     return { c, s, x: jp.x + 84.3*c, z: jp.z + 84.3*s };
   });
-  const tAt = (f, x, z) => (x-f.x)*f.s - (z-f.z)*f.c;
-  const qAt = (f, x, z) => (x-f.x)*f.c + (z-f.z)*f.s;
-  const put = (p, f, t, q) => { p.x = f.x + f.s*t + f.c*q; p.z = f.z - f.c*t + f.s*q; };
-  const height = level => level ? rise * level : .176;
-  const near = (x,z) => x > -7 && x < 50 && z > -157 && z < -66;
+  // Same return as JP, with a fourth storey and a short rear bridge.
+  // Use the same local axes as Blue_landing in the Blender model.
+  const blue = [];
+  if (jp.blueStairs) {
+    for (const [angle,dir] of [[61.35,1],[39.85,-1]]) {
+      const c=Math.cos(angle*rad), s=Math.sin(angle*rad);
+      const f={c,s,dir,x:jp.x+85.24*c-1.59*s*dir,z:jp.z+85.24*s+1.59*c*dir};
+      blue.push(f);
+      frames.push(f);
+    }
+  }
+  const top = f => f.dir ? 3 : 2;
+  const tAt = (f,x,z) => ((x-f.x)*f.s - (z-f.z)*f.c)*(f.dir || 1);
+  const qAt = (f,x,z) => (x-f.x)*f.c + (z-f.z)*f.s;
+  const put = (p,f,t,q) => {
+    t *= f.dir || 1;
+    p.x = f.x + f.s*t + f.c*q; p.z = f.z - f.c*t + f.s*q;
+  };
+  const height = (level,f) => level ? (f.dir ? 3.65 : rise)*level : .176;
+  const inBlue = (x,z) => blue.find(f => Math.abs(x-f.x)<12 && Math.abs(z-f.z)<12);
+  const near = (x,z) => (x > -7 && x < 50 && z > -157 && z < -66) || inBlue(x,z);
   const lane = q => Math.abs(q) >= .38 && Math.abs(q) <= 1.05;
   // The columns are in the curved parapet. Allow for their radius and the walker.
   const clearRadius = 1.05;
@@ -53,6 +70,12 @@ export function createJPFloors(jp) {
   }
   // Radius limits include body clearance. Bridge ends narrow between the posts.
   function onDeck(x,z,level) {
+    const tower=inBlue(x,z);
+    if (tower) {
+      const t=tAt(tower,x,z), q=qAt(tower,x,z);
+      if (Math.abs(q)>3.08 || t < -1.08) return false;
+      return t <= -.32 || (t <= 0 && lane(q) && (q>0 || level<3));
+    }
     const dx = x-jp.x, dz = z-jp.z, r = Math.hypot(dx,dz);
     const a = Math.atan2(-dz,-dx) / rad + 180;
     if (a < 122.36 || a > 183.64) return false;
@@ -71,26 +94,26 @@ export function createJPFloors(jp) {
   function jump(p, to) {
     const f = closest(p.x,p.z);
     level = to; flight = null;
-    put(p,f,-1.56, to === 2 ? .774 : -.774);
-    return Math.atan2(-f.s,f.c);
+    put(p,f,f.dir ? -.82 : -1.56, to === top(f) ? .774 : -.774);
+    return Math.atan2(-f.s*(f.dir || 1),f.c*(f.dir || 1));
   }
   function floor(p) {
-    if (!flight) return height(level);
+    if (!flight) return height(level,closest(p.x,p.z));
     const t = Math.min(run, Math.max(0,tAt(flight,p.x,p.z)));
     const distance = qAt(flight,p.x,p.z) < 0 ? t : 2*run-t;
-    return height(level) + distance/(2*run)*(height(level+1)-height(level));
+    return height(level,flight) + distance/(2*run)*(height(level+1,flight)-height(level,flight));
   }
   // Reopen only valid deck and flight positions on reload or context restoration.
   function restore(p, tag) {
     reset();
     if (!near(p.x,p.z)) return false;
-    if (tag === 'd1' || tag === 'd2') {
+    if (tag === 'd1' || tag === 'd2' || (tag === 'd3' && inBlue(p.x,p.z))) {
       const to = Number(tag[1]);
       if (!onDeck(p.x,p.z,to)) return false;
       level = to;
       return true;
     }
-    if (tag !== 's0' && tag !== 's1') return false;
+    if (tag !== 's0' && tag !== 's1' && !(tag === 's2' && inBlue(p.x,p.z))) return false;
     const f = closest(p.x,p.z), t = tAt(f,p.x,p.z), q = qAt(f,p.x,p.z);
     const landing = t >= run && Math.hypot(t-run,q) <= clearRadius + .0001;
     if (!(t >= 0 && t <= run && lane(q)) && !landing) return false;
@@ -121,7 +144,7 @@ export function createJPFloors(jp) {
         flight = null;
       }
       put(p,f,t,q);
-    } else if (oldT <= 0 && t > 0 && lane(q) && (q < 0 ? level < 2 : level > 0)) {
+    } else if (oldT <= 0 && t > 0 && lane(q) && (q < 0 ? level < top(f) : level > 0)) {
       if (q > 0) level--;
       flight = f;
       put(p,f,t,q);
@@ -146,6 +169,12 @@ export function createJPFloors(jp) {
   }
   return {
     reset, jump, floor, restore,
+    atBlue(p) {
+      const tower=inBlue(p.x,p.z);
+      if (!tower) return false;
+      const t=tAt(tower,p.x,p.z);
+      return t>=-5.4 && t<11 && Math.abs(qAt(tower,p.x,p.z))<4.55;
+    },
     get elevated() { return !!flight || level !== 0; },
     get tag() { return flight ? 's'+level : level ? 'd'+level : ''; },
     get level() { return level; },
@@ -161,8 +190,8 @@ export function createJPFloors(jp) {
 
 export function createWalkController({
   THREE, camera, controls, canvas, anchors,
-  wake, closeSheets, pauseTour, stopRide, clearRoute,
-  resetTilt, flyTo, toast, getStr, reduceMotion, getSolids,
+  wake, closeSheets, pauseTour, stopRide, clearRoute, restoreJourney, savePreview, canReturn,
+  resetTilt, flyTo, toast, getStr, translate, reduceMotion, getSolids,
 }) {
   const EYE_H = 1.75;
   const WALK_SPEED = 5.8;
@@ -204,7 +233,7 @@ export function createWalkController({
       }
     }
     yaw = floors.jump(pos,i);
-    pitch = i === 2 ? -.49 : .12;
+    pitch = i === (floors.atBlue(pos) ? 3 : 2) ? -.49 : .12;
     if (!i) place(pos.x,pos.z,0);
     else baseGroundY = floors.floor(pos);
   }
@@ -215,16 +244,19 @@ export function createWalkController({
   let displayed = '';
   function updateLevels(force = false) {
     if (!levels || !floors) return;
-    const show = active && (floors.elevated || anchors.jp.contains(pos));
-    const state = show ? floors.tag || 'd0' : '';
+    const blue = floors.atBlue(pos), name = blue ? 'JTMK' : 'JP';
+    const show = active && (floors.elevated || blue || anchors.jp.contains(pos));
+    const state = show ? name + (floors.tag || 'd0') : '';
     if (!force && displayed === state) return;
     displayed = state;
     levels.hidden = !show;
     if (!show) return;
     const L = getStr();
-    levels.ariaLabel = L.jpFloors[0];
-    levels.querySelector('span').textContent = floors.onStairs ? L.jpFloors[1] : 'JP';
+    levels.dataset.building = name;
+    levels.ariaLabel = L.jpFloors[0].replace('JP',name);
+    levels.querySelector('span').textContent = floors.onStairs ? L.jpFloors[1] : name;
     levels.querySelectorAll('button').forEach((b,i) => {
+      b.hidden = !blue && i === 3;
       b.textContent = L.jpFloors[i+2];
       b.setAttribute('aria-pressed', String(!floors.onStairs && i === floors.level));
       b.classList.toggle('between', floors.onStairs && (i === floors.level || i === floors.level+1));
@@ -232,11 +264,11 @@ export function createWalkController({
   }
   if (floors && levels) levels.querySelectorAll('button').forEach((btn,i) => {
     btn.onclick = () => {
-      if (!active || levels.hidden) return;
+      if (!active || levels.hidden || btn.hidden) return;
       gotoDeck(i);
       vel.set(0,0,0);
       bobPhase = 0;
-      highlightSpot('jp');
+      highlightSpot(floors.atBlue(pos) ? 'jtmk' : 'jp');
       syncCamera();
       wake();
     };
@@ -290,7 +322,153 @@ export function createWalkController({
     });
   }
 
+  // Preview follows the same graph vertices as the directions. It still uses
+  // the normal collision solver. Stop rather than pulling through an obstacle.
+  const play=document.getElementById('passagePlay');
+  const panel=document.getElementById('passagePanel'),seek=document.getElementById('passageSeek');
+  const speedBtn=document.getElementById('passageSpeed'),turnBtn=document.getElementById('passageTurn');
+  const nextMark=document.getElementById('passageNext'),remaining=document.getElementById('passageLeft');
+  let guide=null;
+  function stopGuide(){
+    if(!guide)return;
+    savePreview(guide.distance/guide.total,guide.dir,guide.speed);
+    guide=null;panel.hidden=play.hidden=true;vel.set(0,0,0);
+    document.body.classList.remove('corridor-preview');
+  }
+  function guideLabel(force=true){
+    const g=guide;
+    if(!g)return;
+    const left=Math.round(g.dir>0?g.total-g.distance:g.distance);
+    // The range always runs from the current origin to the current destination.
+    if(!force&&g.last===left)return;
+    g.last=left;
+    seek.value=String(Math.round(1000*(g.dir>0?g.distance/g.total:1-g.distance/g.total)));
+    let i=g.dir>0?0:g.arc.length-1;
+    while(i>=0&&i<g.arc.length && (!g.marks[i]||(g.arc[i]-g.distance)*g.dir<=1))i+=g.dir;
+    const dest=g.dir>0?g.to:g.from;
+    const shortDest=dest.startsWith('JP /')?'JP':/JTMK/i.test(dest)?'JTMK':dest;
+    const mark=g.marks[i];
+    nextMark.textContent=mark?translate(mark)+' · '+Math.max(1,Math.round(Math.abs(g.arc[i]-g.distance)))+'\u00a0m':translate('接近 {0}',shortDest);
+    remaining.textContent=shortDest+' · '+left+'\u00a0m';
+    seek.setAttribute('aria-valuetext',dest+' · '+left+' m');
+    if(force){
+      seek.ariaLabel=translate('漫游进度');
+      play.textContent=g.paused?'▶ '+translate('继续漫游'):'Ⅱ '+translate('暂停漫游');
+      speedBtn.textContent=g.speed+'×';
+      speedBtn.ariaLabel=translate('漫游速度')+' '+speedBtn.textContent;
+      turnBtn.ariaLabel=turnBtn.title=translate('掉头');
+      turnBtn.setAttribute('aria-pressed',String(g.dir<0));
+    }
+  }
+  function pauseGuide(paused){
+    if(!guide)return;
+    guide.paused=paused;vel.set(0,0,0);guideLabel();wake();
+  }
+  play.onclick=()=>{if(guide)pauseGuide(!guide.paused)};
+  speedBtn.onclick=()=>{
+    if(!guide)return;
+    guide.speed=guide.speed>=2?1:guide.speed+.5;
+    guideLabel();wake();
+  };
+  function alignGuide(){
+    const g=guide;
+    const s=g.distance;
+    targetAt(s,rightVec);
+    place(rightVec.x,rightVec.z,0);
+    targetAt(s+g.dir*4,fwdVec);
+    if(Math.abs(fwdVec.x-pos.x)+Math.abs(fwdVec.z-pos.z)<.1){
+      targetAt(s-g.dir*4,fwdVec);
+      yaw=Math.atan2(fwdVec.x-pos.x,fwdVec.z-pos.z);
+    }else yaw=Math.atan2(pos.x-fwdVec.x,pos.z-fwdVec.z);
+    if(!reduceMotion()&&Math.min(s,g.total-s)>0)yaw+=glanceAt(g,s);
+    pitch=-.055;vel.set(0,0,0);syncCamera(0);
+    guideLabel();wake();
+  }
+  turnBtn.onclick=()=>{
+    if(!guide)return;
+    guide.dir*=-1;
+    alignGuide();
+  };
+  seek.oninput=()=>{
+    if(!guide)return;
+    const f=Number(seek.value)/1000;
+    guide.distance=guide.total*(guide.dir>0?f:1-f);
+    guide.paused=true;
+    alignGuide();
+  };
+  function preview(coords,to,marks,from,resume){
+    if(coords.length<2)return;
+    const points=coords.map(([x,y])=>({x,z:-y}));
+    const arc=[0];
+    for(let i=1;i<points.length;i++)arc.push(arc[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z));
+    const a=points[0], b=points[1];
+    enter('',{...a,yaw:Math.atan2(a.x-b.x,a.z-b.z),pitch:-.055},true);
+    const total=arc.at(-1);
+    guide={points,arc,total,to,from,marks,paused:false,distance:(resume?.f||0)*total,
+      sign:arc[marks.indexOf('Cyber Library 红牌')],blue:arc[marks.indexOf('蓝色楼梯')],
+      eastWest:Math.sign(a.x-b.x),dir:resume?.dir||1,speed:resume?.speed||1};
+    document.body.classList.add('corridor-preview');
+    panel.hidden=play.hidden=false;
+    alignGuide();
+    if(!resume&&guide.blue>0&&guide.eastWest===1&&!reduceMotion()){yaw-=.38;syncCamera(0)}
+  }
+  function targetAt(s,out){
+    const {points,arc,total}=guide;
+    s=clamp(s,0,total);
+    let i=1;while(i<arc.length-1&&arc[i]<s)i++;
+    const a=points[i-1],b=points[i],f=(s-arc[i-1])/Math.max(.001,arc[i]-arc[i-1]);
+    out.set(a.x+(b.x-a.x)*f,0,a.z+(b.z-a.z)*f);
+  }
+  function glanceAt(g,s){
+    const toward=g.eastWest*g.dir;
+    const blue=g.blue==null?0:.48*Math.exp(-(((s-g.blue+8.7*g.dir)/6.7)**2));
+    const sign=g.sign==null?0:.29*Math.exp(-(((s-g.sign+2*g.dir)/3.7)**2));
+    return toward*(sign-blue);
+  }
+  function guideStep(dt,sprinting){
+    if(guide.paused)return;
+    const g=guide;
+    const speed=sprinting?4.5:2.25*g.speed;
+    const next=clamp(g.distance+dt*speed*g.dir,0,g.total);
+    targetAt(next,rightVec);
+    targetAt(next+5.2*g.dir,fwdVec);
+    const dx=rightVec.x-pos.x,dz=rightVec.z-pos.z;
+    if(Math.hypot(dx,dz)>.34){stopGuide();toast(translate('请用方向键或摇杆继续。'));return}
+    world.move(pos,dx,dz);
+    if((g.dir>0?g.total-next:next)>1.2){
+      // Pan gently towards each landmark while the route stays centred.
+      const glance=reduceMotion()?0:glanceAt(g,next);
+      const angle=Math.atan2(pos.x-fwdVec.x,pos.z-fwdVec.z)+glance-yaw;
+      yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-5.5*dt));
+    }
+    pitch+=(-.055-pitch)*(1-Math.exp(-4*dt));
+    g.distance=next;guideLabel(false);wake();
+    if(g.dir>0?next>=g.total:next<=0){
+      stopGuide();toast(translate('到达 {0} 附近',g.dir>0?g.to:g.from));
+    }
+  }
+
+  // At a route end the centre of a building may be behind glass or a
+  // column. Prefer that bearing, then look down the nearest open aisle.
+  // Probe the collision grid once, without moving the arrival position.
+  function arrivalYaw(desired){
+    if(!world)return desired;
+    const reach=a=>{
+      const dx=-Math.sin(a),dz=-Math.cos(a);
+      for(let i=1;i<=36;i++)if(world.contact(pos.x+dx*i*.2,pos.z+dz*i*.2).depth>.008)return i*.2;
+      return 7.4;
+    };
+    if(reach(desired)>4)return desired;
+    let best=-Infinity,angle=desired;
+    for(let j=-15;j<=16;j++){
+      const a=desired+j*Math.PI/16;
+      const score=reach(a)+.25*(reach(a-.22)+reach(a+.22))-.31*Math.abs(j);
+      if(score>best){best=score;angle=a}
+    }
+    return angle;
+  }
   function teleport(spotId, customPose = null) {
+    stopGuide();
     const upper = floors && !customPose && (spotId === 'jp2' || spotId === 'jp3');
     if (upper) {
       place(spots.jp.x, spots.jp.z, 0);
@@ -299,7 +477,7 @@ export function createWalkController({
     } else {
       const sp = customPose || spots[spotId] || spots.gate;
       place(sp.x, sp.z, sp.y || 0, sp.deck);
-      yaw = sp.yaw ?? 0;
+      yaw = sp.arrival?arrivalYaw(sp.yaw):sp.yaw ?? 0;
       pitch = clamp(sp.pitch ?? 0.03, -0.68, 0.92);
     }
     vel.set(0, 0, 0);
@@ -327,12 +505,14 @@ export function createWalkController({
       camera.updateProjectionMatrix();
     }
     teleport(spotId, customPose);
+    updateExitLabel();
     lastT = performance.now();
     if (!silent && toast) toast(getStr().walkEnterToast);
   }
 
   function exit(flyOut = true) {
     if (!active) return;
+    stopGuide();
     active = false;
     floors?.reset(); updateLevels();
     releaseInput();
@@ -347,6 +527,7 @@ export function createWalkController({
     camera.updateProjectionMatrix();
     controls.enabled = true;
     const center = new THREE.Vector3(pos.x, 2, pos.z);
+    if(restoreJourney(flyOut)){wake();return}
     if (flyOut) {
       flyTo(center, 74, { polar: 1.08, azim: yaw, dur: 820 });
     } else {
@@ -358,6 +539,7 @@ export function createWalkController({
 
   function teleportXZ(x, z) {
     if (!active) return;
+    stopGuide();
     place(x, z, 0);
     vel.set(0, 0, 0);
     highlightSpot('');
@@ -376,6 +558,8 @@ export function createWalkController({
       - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - pad.left;
 
     const sprinting = sprintToggle || keys.has('ShiftLeft') || keys.has('ShiftRight');
+    if(guide&&(inFwd||inStrafe||!world||floors?.elevated))stopGuide();
+    if(guide)guideStep(dt,sprinting);
     const spd = floors?.onStairs ? (sprinting ? 3.1 : 2.05) : floors?.elevated ? (sprinting ? 5.3 : 3.45) : sprinting ? SPRINT_SPEED : WALK_SPEED;
 
     fwdVec.set(-Math.sin(yaw), 0, -Math.cos(yaw));
@@ -420,11 +604,15 @@ export function createWalkController({
     return true;
   }
 
+  function updateExitLabel(){
+    const button=document.getElementById('walkExitBtn');
+    if(button)button.textContent=canReturn()?translate('返回路线'):getStr().walkExit;
+  }
   function refreshUI() {
     updateLevels(true);
+    guideLabel();
     const L = getStr();
-    const exitBtn = document.getElementById('walkExitBtn');
-    if (exitBtn) exitBtn.textContent = L.walkExit;
+    updateExitLabel();
     const hint = document.getElementById('walkHint');
     if (hint) hint.textContent = matchMedia('(max-width:899px),(pointer:coarse)').matches ? L.walkHintMobile : L.walkHint;
     const spBtn = document.getElementById('walkSprintBtn');
@@ -452,6 +640,7 @@ export function createWalkController({
     stick?.removeAttribute('style');
   }
   function releaseInput() {
+    pauseGuide(true);
     keys.clear();
     drag = null;
     letGo();
@@ -486,7 +675,7 @@ export function createWalkController({
   // Keyboard movement (only while Walk Mode is active & no input focused)
   window.addEventListener('keydown', (e) => {
     if (!active || e.defaultPrevented || document.body.classList.contains('sheet-open')) return;
-    if (e.target.matches('input,select,textarea')) return;
+    if (e.key!=='Escape' && e.target.matches?.('input,select,textarea')) return;
     if (e.key === 'Escape') { e.preventDefault(); exit(true); return; }
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
       keys.add(e.code);
@@ -509,6 +698,7 @@ export function createWalkController({
     const dy = e.clientY - drag.y;
     drag.x = e.clientX;
     drag.y = e.clientY;
+    if(dx||dy)pauseGuide(true);
     yaw -= dx * 0.0042;
     pitch = clamp(pitch - dy * 0.0034, -0.68, 0.92);
     syncCamera(0);
@@ -542,7 +732,8 @@ export function createWalkController({
 
   return {
     get active() { return active; },
-    get moving() { return keys.size>0 || !!thumb || pad.fwd || pad.back || pad.right || pad.left || vel.lengthSq()>.001; },
+    get previewing() { return !!guide; },
+    get moving() { return !!(guide&&!guide.paused) || keys.size>0 || !!thumb || pad.fwd || pad.back || pad.right || pad.left || vel.lengthSq()>.001; },
     get yaw() { return yaw; },
     get pitch() { return pitch; },
     get pos() { return pos; },
@@ -550,6 +741,7 @@ export function createWalkController({
     get world() { return world; },
     prepare,
     enter,
+    preview,
     exit,
     releaseInput,
     teleport,
@@ -666,7 +858,7 @@ export function createWalkers({ THREE, rounds, models, count, colours, near, far
     // The highest path is well below this. Skip culling and animation high
     // above campus, even when the user keeps dragging the map.
     if(c.y > far+25){group.children.forEach(o=>o.visible=false);return}
-    const dayShare=hour<7 ? .48:hour<10 ? 1:hour<12 ? .8:hour<14 ? 1:hour<17 ? .83:hour<19 ? .68:hour<21 ? .38:.20;
+    const dayShare=hour<6 ? .08:hour<7 ? .48:hour<10 ? 1:hour<12 ? .8:hour<14 ? 1:hour<17 ? .83:hour<19 ? .68:hour<21 ? .38:.20;
     const density=dayShare*(raining?.58:1);
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const n = [[0, 0, 0], [0, 0, 0]]; let spot = 0;

@@ -168,8 +168,14 @@ export function compactGeometry(geo, THREE) {
   if (N && N.array instanceof Float32Array && N.itemSize === 3) {
     const s = N.array, d = new Int16Array(N.count * 4);
     for (let i = 0, j = 0; i < s.length; i += 3, j += 4) {
-      const l = 32767 / (Math.hypot(s[i], s[i + 1], s[i + 2]) || 1);
-      d[j] = Math.round(s[i] * l); d[j + 1] = Math.round(s[i + 1] * l); d[j + 2] = Math.round(s[i + 2] * l);
+      const x=s[i], y=s[i+1], z=s[i+2];
+      // Flat faces repeat a normal at consecutive corners. Copy its exact
+      // quantised result without another square root and three roundings.
+      if(i && x===s[i-3] && y===s[i-2] && z===s[i-1]){
+        d[j]=d[j-4];d[j+1]=d[j-3];d[j+2]=d[j-2];continue;
+      }
+      const l = 32767 / (Math.sqrt(x*x+y*y+z*z) || 1);
+      d[j] = Math.round(x * l); d[j + 1] = Math.round(y * l); d[j + 2] = Math.round(z * l);
     }
     list[names.indexOf('normal')] = new THREE.BufferAttribute(d, 4, true);
   }
@@ -177,20 +183,22 @@ export function compactGeometry(geo, THREE) {
   // each corner as whole 32-bit words (attributes of another width stay as they are: no sharing then)
   const words = list.map((a) => (a.array.byteOffset % 4 || a.array.byteLength % 4 || a.array.byteLength / n % 4 ? null
     : new Int32Array(a.array.buffer, a.array.byteOffset, a.array.byteLength / 4)));
-  if (n > 3 && words.every(Boolean)) {
+  // An indexed mesh using fewer than two index references per vertex
+  // may still have duplicated seams. Dense indexed models already share corners.
+  if (n > 3 && (!old || old.length < n*2) && words.every(Boolean)) {
     const W = words.map((w) => w.length / n), K = W.length;
-    const size = 1 << Math.ceil(Math.log2(n * 1.7)), table = new Int32Array(size).fill(-1), first = new Uint32Array(n), remap = new Uint32Array(n);
+    const size = 1 << Math.ceil(Math.log2(n * 1.7)), table = new Int32Array(size), first = new Uint32Array(n), remap = new Uint32Array(n);
     let m = 0;
     for (let i = 0; i < n; i++) {
       let h = 0;
       for (let k = 0; k < K; k++) { const w = words[k], s = W[k]; for (let c = i * s, e = c + s; c < e; c++) { h = Math.imul(h ^ w[c], 0x9E3779B1); h ^= h >>> 15; } }
       let at = h & (size - 1), v;
-      search: while ((v = table[at]) >= 0) {
+      search: while ((v = table[at]-1) >= 0) {
         const f = first[v];
         for (let k = 0; k < K; k++) { const w = words[k], s = W[k]; for (let c = 0; c < s; c++) if (w[i * s + c] !== w[f * s + c]) { at = (at + 1) & (size - 1); continue search; } }
         break;
       }
-      if (v < 0) { v = m; table[at] = m; first[m++] = i; }
+      if (v < 0) { v = m; table[at] = m+1; first[m++] = i; }
       remap[i] = v;
     }
     if (m < n * 0.9) {

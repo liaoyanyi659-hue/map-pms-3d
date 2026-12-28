@@ -126,6 +126,52 @@ export function placeRingProps(S, buf) {
 // east: the ground floor between the east wings and in the court of JTMK comes from Blender (EAST_Court in data/hep.glb),
 // so the closed links between the wings (link: 1) are left out here
 export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east = false, jp = false, levels = false }) {
+  // Detach before the HEP-local transform and picking setup. The two
+  // Blender batches use the teaching ring origin, as the JP courts do.
+  const model = root.userData.v16Hep;
+  const passage = model?.getObjectByName('PMS_Passage');
+  const plaque = model?.getObjectByName('Cyber_marker');
+  if (passage) {
+    passage.position.set(RING.x, 0, RING.z);
+    const m = passage.material;
+    // Both additions are opaque, closed solids. Match the existing RGB
+    // courtyard and painted sign programs instead of two new RGBA variants.
+    m.side=THREE.FrontSide;
+    const colour=passage.geometry.attributes.color;
+    if(colour?.itemSize===4 && colour.normalized && colour.array instanceof Uint16Array){
+      const rgb=new Uint16Array(colour.count*3);
+      for(let i=0,j=0;i<colour.array.length;i+=4){
+        rgb[j++]=colour.array[i];rgb[j++]=colour.array[i+1];rgb[j++]=colour.array[i+2];
+      }
+      passage.geometry.setAttribute('color',new THREE.BufferAttribute(rgb,3,true));
+    }
+    m.roughness = .89;
+    // A restrained warm fill under the galleries, without extra point lights.
+    m.emissive.set(0xffdfbf);
+    m.emissiveIntensity=0;
+    Object.assign(m.userData,{v16Night:'room',v16Day:0,v16Lit:.016});
+    // The new packed UV stream shares the JP gallery shader. A cached
+    // V25 mesh without UVs can still draw with plain vertex colours.
+    patch(m, { kind: K.GENERIC, s: 'render', lit: passage.geometry.attributes.uv ? 4 : 0 });
+    root.add(passage);
+    if (plaque) {
+      plaque.position.copy(passage.position);
+      const sign = plaque.material;
+      sign.side=THREE.FrontSide;
+      plaque.geometry.deleteAttribute('color');
+      sign.vertexColors=false;
+      sign.map = makeCanvasTex(160, 512, (g,w,h)=>{
+        g.fillStyle='#99362e'; g.fillRect(0,0,w,h);
+        g.translate(0,h); g.rotate(-Math.PI/2);
+        g.textAlign='center'; g.fillStyle='#fff5e2';
+        g.font='bold 33px Arial'; g.fillText('PERPUSTAKAAN SIBER',h/2,76,460);
+        g.font='27px Georgia'; g.fillText('Cyber Library',h/2,116);
+      });
+      sign.map.flipY=false;
+      patch(sign,{kind:K.GENERIC});
+      root.add(plaque);
+    }
+  }
   const wallMat = {};
   for (const k of KEYS) root.getObjectByName(k).traverse((o) => {
     if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) wallMat[k] ??= m;
@@ -145,15 +191,15 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
 
   const node = {};
   for (const k of KEYS) {
-    const kit = makeKit(makeBatch(), M, wallMat[k], k === HEP ? hepRoof : ringRoof);
+    const kit = makeKit(makeBatch(), M, wallMat[k], k === HEP ? hepRoof : ringRoof, k === HEP);
     if (k === HEP && root.userData.v16Hep) { placeHepModel(root, root.userData.v16Hep, patch, K, M, addGlowPool); continue; }
     if (k === HEP) {
       O = HEP_MID;
       buildWing(kit, HEP_WING);
-      for (const [a, r, dir] of [[86, 24.6, 1], [48, 24.6, 1], [150, 16.8, -1], [75, 16.8, -1]]) kit.door(at(a, r), [dir * Math.cos(a * RAD), dir * Math.sin(a * RAD)]);
+      for (const [a, r, dir] of [[48, 24.6, 1], [150, 16.8, -1], [75, 16.8, -1]]) kit.door(at(a, r), [dir * Math.cos(a * RAD), dir * Math.sin(a * RAD)]);
       O = RING;
     }
-    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w, k === JP && w.r0 < 106 && jp, levels);
+    for (const w of WINGS) if (w.k === k && !(east && w.link)) buildWing(kit, w, k === JP && w.r0 < 106 && jp, levels, !!passage);
     if (k === LIB) buildLibrary(kit, LIBRARY);
     if (k === LIB) buildYards(kit);
     if (k === JP) buildJPNorthEnd(kit, M, louvre, makeCanvasTex, patch, K);
@@ -185,7 +231,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   // no plinth where one walk runs into another or a route passes between two posts
   const near = (x, z, [p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - p[0] - t * dx, z - p[1] - t * dz); };
   const ways = [[[50.5, -198.44], [54.27, -201.64]], [[35.3, -183.2], [29.2, -173.8]], [[161.8, -220.6], [157, -211.3]], [[84.8, -23.1], [89.9, -23.1]], [[90.4, -26.6], [100.7, -27.6]]];
-  for (const w of WALKS) { const [p, q, o] = w; seg(p, q, { ...o, free: (x, z) => WALKS.every((k) => k === w || near(x, z, k) > 0.9) && ways.every((k) => near(x, z, k) > 0.7) }); }
+  for (const w of WALKS) { const [p, q, o] = w; seg(p, q, { ...o, free: (x, z) => WALKS.every((k) => k === w || near(x, z, k) > 0.9) && ways.every((k) => near(x, z, k) > 0.7) && Math.hypot(x - 43.1, z + 71.05) > 2.45 }); }
   root.add(walks);
   laneBanks(root, M, patch, K, makeBatch());
 
@@ -246,7 +292,9 @@ function placeHepModel(root, model, patch, K, M, addGlowPool) {
     } else {
       if (n === 'HEP_Terracotta') m.color.set(0xbe8169);                     // as on the other blocks: faded (site photos)
       if (n === 'HEP_Glass') { m.emissive.set(0xffcf87); m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }
-      const room = { HEP_Ceil: [0.2, 0.15], HEP_Inner: [0.12, 0.07], HEP_Blue: [0.12, 0.1], HEP_Hall: [0.1, 0.04], HEP_Lamp: [0.45, 1.7] }[n];   // under the roof: a little light of their own, see roomMat
+      const room = { HEP_Ceil: [0.2, 0.11], HEP_Inner: [0.12, 0.082], HEP_Blue: [0.12, 0.074], HEP_Hall: [0.1, 0.054], HEP_Lamp: [0.45, 1.42] }[n];   // under the roof: a little light of their own, see roomMat
+      if (n==='HEP_Glass') m.roughness=.28;
+      if (n==='HEP_Hall') m.roughness=.52;
       if (room) { m.emissive.copy(m.color).multiply(new THREE.Color(0xfff0dc)); m.emissiveIntensity = room[0]; Object.assign(m.userData, { v16Night: 'room', v16Day: room[0], v16Lit: room[1] }); }
       patch(m, { kind: K.GENERIC, p: /^HEP_(Terracotta|Cream|White)$/.test(n) ? [-0.026, 0, 0, 0] : undefined, s: /Floor/.test(n) ? 'screed' : n === 'HEP_Hall' ? 'tiles' : /Rail|Steel|Frame|AC|Post/.test(n) ? 'worn' : /Cream|White|Terracotta|Inner|Ceil|Blue/.test(n) ? 'paint' : undefined });
     }
@@ -329,7 +377,7 @@ function laneBanks(root, M, patch, K, B) {
   root.add(g);
 }
 
-export function makeKit(B, M, wallMat, ringRoof) {
+export function makeKit(B, M, wallMat, ringRoof, hepHall = false) {
   const soup = new Map();
   const A = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
   // four corners [x, y, z] in order, turned so that they face `out`; ns = own normals (curved roofs)
@@ -416,6 +464,12 @@ export function makeKit(B, M, wallMat, ringRoof) {
         const P = (s, y) => [g.p[0] + (g.q[0] - g.p[0]) * s / g.d, y, g.p[1] + (g.q[1] - g.p[1]) * s / g.d], U = (s) => g.ua + (g.ub - g.ua) * s / g.d;
         const put = (a, b, f0, f1, win) => quad(wallMat, [P(a, f0 * sh), P(b, f0 * sh), P(b, f1 * sh), P(a, f1 * sh)], g.out,
           win ? [[U(a), g.V - f0], [U(b), g.V - f0], [U(b), g.V - f1], [U(a), g.V - f1]] : [[0, 1 - f0], [0, 1 - f0], [0, 1 - f1], [0, 1 - f1]]);
+        // In the older HEP mesh keep the passage between 967 and 968
+        // open, including the ground-floor door and the facing gallery.
+        if (hepHall && g.p[1]>-134 && g.p[1]<-123 && Math.abs((g.p[0]+g.q[0])/2-84.9)<1.96) {
+          put(0,g.d,1,fl,g.win);
+          continue;
+        }
         if (openGround) {
           // The first gallery above the JP mural now has Blender frames and doors.
           if (muralWindows) put(0, g.d, 1, 2, false);
@@ -430,7 +484,7 @@ export function makeKit(B, M, wallMat, ringRoof) {
         for (let b = b0; b <= b1; b++) put(Math.max(0, b * bay - g.s), Math.min(g.d, (b + 1) * bay - g.s), 0, 1, !cut(b));
       }
       for (const [s, y, x, z, ry] of ribsAt) {                                      // an upright in the middle of a door stands on its canopy
-        const y0 = Math.max(openGround ? sh : 0, ...at.map(([d, half, topY]) => (Math.abs(d - s) < half - 0.2 ? topY : 0)));
+        const y0 = Math.max(openGround || hepHall && z>-134 && z<-123 && Math.abs(x-84.9)<1.36 ? sh : 0, ...at.map(([d, half, topY]) => (Math.abs(d - s) < half - 0.2 ? topY : 0)));
         if (y > y0) B.box(M.whiteWall, ribs ? 0.32 : 0.42, y - y0, ribs ? 0.24 : 0.16, x, (y + y0) / 2, z, 0, ry);
       }
     });
@@ -516,21 +570,25 @@ function heightOf(w) {
   return (a, r) => h + w.rise * (1 - Math.abs(a - am) / (am - w.a0));
 }
 
-function buildWing(kit, w, jpCourt = false, levels = false) {
+function buildWing(kit, w, jpCourt = false, levels = false, passage = false) {
+  const storefront = passage && w.k === KOI && w.r0 === 88;
   const { M, B } = kit, H = heightOf(w), h = w.fl * w.sh;
   const top = (x, z) => H((Math.atan2(z - O.z, x - O.x) / RAD + 360) % 360, Math.hypot(x - O.x, z - O.z));
   const ri = w.inn === 'gal' ? w.r0 + GAL : w.r0, ro = w.out === 'gal' ? w.r1 - GAL : w.r1;
-  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : w.slim ? 'slim' : 'win', w.inn === 'gal' ? GAL : 0, w.inn === 'win', jpCourt && w.inn === 'gal', jpCourt?.jpMuralWindows && w.r0 === 91);
+  if (w.inn) kit.wall(arc(w.a0, w.a1, ri), -1, top, w.fl, w.sh, w.inn === 'blank' ? 'blank' : w.slim ? 'slim' : 'win', w.inn === 'gal' ? GAL : 0, w.inn === 'win', storefront || jpCourt && w.inn === 'gal', jpCourt?.jpMuralWindows && w.r0 === 91);
   if (w.out) kit.wall(arc(w.a0, w.a1, ro), 1, top, w.fl, w.sh, w.out === 'blank' ? 'blank' : 'win', w.out === 'gal' ? GAL : 0, w.out === 'win', jpCourt && w.out === 'gal');
   const cut = [ri, ...(w.roof === 'duo' ? [(w.r0 + w.r1) / 2] : []), ro];
   // The video shows open stairs, not closed rooms across the JP courts.
   // Keep the satellite roof outlines and the ends of the longer cross wings.
-  if (jpCourt && w.r0 === 77.7) {
+  if ((jpCourt || w.k === JP && w.a0 === 122) && w.r0 === 77.7) {
     const tail = [93.19, ...cut.filter(r => r > 93.2)];
     cut.splice(0, cut.length, ...tail);
   }
-  if (w.s0 && cut.length > 1) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.slim ? 'end' : w.s0);
-  if (w.s1 && cut.length > 1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1);
+  // The videos show through passages under these cross-wings. Retain
+  // the upper floors and the satellite footprints, including in fallback.
+  const through = w.k === LIB || w.k === KOI && w.r0 === 77.3;
+  if (w.s0 && cut.length > 1) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.slim ? 'end' : w.s0, 0, false, through);
+  if (w.s1 && cut.length > 1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1, 0, false, through);
   if (w.roof === 'flat') {
     const I = arc(w.a0, w.a1, ri), O = I.map((_, i) => at(w.a0 + (w.a1 - w.a0) * i / (I.length - 1), ro));
     for (let i = 1; i < I.length; i++) {
@@ -561,7 +619,7 @@ function buildWing(kit, w, jpCourt = false, levels = false) {
       }
       for (let i = 0; i < E.length; i++) {
         const a = w.a0 + (w.a1 - w.a0) * i / (E.length - 1) + (i ? i === E.length - 1 ? -0.2 : 0 : 0.2), [x, z] = at(a, edge - dir * 0.24);
-        if (w.free || jpCourt) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.galleryBeam, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
+        if (w.free || jpCourt || storefront) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.galleryBeam, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
         else kit.column(x, z, -a * RAD, 0, top(x, z));
       }
       for (const [a, s] of [[w.a0, -1], [w.a1, 1]]) for (let f = 1; f < w.fl; f++) kit.parapet(at(a, back), at(a, edge), [-s * Math.sin(a * RAD), 0, s * Math.cos(a * RAD)], f * w.sh);
@@ -597,20 +655,24 @@ function buildLibrary(kit, { pts, ridge, mid: c, fl, sh, rise }) {
   });
 }
 
-// Paved ground either side of the library: the service lane between it and the Cafe Koi block, and the yard and passage
-// towards JTMK with the outdoor units and the water tanks on the flat roof
+// The 00:46 view from the gallery shows grass in the opening towards Kamsis.
 function buildYards(kit) {
   const { M, B } = kit;
   for (const q of [
     [at(87.2, 64), at(91.3, 64), at(91.3, 80.5), at(87.2, 80.5)],
-    [[86.3, -68.5], [97, -68.7], [97, -60], [86.2, -60]],
+    [[86.3, -68.5], [91.64, -68.45], [91.58, -60], [86.2, -60]],
+    [[91.58, -64.33], [97, -64.16], [97, -60], [91.58, -60]],
     [[86.2, -60], [90, -60], [90.9, -42.3], [86, -42.3]],
     [[86, -42.3], [90.9, -42.3], [94.7, -28.6], [86.4, -24.6]],
+  ]) kit.flat(M.concrete, ...q, 0.128);
+  // Keep the existing estimated outline. Keep the utility covers above the lawn.
+  for (const q of [
+    [[91.64, -68.44], [100, -68.35], [99.94, -64.06], [91.59, -64.33]],
     [at(68.8, 80.7), at(78.8, 80.7), at(78.8, 89.5), at(68.8, 89.5)],
     [at(78.8, 89.5), at(68.8, 89.5), at(68.8, 95.8), [108.8, -60.5]],
     [[108.8, -60.5], at(68.8, 95.8), at(71.6, 98.6), [109.5, -50]],
     [[109.5, -50], at(71.6, 98.6), at(71.6, 115), [106.8, -33]],
-  ]) kit.flat(M.concrete, ...q, 0.128);
+  ]) kit.flat(M.turf, ...q, 0.091);
   for (let i = 0; i < 4; i++) {                                                   // outdoor units against the wall of the flat-roofed part
     const [x, z] = at(65.6 + i * 0.7, 95.2), ry = Math.PI / 2 - 66.7 * RAD, [fx, fz] = at(65.6 + i * 0.7, 94.78);
     B.box(M.concreteDark, 1.05, 0.14, 0.9, x, 0.2, z, 0, ry);

@@ -86,7 +86,7 @@ float pmsShade() {
   float contact = near / (near + 1.1) * (1. - smoothstep(.15, 1.5, pW.y));
   // Contact shading stays local to the ground and fades on vertical faces.
   // The height map is already sampled for the roof and the nearby walls.
-  contact *= (1. + .50 * max(0.,pN.y)) * (1. - .38 * roof);
+  contact *= (1. + .62 * max(0.,pN.y)) * (1. - .38 * roof);
   return min(.85, uShadeOn * (1. - (1. - .87 * side) * (1. - .52 * wide) * (1. - .55 * over) * (1. - .25 * contact)));
 }
 #endif
@@ -108,10 +108,18 @@ uniform sampler2D uMirror; uniform mat4 uMirrorMat; uniform float uMirrorOn;
 
 float pmsH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float pmsH3(vec3 p3) { p3 = fract(p3 * .1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
+#ifdef PMS_GRAIN
+uniform sampler2D uGrain;
+float pmsN(vec2 p) {
+  vec2 f = fract(p);
+  return textureLod(uGrain, (floor(p) + f*f*(3.-2.*f) + .5)/256., 0.).r;
+}
+#else
 float pmsN(vec2 p) {
   vec2 i = floor(p), f = fract(p); vec2 w = f * f * (3. - 2. * f);
   return mix(mix(pmsH(i), pmsH(i + vec2(1, 0)), w.x), mix(pmsH(i + vec2(0, 1)), pmsH(i + vec2(1, 1)), w.x), w.y);
 }
+#endif
 float pmsF(vec2 p) {
 #ifdef PMS_LIGHT_GROUND
   // Keep the two broadest bands. The close-up texture supplies fine grain.
@@ -853,12 +861,15 @@ const surfaceColors = {
     float shallows=1.-smoothstep(.39,.96,body);
     vec3 deep=mix(vec3(.012,.042,.041),vec3(.039,.094,.089),patchTone);
     float shelf=4.*shallows*(1.-shallows);
+    float bankShade=shallows*(.06+.1*patchTone);
+    deep*=1.-bankShade;
     diffuseColor.rgb=mix(deep,vec3(.115,.128,.069)*(.85+.3*patchTone),shallows*.79);
     // The existing shoreline mask softens the edge of the sky reflection.
     diffuseColor.rgb*=1.-.28*shelf;
     diffuseColor.rgb+=vec3(.012,.021,.008)*patchTone*shallows;
     float wave=sin(pW.x*.84+pW.z*1.12+uTime*.64+patchTone*11.);
-    diffuseColor.rgb*=1.+(.035+.04*shallows)*wave;
+    float eddy=sin(pW.x*.44-pW.z*1.31+uTime*.46+patchTone*7.);
+    diffuseColor.rgb*=1.+(.026+.032*shallows)*wave + (.012+.033*shelf)*eddy*wave;
     pRough = .086 + .074 * patchTone + .095 * uWet + .061*shelf;
   } else {
     diffuseColor.rgb *= .85 + .3 * patchTone;
@@ -1139,20 +1150,24 @@ float pPud = 0.;
       // Narrow pool under the tube, softer amber bounce at floor level.
       float cone = 1. / (1.4 + 1.16*lx*lx + .64*ly*ly);
       vec3 bounce = vec3(1.,.71,.42) * (.039 + .054 * facingUp);
-      pEmit += diffuseColor.rgb * uLamp * glow * (bounce + vec3(1.,.86,.67)*.62*cone);
+      pEmit += diffuseColor.rgb * uLamp * glow * (bounce + vec3(1.,.84,.63)*.64*cone);
+      pEmit += vec3(.035,.023,.012)*facingUp*nearJP*glow*uLamp*cone;
     }
     if (abs(pN.y) < .55 && finish < 4.) {
       // Under the gallery and at the foot of each wall, direct sky is occluded.
       float foot = 1.-smoothstep(.06,.52,abs(storey-.12));
       float shade = smoothstep(2.44,3.18,storey);
-      diffuseColor.rgb *= 1.-nearJP*(.32*foot + .265*shade);
+      diffuseColor.rgb *= 1.-nearJP*(.34*foot + .30*shade);
+      // Narrow shadow at the meeting of wall and landing. Reuse the
+      // storey and sheltered light factors, keeping the wall colour.
+      diffuseColor.rgb*=1.-.14*nearJP*(1.-smoothstep(.025,.14,abs(storey-.13)))*(.55+.45*glow);
       // Warm light returned from the adjacent floor onto the wall below the rail.
       pEmit+=diffuseColor.rgb*vec3(1.,.84,.68)*nearJP*(1.-shade)*(.024+.036*uLamp);
     }
     if (finish == 1. && pN.y > .8 && nearJP > 0.) {
       // Hairline expansion joints across the curved slabs and worn edges.
       float line = abs(fract(run / 3.2 + .02) - .5) * 3.2;
-      float joint = (1. - smoothstep(.004, .011 + px, line)) * min(1.,.02/px);
+      float joint = uLit>3.5 ? 0. : (1. - smoothstep(.004, .011 + px, line)) * min(1.,.02/px);
       float mottled = .69*pmsN(pW.xz*.93) + .31*pmsN(pW.xz*5.9);
       float repair = smoothstep(.52,.64,mottled);
       diffuseColor.rgb *= 1. + nearJP * (.087 - .122*repair - .32*joint + .32*(mottled-.5));
@@ -1171,7 +1186,7 @@ float pPud = 0.;
       }
     } else if ((finish == 2. || finish == 3.) && abs(pN.y) < .55 && nearJP > 0.) {
       // Irregular streaks grow from the upper rim of the round landing.
-      float d = finish == 2. ? (pW.y < 3. ? 2.354 : 5.865) - pW.y : .87 - storey;
+      float d = uLit>3.5 ? (pW.y<1.5 ? pW.y-.16 : 3.18-pW.y) : finish == 2. ? (pW.y < 3. ? 2.354 : 5.865) - pW.y : .87 - storey;
       vec2 q = pW.xz + vec2(.013,-.017)*d;
       float wet = .42*pmsN(q*2.7 + floor(pW.y/3.6)*9.) + .35*pmsN(q*12.3) + .23*pmsN(q*37. + d*13.);
       float marks = smoothstep(.44,.73,wet - max(0.,d)*.31);
@@ -1187,6 +1202,14 @@ float pPud = 0.;
       pEmit += vec3(.062,.047,.029)*uLamp*(.32+.68*facingUp);
     } else if (finish == 5.) {
       pEmit += vec3(1.,.80,.54) * uLamp * 1.24;
+    } else if (finish == 6.) {
+      // JTMK and library glazing. Per-bay light weights come from Blender.
+      float viewEdge=1.-abs(dot(normalize(cameraPosition-pW),pN));
+      float transom=smoothstep(1.8,2.3,pW.y);
+      pSmooth=.96;
+      pRough=.22;
+      pEmit+=uFogCol*vec3(.64,.8,.92)*(.032+.118*viewEdge*viewEdge)*(1.-uLamp);
+      pEmit+=vec3(1.,.64,.36)*uWindows*(.004+.166*glow*glow)*(.62+.38*transom);
     }
   } else if (uLit > 1.5) {
     // A soft transition inside the glass from the sill to the window head.
@@ -1194,7 +1217,7 @@ float pPud = 0.;
     float storey = pW.y/3.6;
     float height = pUv.x < -.5 ? smoothstep(.84,2.72,fract(storey)*3.6) : .55;
     float bay = pmsN(pW.xz*.23 + floor(storey)*3.);
-    float lit = (.33+.82*height)*(.34+.99*bay);
+    float lit = (.29+.87*height)*(.32+1.04*bay);
     lit*=.7+.3*smoothstep(.21,.62,bay);
     pEmit += mix(vec3(1.,.62,.32),vec3(1.,.84,.61),bay) * uWindows * pUv.y * .30 * lit;
     if (pUv.x < -.5) {
@@ -1327,7 +1350,7 @@ const COLOR_FINISH = /* glsl */`
         pRough=mix(pRough<0. ? .5:pRough,.13,dropFade*pPud);
       }
       float skim = 1. - clamp(dot(pN,normalize(cameraPosition-pW)),0.,1.);
-      pEmit += uFogCol*vec3(.75,.87,.94)*pPud*(.052+.415*skim*skim);
+      pEmit += uFogCol*vec3(.75,.87,.94)*pPud*(.059+.44*skim*skim);
     }
   #endif
   #if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 6 || PMS_KIND == 20
@@ -1340,6 +1363,8 @@ diffuseColor.rgb *= 1. - .38 * pWetF - .2 * pPud;
 // v13: walls darken a little where they meet the ground (bounce light is blocked there; no SSAO on phones)
 if (abs(pN.y) < .5) {
   float splash=1.-smoothstep(0.,1.26,pW.y);
+  float reveal=(1.-smoothstep(.02,.15,abs(pW.y-.13)))*(1.-pSmooth);
+  diffuseColor.rgb*=1.-.115*reveal;
   diffuseColor.rgb*=1.-splash*vec3(.27,.26,.24)*(1.+.18*uWet);
 #ifdef PMS_SHADE
   pEmit+=diffuseColor.rgb*vec3(.045,.038,.032)*pOcclusion*(1.-uLamp);

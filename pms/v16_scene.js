@@ -652,24 +652,25 @@ function addWalkwayChain(parent, pts, M, opts = {}) {
   }
 }
 
-// round the women's hostels: green shade net beside the main-road walk, wire netting south of the walk that runs east from it (two site photos;
-// how far each runs is an estimate)
+// Women's hostels. Both runs use chain-link on the hostel side. Leave the access near node 304 open.
 function yardFence(g, patch, K) {
   const B = makeBatch(), std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.8, ...o }); patch(m, { kind: K.GENERIC }); return m; }, post = std({ color: 0x39423d }), H = 1.95;
-  const net = std({ color: 0x2c6650, side: THREE.DoubleSide, map: makeCanvasTex(256, 128, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); let k = 3; const r = () => (k = k * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 46; i++) { c.fillStyle = `rgba(${r() < 0.5 ? '0,30,20' : '255,255,255'},${0.05 + r() * 0.13})`; c.fillRect(r() * w, 0, 3 + r() * 15, h); } }) });
   const wire = std({ color: 0x8d9791, side: THREE.DoubleSide, transparent: true, depthWrite: false, map: makeCanvasTex(128, 128, (c, w) => {
     c.clearRect(0, 0, w, w); c.strokeStyle = '#fff'; c.lineWidth = 3; for (let i = -4; i <= 8; i++) { c.beginPath(); c.moveTo(i * w / 4, 0); c.lineTo((i + 4) * w / 4, w); c.moveTo(i * w / 4, 0); c.lineTo((i - 4) * w / 4, w); c.stroke(); }
   }) });
-  for (const t of [net.map, wire.map]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  const run = (mat, [x0, z0], [x1, z1], tile) => {
+  wire.map.wrapS = wire.map.wrapT = THREE.RepeatWrapping;
+  const run = ([x0, z0], [x1, z1], first = 0) => {
     const L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), n = Math.round(L / 2.8);
-    for (let i = 0; i <= n; i++) B.rod(post, [x0 + (x1 - x0) * i / n, 0, z0 + (z1 - z0) * i / n], [x0 + (x1 - x0) * i / n, H + 0.1, z0 + (z1 - z0) * i / n], 0.032, 5);
+    for (let i = first; i <= n; i++) B.rod(post, [x0 + (x1 - x0) * i / n, 0, z0 + (z1 - z0) * i / n], [x0 + (x1 - x0) * i / n, H + 0.1, z0 + (z1 - z0) * i / n], 0.032, 5);
     B.box(post, L, 0.035, 0.035, (x0 + x1) / 2, H + 0.04, (z0 + z1) / 2, 0, ry);
-    const geo = new THREE.PlaneGeometry(L, H - 0.1, mat === net ? n * 2 : 1, 1), p = geo.attributes.position, uv = geo.attributes.uv;
-    for (let i = 0; i < p.count; i++) { uv.setXY(i, p.getX(i) / tile, p.getY(i) / tile); if (mat === net) p.setZ(i, (i % 2) * 0.07); }
-    geo.computeVertexNormals(); B.put(mat, geo, B.at((x0 + x1) / 2, H / 2 + 0.03, (z0 + z1) / 2, 0, ry));
+    const geo = new THREE.PlaneGeometry(L, H - 0.1), p = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / .32, p.getY(i) / .32);
+    B.put(wire, geo, B.at((x0 + x1) / 2, H / 2 + 0.03, (z0 + z1) / 2, 0, ry));
   };
-  run(net, [91.1, 62.6], [89.1, 13.5], 6); run(wire, [91.6, 66.9], [122.6, 64.95], 0.32);
+  const corner = [91.1, 62.6];
+  run([89.1, 13.5], corner);
+  run(corner, [103.05, 61.89], 1);
+  run([106.2, 61.7], [123.4, 60.68]);
   B.flush(g, '', [wire]);
 }
 
@@ -2546,7 +2547,7 @@ function upgradeJP_JTMK_Kamsis(root, M, patch, K) {
   // (the car park beside the women's hostels is in v16_kamsis.js)
 
   // Satellite Photo 10: Complete Kamsis continuous red covered walkway spines (Blok A->B->C->D & Blok 1->2->3->4->Bizz Mall!)
-  addWalkwayChain(det, [[96.5, -125.5], [148.0, -119.5], [198.0, -105.0], [241.0, -87.0]], M, { bright: true, width: 2.35, open: [[152, 119.4], [190, 106.2]] });
+  addWalkwayChain(det, [[96.5, -125.5], [148.0, -119.5], [198.0, -105.0], [243.62, -84.92]], M, { bright: true, width: 2.35, open: [[152, 119.4], [190, 106.2], [230, 92.05], [243.2, 83.97], [244.04, 85.87], [240.53, 87.42]] });
 
   root.add(det);
 }
@@ -3378,6 +3379,7 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   const east = root.userData.v16Hep?.getObjectByName('EAST_Court');                 // garden of the east wings and court of JTMK
   const jp = root.userData.v16Hep?.getObjectByName('JP_Courts');
   const levels = jp?.userData.jpLevels === 3;
+  const blueStairs = !!(east && root.userData.v16Hep?.getObjectByName('PMS_Passage'));
   jp?.removeFromParent();
   east?.removeFromParent();
   buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight, east: !!east, jp: jp?.userData, levels });
@@ -3394,7 +3396,7 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
     const pieces = placeCourt(jp, M, patch, K, makeCanvasTex, RING, 'V18_JP_Court', () => key, light, true);
     root.getObjectByName(key).add(pieces[key]);
     V16_WALK_ANCHORS.jp = {
-      stairs: levels ? { ...RING, axes: [125.5,134.55,142.76,151.45,167.45] } : null,
+      stairs: levels ? { ...RING, blueStairs, axes: [125.5,134.55,142.76,151.45,167.45] } : null,
       x: 16.47, y: .183, z: -121.78, yaw: .925, pitch: .092,
       contains(pos) {
         const x = pos.x - RING.x, z = pos.z - RING.z, r2 = x*x + z*z;
