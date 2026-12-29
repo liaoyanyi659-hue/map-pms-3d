@@ -252,10 +252,10 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
     else if (n === 'Brick') patch(m, { kind: K.PAVING, p: [1, 0.33, 0, 0], a: [0.3, 0.105, 0.08], b: [0.27, 0.25, 0.22], s: 'aggregate' });
     else if (n === 'Chain') {                                                        // wire netting
       m.map = makeCanvasTex(128, 128, (g, w) => {
-        g.clearRect(0, 0, w, w); g.strokeStyle = '#fff'; g.lineWidth = 3.4;
+        g.clearRect(0, 0, w, w); g.strokeStyle = '#fff'; g.lineWidth = 1.6;
         for (let i = -4; i <= 8; i++) { g.beginPath(); g.moveTo(i * w / 4, 0); g.lineTo((i + 4) * w / 4, w); g.moveTo(i * w / 4, 0); g.lineTo((i - 4) * w / 4, w); g.stroke(); }
       });
-      m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; patch(m, { kind: K.GENERIC });
+      m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.anisotropy = 8; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; patch(m, { kind: K.GENERIC });
     } else { if (n === 'Leaf' || n === 'Props') m.side = THREE.DoubleSide; if (n === 'Floor') m.color.set(0xb49d86); patch(m, { kind: K.GENERIC, p: /^(White|Bracket|Props)$/.test(n) ? [-0.026, 0, 0, 0] : undefined, s: { Floor: 'screed', White: 'render', Steel: 'worn', Bracket: 'worn', Door: 'worn', Kerb: 'concrete', KerbOld: 'concrete' }[n] }); }      // cement of the floors: warm, as in the site photos; white boards and pipes keep a little warm light at night
     return m;
   };
@@ -267,7 +267,7 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
     geo.applyMatrix4(o.matrixWorld);
     if (!done.has(src)) done.set(src, make(src));
     if (/Glass|Chain|Frame/.test(src.name)) {
-      const [us, vs] = /Chain/.test(src.name) ? [0.3, 0.3] : /Frame/.test(src.name) ? [1, 0.1725] : [1.65, 1.38], p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+      const [us, vs] = /Chain/.test(src.name) ? [0.24, 0.24] : /Frame/.test(src.name) ? [1, 0.1725] : [1.65, 1.38], p = geo.attributes.position, uv = new Float32Array(p.count * 2);
       for (let i = 0; i < p.count; i++) { uv[2 * i] = (p.getX(i) + p.getZ(i)) / us; uv[2 * i + 1] = p.getY(i) / vs; }
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }

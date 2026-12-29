@@ -53,8 +53,8 @@ export const VERT_BODY = /* glsl */`
     float axial=min((pW.z+84.)/15.,(-37.-pW.z)/24.);
     float wings=min(pW.x-1.65*pW.z-150.99,21.92-pW.x-1.8*pW.z)*.05;
     float court=clamp(min(lateral,min(axial,wings)),0.,1.);
-    // The lane beside the library rises at the road and is level behind it.
-    if(pW.z>-61.) court=max(court,clamp((-19.6-pW.z)/11.4,0.,1.)*smoothstep(79.4,86.3,pW.x)*(1.-smoothstep(91.6,100.,pW.x)));
+    // The lane beside the library rises at the road and is level behind it, as far as Dewan Sri Muadzam.
+    if(pW.z>-61.) court=max(court,clamp((-19.6-pW.z)/11.4,0.,1.)*smoothstep(79.4,86.3,pW.x)*(1.-mix(smoothstep(91.6,100.,pW.x),smoothstep(97.4,104.,pW.x),clamp((-28.4-pW.z)/6.,0.,1.))));
     pL.y=pW.y-.86*court;
   }
 #endif
@@ -178,6 +178,33 @@ float pmsRuns(float h, float d, float k) {
 float pmsMould(vec2 q, float rim) {
   float px = fwidth(q.x);
   return smoothstep(.50, .74, pmsN(q * vec2(1.7, 2.3)) * .45 + mix(.5, pmsN(q * vec2(7.1, 8.7)), clamp(1.5 - px * 7., 0., 1.)) * .33 + mix(.5, pmsN(q * vec2(24., 21.)), clamp(1.5 - px * 24., 0., 1.)) * .22 + .13 * rim);
+}
+// worn cement floor (site photo 39, owner's walk 00:41 to 02:10): x = dark damp clouds, y = pale dry patches, z = polish of the trodden parts
+vec3 pmsCement(vec2 p, float px) {
+  float fine = clamp(1.4 - px * 6., 0., 1.);
+  float a = pmsN(p * .31 + 7.), b = pmsN(p * 1.17 + 19.), c = mix(.5, pmsN(p * 5.1 + 3.), fine), d = mix(.5, pmsN(p * 14.7 + 11.), clamp(1.4 - px * 16., 0., 1.));
+  float damp = smoothstep(.45, .66, a * .42 + b * .33 + c * .17 + d * .08);
+  float dry = smoothstep(.56, .72, pmsN(p * .47 + 31.) * .40 + b * .22 + c * .24 + d * .14) * (1. - .7 * damp);
+  return vec3(damp, dry, (.30 + .70 * damp) * (1. - .55 * dry) * (.80 + .40 * d));
+}
+// light of the open sides thrown back by a polished floor: only at a low angle, broken up by the polish
+vec3 pmsSheen(float polish, vec3 n) {
+  float skim = 1. - clamp(dot(normalize(cameraPosition - pW), n), 0., 1.);
+  skim *= skim; skim *= skim;
+  return uFogCol * vec3(1., .94, .87) * (polish * skim * .30 * (1. - .93 * uLamp));
+}
+// rain on concrete that stands open: black mould in runs from the upper edge, rusty yellow between them; d = metres below that edge
+vec2 pmsRimStain(vec2 p, float d, float px) {
+  float a = pmsN(p * 1.9 + 5.), b = pmsN(p * 6.3 + 13.), c = mix(.5, pmsN(p * 21. + 2.), clamp(1.5 - px * 21., 0., 1.));
+  float n = a * .34 + b * .38 + c * .28, reach = mix(.10, 1.15, smoothstep(.30, .72, a));
+  float run = smoothstep(.40, .62, n + .16 * exp(-d * 9.) - .20 * d / reach);
+  return vec2(run * (1. - .45 * smoothstep(.1, 1.2, d)), smoothstep(.36, .66, pmsN(p * 3.4 + 41.) * .6 + b * .4 - .16 * d));
+}
+// green-black patches where walls and pillars stand on damp ground; h = metres above it
+float pmsFoot(vec2 p, float h, float px) {
+  if (h > .9) return 0.;
+  float n = pmsN(p * 1.6 + 23.) * .46 + pmsN(vec2(p.x * 5.7 + p.y * 2.1, h * 6. + p.y * 5.)) * .32 + mix(.5, pmsN(vec2((p.x - p.y) * 17., h * 21.)), clamp(1.5 - px * 17., 0., 1.)) * .22;
+  return smoothstep(.50, .70, n + .20 * exp(-h * 7.) - .52 * max(0., h - .02));
 }
 // painted line of half width hw at distance d; fades to its coverage when thinner than a pixel
 float pmsLine(float d, float hw) { float w = max(fwidth(d), 1e-5); return clamp((hw - d) / w + .5, 0., 1.) * min(1., 2. * hw / w + .15); }
@@ -831,6 +858,7 @@ const surfaceColors = {
     c = mix(c, vec3(.035, .028, .018), wet); pRough = mix(.95, .4, wet);
   }
   diffuseColor.rgb = c;
+  if (uLamp > .01) { float ringR = length(pW.xz - vec2(88.5, -149.)); pEmit += c * vec3(1., .88, .66) * uLamp * .03 * smoothstep(62., 72., ringR) * (1. - smoothstep(94., 116., ringR)); }
 }
 `,
   10: /* glsl */`\n{ // pool floor and walls (UV metres, floor u 0..25 along, v 0..12 across): mosaic, lane stripes with T ends
@@ -1010,7 +1038,11 @@ const surfaceColors = {
   float nearF = clamp(1. - fwidth(pW.x) * 12. - fwidth(pW.z) * 12., 0., 1.);
   float crk = abs(pmsN(pW.xz * .62 + 1.6 * pmsN(pW.xz * 1.7 + 3.)) - .5) + abs(pmsN(pW.zx * 3.4) - .5) * .06;
   c *= 1. - .48 * nearF * smoothstep(.46, .6, pmsN(pW.xz * .19 + 12.)) * (1. - smoothstep(.006, .02, crk));
-  diffuseColor.rgb = c; pRough = mix(mix(.74, .42, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.))), .34, damp * .7);
+  vec3 worn = pmsCement(pW.xz, max(fwidth(pW.x), fwidth(pW.z)));
+  c = mix(c * (1. - .24 * worn.x), mix(c, vec3(.47, .42, .355), .5), worn.y * .55);
+  c *= vec3(1.05, .995, .91);
+  diffuseColor.rgb = c; pRough = mix(mix(.76, .52, smoothstep(.35, .75, pmsN(pW.xz * .27 + 3.))), .44, max(damp * .7, worn.z * .62));
+  if (pN.y > .8) pEmit += pmsSheen(worn.z * (.30 + .45 * damp), pN);
 } else if (uP.x > .5) { // interlocking pavers 20 x 10 cm in stretcher bond, red (uCA) on grey (uCB): every brick lies a little differently, has round
   // edges and its own shade; sand and moss in the joints, hollows and water stains (photos of the brick paths of December 2026)
   // uP.y = 0: red bands; > 0: red diamonds, direction of the path; < 0: diamonds, laid along the texture coordinates (3.2 m)
@@ -1127,6 +1159,17 @@ const surfaceColors = {
   }
 #else
   if (uP.w > .5) diffuseColor.rgb *= .9 + .2 * pmsN(pW.xz * .4 + pW.y * .4);
+  if (uP.w > 1.5) {
+    float rf = 1. - smoothstep(9., 34., distance(cameraPosition, pW));
+    if (rf > 0.) {
+      vec2 rq = vec2(pW.x * 1.3 + pW.z, pW.y); float rx = fwidth(rq.x) + fwidth(rq.y);
+      float area = pmsN(vec2(dot(pW.xz, vec2(.37, .53)) + 3., pW.y * .8)) * .6 + pmsN(vec2(pW.x * 1.9, pW.z * 1.7 + pW.y * 2.1)) * .4;      // a few spots per post, not all over
+      float n = pmsN(rq * vec2(7., 3.4)) * .44 + mix(.5, pmsN(rq * vec2(29., 13.)), clamp(1.5 - rx * 15., 0., 1.)) * .32 + area * .24;
+      float rust = smoothstep(.60, .69, n) * smoothstep(.52, .66, area) * rf;
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.185, .092, .046), vec3(.095, .052, .034), smoothstep(.68, .78, n)), rust * .72);
+      pRough = mix(.50, .92, rust);
+    }
+  }
 #endif
   if (uLit < -.5) diffuseColor.rgb = mix(vec3(.165, .16, .148), diffuseColor.rgb, mix(.72, .12 + .88 * smoothstep(.34, .58, pmsN(pW.xz * 1.1) * .45 + pmsN(pW.xz * 8.) * .55), clamp(1. - fwidth(pW.x) * 5. - fwidth(pW.z) * 5., 0., 1.)));   // road paint, worn off down to the asphalt
 `,
@@ -1152,7 +1195,8 @@ float pPud = 0.;
   // JP paint, including its near-only detail mesh, shares one program.
   // UV.y = surface number + 0..0.5 warm light, packed at load time.
   if (uLit > 2.5) {
-    float finish = floor(pUv.y + .01), glow = fract(pUv.y) * 2.;
+    float finish = floor(pUv.y + .01), glow = fract(pUv.y) * 2., belowRim = 0.;
+    if (finish == 7.) { belowRim = glow * 1.25; glow = .10; }
     float run = pUv.x * 6.4, px = max(.001, fwidth(run));
     float nearJP = 1. - smoothstep(18., 46., distance(cameraPosition, pW));
     float facingUp=max(pN.y,0.);
@@ -1188,6 +1232,10 @@ float pPud = 0.;
       // Narrow shadow at the meeting of wall and landing. Reuse the
       // storey and sheltered light factors, keeping the wall colour.
       diffuseColor.rgb*=1.-.14*nearJP*(1.-smoothstep(.025,.14,abs(storey-.13)))*(.55+.45*glow);
+      if (nearJP > 0. && relativeY < 1.1) {
+        float mould = pmsFoot(pW.xz, relativeY - .17, max(fwidth(pW.y), px)) * nearJP;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.074,.069,.052), mould * .56 * smoothstep(.30, .62, pmsN(pW.xz * .43 + 61.)));
+      }
       // Warm light returned from the adjacent floor onto the wall below the rail.
       pEmit+=diffuseColor.rgb*vec3(1.,.84,.68)*nearJP*(1.-shade)*(.024+.036*uLamp);
     }
@@ -1198,10 +1246,14 @@ float pPud = 0.;
       float joint = uLit>3.5 ? 0. : (1. - smoothstep(.004, .011 + px, line)) * min(1.,.02/px);
       float mottled = .69*pmsN(pW.xz*.93) + .31*pmsN(pW.xz*5.9);
       float repair = smoothstep(.52,.64,mottled);
+      vec3 worn = pmsCement(pW.xz, max(fwidth(pW.x), fwidth(pW.z)));
       diffuseColor.rgb *= 1. + nearJP * (.087 - .122*repair - .32*joint + .32*(mottled-.5));
+      vec3 base = diffuseColor.rgb;
+      diffuseColor.rgb = mix(base * mix(vec3(1.), vec3(.57,.555,.56), worn.x), base * 1.20 + vec3(.040,.037,.033), worn.y * .70);
       // Low sheen on the worn floor, broken by the joints and coarse patches.
       float polish = nearJP * (1.-joint) * (.28+.72*mottled);
-      pRough=mix(.84,.51,polish);
+      pRough=mix(.80,.27,polish*worn.z);
+      pEmit+=pmsSheen(polish*worn.z*(.55+.45*glow), pN);
       pEmit+=diffuseColor.rgb*vec3(1.,.82,.63)*polish*glow*uLamp*.085;
       pEmit += diffuseColor.rgb * (.031 * nearJP * (1. - uLamp));
       // Only rain produces the thin film visible just inside the gallery.
@@ -1229,6 +1281,17 @@ float pPud = 0.;
       float edge = 1. - abs(dot(pN, normalize(cameraPosition - pW)));
       pEmit += vec3(.073,.077,.082)*edge*edge*(1.-.72*uLamp);
       pEmit += vec3(.062,.047,.029)*uLamp*(.32+.68*facingUp);
+    } else if (finish == 7.) {
+      // round landings, posts and parapets of the open stair towers (owner's walk, 00:39 to 00:57 and 01:38 to 02:04)
+      float farRim = 1. - smoothstep(35., 90., distance(cameraPosition, pW));
+      if (abs(pN.y) < .6 && farRim > 0.) {
+        float rx = max(fwidth(pW.x), fwidth(pW.z));
+        vec2 st = pmsRimStain(pW.xz, belowRim, rx);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.82,.63,.40), st.y * .52 * farRim);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.080,.071,.051), st.x * .86 * farRim);
+        if (relativeY < 1.1) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.066,.064,.048), pmsFoot(pW.xz, relativeY - .2, rx) * .7 * farRim);
+      } else if (pN.y >= .6) diffuseColor.rgb *= .80 + .28 * pmsN(pW.xz * 2.3);
+      pEmit += diffuseColor.rgb * vec3(.80,.86,1.) * .030 * (1. - uLamp);
     } else if (finish == 5.) {
       pEmit += vec3(1.,.80,.54) * uLamp * 1.24;
     } else if (finish == 6.) {
@@ -1269,7 +1332,14 @@ float pPud = 0.;
       pEmit+=mix(uFogCol*vec3(.48,.62,.71),vec3(.045,.033,.021),uLamp)*rim*(1.-cap)*.07;
       pRough=.145+.094*bay+.042*cap;
     }
-  } else if (uLit > .5 && pUv.y > .001) {
+  }
+  if (uLit > .5 && uLit < 1.5 && pN.y > .8 && pW.y < .5) {
+    vec3 worn = pmsCement(pW.xz, max(fwidth(pW.x), fwidth(pW.z)));
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.60,.61,.52), worn.x) * (1. + .24 * worn.y);
+    pRough = mix(.86, .38, worn.z * .8);
+    pEmit += pmsSheen(worn.z * .6, pN);
+  }
+  if (uLit > .5 && uLit < 1.5 && pUv.y > .001) {
     float lx = abs(fract(pUv.x) - .5) * 6.4, ly = 3.15 - pW.y;
     pEmit += diffuseColor.rgb * vec3(1., .80, .55) * uLamp * pUv.y * (.10 + 1.5 / (1.7 + lx * lx + ly * ly)) * .42;
   }

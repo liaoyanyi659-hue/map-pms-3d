@@ -28,14 +28,15 @@ export const WINGS = [
   // four floors, red hoods over the windows and a wide way through at the foot: drone views in the polytechnic's own films (VIDEO KORPORAT 2024, 01:58; Ariel View, 02:58)
   { k: JP, a0: 125.5, a1: 151.5, r0: 106, r1: 116, fl: 4, sh: 3.6, roof: 'mono', rise: 1.2, inn: 'gal', out: 'win', s0: 'win', s1: 'blank', hood: 3 },
 
-  { k: KOI, a0: 92.4, a1: 118, r0: 65, r1: 77.3, fl: 3, sh: 3.6, roof: 'mono', rise: 2.3, inn: 'win', out: 'gal', s0: 'win', s1: 'win' },
-  { k: KOI, a0: 112.3, a1: 118, r0: 77.3, r1: 88, fl: 3, sh: 3.4, roof: 'gable', rise: 0.9, inn: 0, out: 0, s0: 'win', s1: 'win' },
-  { k: KOI, a0: 92.4, a1: 99, r0: 77.3, r1: 88, fl: 3, sh: 3.4, roof: 'gable', rise: 1.1, inn: 0, out: 0, s0: 'win', s1: 'win' },
-  { k: KOI, a0: 92.4, a1: 118, r0: 88, r1: 102, fl: 3, sh: 3.6, roof: 'mono', rise: 2.4, inn: 'gal', out: 'win', s0: 'win', s1: 'win' },
+  { k: KOI, a0: 92.4, a1: 118, r0: 65, r1: 77.3, fl: 3, sh: 3.6, roof: 'mono', rise: 2.3, inn: 'win', out: 'gal', s0: 'win', s1: 'win', gaps: [[92.4, 93.35], [116.35, 117.85]], ends: [0, 0] },
+  // tower: an open stair tower stands here (owner's walk, 01:38 to 02:04), modelled in Blender; only the roof is made here. The closed rooms are the fallback without the Blender file.
+  { tower: 1, k: KOI, a0: 112.3, a1: 118, r0: 77.3, r1: 88, fl: 3, sh: 3.4, roof: 'gable', rise: 0.9, inn: 0, out: 0, s0: 'win', s1: 'win' },
+  { tower: 1, k: KOI, a0: 92.4, a1: 99, r0: 77.3, r1: 88, fl: 3, sh: 3.4, roof: 'gable', rise: 1.1, inn: 0, out: 0, s0: 'win', s1: 'win' },
+  { k: KOI, a0: 92.4, a1: 118, r0: 88, r1: 102, fl: 3, sh: 3.6, roof: 'mono', rise: 2.4, inn: 'gal', out: 'win', s0: 'win', s1: 'win', gaps: [[92.4, 93.5], [116.2, 117.6]] },
   { k: KOI, a0: 92.4, a1: 94, r0: 102, r1: 105.2, fl: 2, sh: 3.2, roof: 'gable', rise: 0.3, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { k: KOI, a0: 91.6, a1: 118, r0: 105.2, r1: 124.5, fl: 2, sh: 3.7, roof: 'duo', rise: 2.7, inn: 'win', out: 'win', s0: 'win', s1: 'win' },
 
-  { slim: 1, free: 1, k: JTMK, a0: 36, a1: 87, r0: 65, r1: 80.5, fl: 4, sh: 3.65, roof: 'mono', rise: 2.6, inn: 'win', out: 'gal', s0: 'win', s1: 'win' },
+  { slim: 1, free: 1, k: JTMK, a0: 36, a1: 87, r0: 65, r1: 80.5, fl: 4, sh: 3.65, roof: 'mono', rise: 2.6, inn: 'win', out: 'gal', s0: 'win', s1: 'win', gaps: [[86.1, 87]], ends: [1, 0] },
   { link: 1, k: JTMK, a0: 59.5, a1: 65, r0: 80.5, r1: 90, fl: 4, sh: 3.45, roof: 'gable', rise: 0.9, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { link: 1, k: JTMK, a0: 37.5, a1: 42.5, r0: 80.5, r1: 90, fl: 4, sh: 3.45, roof: 'gable', rise: 0.8, inn: 0, out: 0, s0: 'win', s1: 'win' },
   { free: 1, k: JTMK, a0: 36.8, a1: 65, r0: 90, r1: 114.5, fl: 4, sh: 3.65, roof: 'duo', rise: 3.1, inn: 'gal', out: 'win', s0: 'win', s1: 'win' },
@@ -43,7 +44,7 @@ export const WINGS = [
   { k: JTMK, a0: 65, a1: 68.4, r0: 96, r1: 109.5, fl: 4, sh: 3.65, roof: 'flat', rise: 0, inn: 'win', out: 0, s0: 0, s1: 'win' },
   { k: JTMK, a0: 65, a1: 68.4, r0: 109.5, r1: 114.5, fl: 4, sh: 3.65, roof: 'mono', rise: 0.9, inn: 0, out: 'win', s0: 0, s1: 'win' },
   { k: JTMK, a0: 68.4, a1: 71.4, r0: 98.8, r1: 115, fl: 3, sh: 3.65, roof: 'mono', rise: 1.2, inn: 'win', out: 'win', s0: 0, s1: 'win' },
-  { k: LIB, a0: 79, a1: 84.5, r0: 80.5, r1: 89.5, fl: 4, sh: 3.45, roof: 'gable', rise: 0.7, inn: 0, out: 0, s0: 'win', s1: 'win' },
+  { tower: 1, k: LIB, a0: 79.5, a1: 87.2, r0: 80.5, r1: 89.5, fl: 4, sh: 3.45, roof: 'gable', rise: 0.7, inn: 0, out: 0, s0: 'win', s1: 'win' },
 
   { k: E1, a0: 301.5, a1: 326, r0: 65, r1: 81, fl: 3, sh: 3.6, roof: 'mono', rise: 2.5, inn: 'win', out: 'win', s0: 'win', s1: 'win' },
   { free: 1, k: E1, a0: -4.8, a1: 26.8, r0: 65, r1: 80, fl: 3, sh: 3.6, roof: 'mono', rise: 2.4, inn: 'win', out: 'gal', s0: 'win', s1: 'win', hoodIn: 2 },
@@ -52,8 +53,9 @@ export const WINGS = [
 ];
 // HEP: half a ring round the walkway in the middle, gallery on the inside
 const HEP_MID = { x: 83.6, z: -149.4 }, HEP_WING = { k: HEP, a0: 33, a1: 212, r0: 14.6, r1: 24.6, fl: 2, sh: 3.8, roof: 'duo', rise: 2.0, inn: 'gal', out: 'win', s0: 'win', s1: 'win' };
-// the library block is straight-sided and narrows to the south: corners and the two ends of its ridge (x, z)
-const LIBRARY = { pts: [[90.2, -59], [108.6, -61.6], [109.4, -48.3], [106.4, -31], [94.8, -29.2], [91, -42.3]], ridge: [[99.6, -52.5], [99.9, -38]], mid: [99.8, -45.2], fl: 2, sh: 4.2, rise: 2.1 };      // about as high as two floors, walls without windows (site photo 38; Ariel View, 02:53)
+// Dewan Sri Muadzam: corners and the two ends of its ridge (x, z). Its west corner is 5.6 m from the middle of the covered walk, behind it the wall
+// slants away to the south-east (owner's walk, 01:18 to 01:21; site photo 38; satellite picture, roof set back by 0.6 m for every metre of height).
+const LIBRARY = { pts: [[94.5, -60.6], [111.7, -64], [112.5, -51.5], [111.4, -33.8], [99.8, -31.6], [94.1, -50.2]], ridge: [[102, -55], [105.2, -41.5]], mid: [103.6, -47.6], fl: 2, sh: 4.2, rise: 2.1 };      // about as high as two floors, only a few high windows
 // Covered walks that meet the wings, from the satellite picture; HIGH = on tall posts over the loop road
 const high = (a, b, ...pads) => ({ overhead: true, width: 3.3, eaveH: 3.95, rise: 1, posts: [a, b], pads });        // a, b: where the posts stand, in from the two ends; pads: concrete up to the kerb
 // One line from the road to HEP: satellite picture and site photos 36, 38 and 43 show the same steel posts, peach feet and
@@ -65,7 +67,7 @@ const laneFloor = (x, z) => {
   if (x < 88.62 || z < -31) return low + (RISE - low) * t;
   return low + k * (z > -20.4 ? 0 : z > -20.73 ? 1 : z > -21.06 ? 2 : z > -26.6 ? 3 : z > -26.93 ? 4 : z > -27.26 ? 5 : 6);
 };
-const barrel = { width: 2.68, eaveH: 3.15, rise: 1.04, ground: true };
+const barrel = { width: 3.2, eaveH: 3.15, rise: 1.2, ground: true };             // 2.8 m between the posts (owner's walk, 01:20, and site photo 38)
 const WALKS = (() => {
   const hub = (a, r) => [HUB.x + r * Math.cos(a * RAD), HUB.z + r * Math.sin(a * RAD)], ne = (k) => [90.6 + 36.7 * k, -161.8 - 69.1 * k];
   const round = [[52.6, -201.6], [42.5, -193.6], [34.9, -184.6], [29.2, -173.8], [25.6, -162.6], [24, -154.4]];
@@ -218,10 +220,9 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
     if (k === JP) { wayThrough(kit, 136.7, 116, 4.7); lowPart(kit, 162, 172.8, 104.7, 2); lowPart(kit, 173.2, 183.7, 104.7, 1); }
     if (k === KOI) wayThrough(kit, 96.8, 124.5, 7);
     if (k === LIB) buildLibrary(kit, LIBRARY);
-    if (k === LIB) buildYards(kit, !!passage);
     if (k === JP) buildJPNorthEnd(kit, M, louvre, makeCanvasTex, patch, K);
     for (const [key, a, r, dir] of [[JP, 161, 65, -1], [KOI, 93.5, 65, -1], [KOI, 91.7, 124.5, 1], [JTMK, 60, 65, -1], [JTMK, 50, 114.5, 1], [E1, 314, 65, -1], [E1, 12, 65, -1], [E2, 14, 104.7, 1]]) if (key === k) kit.door(at(a, r), [Math.cos(a * RAD) * dir, Math.sin(a * RAD) * dir]);
-    if (k === LIB) kit.door([(LIBRARY.pts[4][0] + LIBRARY.pts[3][0]) / 2, (LIBRARY.pts[4][1] + LIBRARY.pts[3][1]) / 2], [-0.09, 0.996]);
+    if (k === LIB) kit.door([(LIBRARY.pts[4][0] + LIBRARY.pts[3][0]) / 2, (LIBRARY.pts[4][1] + LIBRARY.pts[3][1]) / 2], [0.186, 0.983]);
     const g = node[k] = new THREE.Group();
     if (k === JP) {
       const a = 184 * RAD;
@@ -238,14 +239,23 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
     root.getObjectByName(k).add(g);
   }
 
+  const yards = new THREE.Group(), yardKit = makeKit(makeBatch(), M, wallMat[LIB], ringRoof);
+  yards.name = 'V16_Ring_Yards';
+  buildYards(yardKit, !!passage);
+  yardKit.B.flush(yards, '', [M.turf, M.concrete]);
+  if (passage) yards.traverse((o) => { if (o.isMesh) o.userData.galleryGrade = true; });
+  root.add(yards);
+
   // covered walkways that meet the wings; [bx, by] = [x, -z]
   const walks = new THREE.Group();
   walks.name = 'V16_Ring_Walkways';
   const plinth = new THREE.MeshStandardMaterial({ color: 0xc98a6b, roughness: 0.88, emissive: 0xc98a6b, emissiveIntensity: 0.12 }); patch(plinth, { kind: K.GENERIC });
   Object.assign(plinth.userData, { v16Night: 'room', v16Day: 0.12, v16Lit: 0.05 });
-  plinth.userData.post = new THREE.MeshStandardMaterial({ color: 0x5f6b66, roughness: 0.55, metalness: 0.2 }); patch(plinth.userData.post, { kind: K.GENERIC });
+  plinth.userData.post = new THREE.MeshStandardMaterial({ color: 0x5f6b66, roughness: 0.55, metalness: 0.2 }); patch(plinth.userData.post, { kind: K.GENERIC, p: [0, 0, 0, 2] });
   M.plinth = plinth;
-  const seg = (p, q, o = {}) => addWalkwaySegment(walks, p[0], -p[1], q[0], -q[1], M, { arched: true, bright: true, plinth, ...o });
+  const lane = new THREE.Group();
+  lane.name = 'V16_Ring_Lane';                                                  // stands at its height already, app.js must not lift it again
+  const seg = (p, q, o = {}) => addWalkwaySegment(passage && o.ground ? lane : walks, p[0], -p[1], q[0], -q[1], M, { arched: true, bright: true, plinth, ...o });
   // no plinth where one walk runs into another or a route passes between two posts
   const near = (x, z, [p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - p[0] - t * dx, z - p[1] - t * dz); };
   const ways = [[[50.5, -198.44], [54.27, -201.64]], [[35.3, -183.2], [29.2, -173.8]], [[42.5, -193.6], [35.3, -183.2]], [[161.8, -220.6], [157, -211.3]]];
@@ -254,7 +264,7 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
     part.position.y = lift; part.userData.level = !o.grade; part.userData.grade = !!o.grade;      // app.js lays the sloping piece on the ground
     part.traverse((q) => { if (q.isMesh) q.userData.galleryGrade = true; });
   }
-  root.add(walks);
+  root.add(walks, lane);
   laneBanks(root, M, patch, K, makeBatch(), !!passage);
 
   const oldCafeSign = root.getObjectByName('SIGN_Cafe_Koi');
@@ -386,7 +396,7 @@ function laneBanks(root, M, patch, K, B, model) {
   };
   const soil = [[0.16, 0.42, 1], [0.38, 0.3, 0.8], [0.6, 0.5, 0.55]];
   bank(model ? [[90.85, -18.9], [99.4, -20.4], [99.4, -28.6], [90.7, -28.8]] : [[91.1, -19.4], [99.4, -21], [99.4, -25.2], [92.9, -24.6]], 1.25, soil);
-  bank(model ? [[86.1, -18.6], [79.2, -17.9], [79.2, -21.6], [86.4, -21.9]] : [[85.4, -17.9], [79.2, -17.3], [79.2, -21.4], [86.5, -21.5]], 0.95, soil.slice(0, 2));
+  bank(model ? [[86.1, -18.6], [79.2, -17.9], [79.2, -21.6], [86.1, -21.9]] : [[85.4, -17.9], [79.2, -17.3], [79.2, -21.4], [86.5, -21.5]], 0.95, soil.slice(0, 2));
   // drains: two low concrete edges with a dark bottom, turning outwards at the road
   const ditch = (pts) => { for (let i = 1; i < pts.length; i++) {
     const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), nx = (z1 - z0) / L, nz = -(x1 - x0) / L, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -610,6 +620,13 @@ const arc = (a0, a1, r, step = 5) => {
   return Array.from({ length: n + 1 }, (_, i) => at(a0 + (a1 - a0) * i / n, r));
 };
 
+// the parts of a0 to a1 that are left when the ways to the stair towers are cut out of a parapet
+function between(a0, a1, gaps) {
+  let left = [[a0, a1]];
+  for (const [g0, g1] of gaps || []) left = left.flatMap(([p, q]) => (g1 <= p || g0 >= q ? [[p, q]] : [[p, g0], [g1, q]].filter(([u, v]) => v - u > 0.05)));
+  return left;
+}
+
 function heightOf(w) {
   const h = w.fl * w.sh, rm = (w.r0 + w.r1) / 2, am = (w.a0 + w.a1) / 2;
   if (w.roof === 'mono') return (a, r) => h + w.rise * (r - w.r0) / (w.r1 - w.r0);
@@ -619,7 +636,7 @@ function heightOf(w) {
 }
 
 function buildWing(kit, w, jpCourt = false, levels = false, passage = false) {
-  const storefront = passage && w.k === KOI && w.r0 === 88;
+  const storefront = passage && w.k === KOI && w.r0 === 88, tower = passage && w.tower;
   const { M, B } = kit, H = heightOf(w), h = w.fl * w.sh;
   const top = (x, z) => H((Math.atan2(z - O.z, x - O.x) / RAD + 360) % 360, Math.hypot(x - O.x, z - O.z));
   const ri = w.inn === 'gal' ? w.r0 + GAL : w.r0, ro = w.out === 'gal' ? w.r1 - GAL : w.r1;
@@ -635,8 +652,8 @@ function buildWing(kit, w, jpCourt = false, levels = false, passage = false) {
   // The videos show through passages under these cross-wings. Retain
   // the upper floors and the satellite footprints, including in fallback.
   const through = w.k === LIB || w.k === KOI && w.r0 === 77.3;
-  if (w.s0 && cut.length > 1) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.slim ? 'end' : w.s0, 0, false, through);
-  if (w.s1 && cut.length > 1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1, 0, false, through);
+  if (w.s0 && !tower && cut.length > 1) kit.wall(cut.map((r) => at(w.a0, r)), 1, top, w.fl, w.sh, w.slim ? 'end' : w.s0, 0, false, through);
+  if (w.s1 && !tower && cut.length > 1) kit.wall(cut.map((r) => at(w.a1, r)), -1, top, w.fl, w.sh, w.s1, 0, false, through);
   if (w.roof === 'flat') {
     const I = arc(w.a0, w.a1, ri), O = I.map((_, i) => at(w.a0 + (w.a1 - w.a0) * i / (I.length - 1), ro));
     for (let i = 1; i < I.length; i++) {
@@ -666,7 +683,7 @@ function buildWing(kit, w, jpCourt = false, levels = false, passage = false) {
           kit.flat(M.galleryFloor, W[i - 1], W[i], E[i], E[i - 1], f * w.sh);
           kit.flat(M.galleryCeil, W[i - 1], W[i], E[i], E[i - 1], f * w.sh - 0.22, -1);
           // The Blender guardrails leave a gap at each accessible bridge.
-          if (!jpCourt || !levels) kit.parapet(E[i - 1], E[i], out, f * w.sh);
+          if (!jpCourt || !levels) for (const [b0, b1] of between(w.a0 + (w.a1 - w.a0) * (i - 1) / (E.length - 1), w.a0 + (w.a1 - w.a0) * i / (E.length - 1), passage && w.gaps)) kit.parapet(at(b0, edge), at(b1, edge), out, f * w.sh);
         }
         kit.band(M.whiteWall, E[i - 1], E[i], out, h - 0.25, h + 0.05, 0.02, 0.2);
       }
@@ -675,7 +692,7 @@ function buildWing(kit, w, jpCourt = false, levels = false, passage = false) {
         if (w.free || jpCourt || storefront) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.galleryBeam, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
         else kit.column(x, z, -a * RAD, 0, top(x, z));
       }
-      for (const [a, s] of [[w.a0, -1], [w.a1, 1]]) for (let f = 1; f < w.fl; f++) kit.parapet(at(a, back), at(a, edge), [-s * Math.sin(a * RAD), 0, s * Math.cos(a * RAD)], f * w.sh);
+      for (const [a, s] of [[w.a0, -1], [w.a1, 1]]) if (!passage || !w.ends || w.ends[s < 0 ? 0 : 1]) for (let f = 1; f < w.fl; f++) kit.parapet(at(a, back), at(a, edge), [-s * Math.sin(a * RAD), 0, s * Math.cos(a * RAD)], f * w.sh);
     }
     if (w[side] && w.roof !== 'gable') {                                          // steel struts under the eaves
       const n = Math.max(2, Math.round((w.a1 - w.a0) * RAD * edge / 3.2)), over = dir > 0 ? 1.2 : w.inn === 'win' ? 1.35 : 0.85;   // one V of thin bars above every upright

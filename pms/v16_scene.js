@@ -208,7 +208,7 @@ function makePalette(root, patch, K) {
     redRoof,
     brightRedRoof,
     redFascia: mk(0x962c1f, 0.52, 0.05),
-    steelDark: mk(0x3a4146, 0.55, 0.25),
+    steelDark: mk(0x3a4146, 0.55, 0.25, { p: [0, 0, 0, 2] }),
     steelPost: mk(0xd2d5d0, 0.56, 0.16, { s: 'metal' }),
     walkPost, edgeWall: mk(0x8d7f6d, 0.95, 0, { s: 'concrete' }),
     roofUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, s: 'sheet', emissive: 0x767f7a, emissiveIntensity: 0.14 }),
@@ -654,25 +654,30 @@ function addWalkwayChain(parent, pts, M, opts = {}) {
   }
 }
 
-// Women's hostels. Both runs use chain-link on the hostel side. Leave the access near node 304 open.
+// one tile of wire netting, four meshes wide: zinc wire with a light and a dark side, hooked together at the crossings
+function netting(c, w) {
+  c.clearRect(0, 0, w, w); c.lineCap = 'round';
+  const line = (dx, wide, col) => { c.strokeStyle = col; c.lineWidth = wide; for (let i = -4; i <= 8; i++) { c.beginPath(); c.moveTo(i * w / 4 + dx, 0); c.lineTo((i + 4) * w / 4 + dx, w); c.moveTo(i * w / 4 + dx, 0); c.lineTo((i - 4) * w / 4 + dx, w); c.stroke(); } };
+  line(0, 3.6, '#a9aca8'); line(-.8, 1.3, '#ffffff');
+  c.strokeStyle = '#d9dbd6'; c.lineWidth = 4.4;
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) if ((i + j) % 2 === 0) { const x = i * w / 8, y = j * w / 8; c.beginPath(); c.moveTo(x - 3, y - 2.4); c.lineTo(x + 3, y + 2.4); c.stroke(); }
+}
+
+// Women's hostels: chain-link on the hostel side of the long walk beside the road. None on the way to the canteen (told by the owner).
 function yardFence(g, patch, K) {
   const B = makeBatch(), std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.8, ...o }); patch(m, { kind: K.GENERIC }); return m; }, post = std({ color: 0x39423d }), H = 1.95;
-  const wire = std({ color: 0x8d9791, side: THREE.DoubleSide, transparent: true, depthWrite: false, map: makeCanvasTex(128, 128, (c, w) => {
-    c.clearRect(0, 0, w, w); c.strokeStyle = '#fff'; c.lineWidth = 3; for (let i = -4; i <= 8; i++) { c.beginPath(); c.moveTo(i * w / 4, 0); c.lineTo((i + 4) * w / 4, w); c.moveTo(i * w / 4, 0); c.lineTo((i - 4) * w / 4, w); c.stroke(); }
-  }) });
+  const wire = std({ color: 0x8d9791, side: THREE.DoubleSide, transparent: true, depthWrite: false, map: makeCanvasTex(256, 256, netting) });
+  wire.map.anisotropy = 8;
   wire.map.wrapS = wire.map.wrapT = THREE.RepeatWrapping;
   const run = ([x0, z0], [x1, z1], first = 0) => {
     const L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), n = Math.round(L / 2.8);
     for (let i = first; i <= n; i++) B.rod(post, [x0 + (x1 - x0) * i / n, 0, z0 + (z1 - z0) * i / n], [x0 + (x1 - x0) * i / n, H + 0.1, z0 + (z1 - z0) * i / n], 0.032, 5);
     B.box(post, L, 0.035, 0.035, (x0 + x1) / 2, H + 0.04, (z0 + z1) / 2, 0, ry);
     const geo = new THREE.PlaneGeometry(L, H - 0.1), p = geo.attributes.position, uv = geo.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / .32, p.getY(i) / .32);
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / .24, p.getY(i) / .24);
     B.put(wire, geo, B.at((x0 + x1) / 2, H / 2 + 0.03, (z0 + z1) / 2, 0, ry));
   };
-  const corner = [91.1, 62.6];
-  run([89.1, 13.5], corner);
-  run(corner, [103.05, 61.89], 1);
-  run([106.2, 61.7], [123.4, 60.68]);
+  run([89.1, 13.5], [91.1, 62.6]);                                               // only along the walk beside the road (site photos 40 and 41)
   B.flush(g, '', [wire]);
 }
 
@@ -1121,8 +1126,10 @@ const eastLight = (x, y, z, glass) => {
 const courtColours = { Terra: new THREE.Color(0xe3b594), Grey: new THREE.Color(0xe3b594), Pipe: new THREE.Color(0xb9b1a3), Screed: new THREE.Color().setRGB(0.92, 0.70, 0.48), Moss: new THREE.Color().setRGB(0.90, 0.69, 0.43) };
 const courtTint = (name, x, z) => (courtColours[name] && Math.atan2(z, x) > 0.593 ? courtColours[name] : null);
 // Not in the owner's walk: the post between the blue landing and the corridor, and the red planters on the cement in front of it
-const courtDrop = (name, p) => {
+const thinPosts = [[70.58, 55.17], [67.38, 59.1], [40.33, 80]], nearPost = (p, [x, z]) => Math.hypot(p.x - x, p.z - z) < 0.45;
+const courtDrop = (name, p, q) => {
   const a = Math.atan2(p.z, p.x) * 57.2958, r = Math.hypot(p.x, p.z);
+  if (thinPosts.some((c) => nearPost(p, c) && nearPost(q, c))) return true;
   return /^(Terra|White|Grey)$/.test(name) && a > 59.2 && a < 61.2 && r > 89.4 && r < 90.9 || a > 40 && a < 60 && r > 80.8 && r < 89 && p.y < 2.2 && /^(Red|Pink|Soil|Leaf|LeafB|Pot)$/.test(name);
 };
 // The Blender part is shared out between the two buildings it touches; five cars stand along the lane, small trees in the garden

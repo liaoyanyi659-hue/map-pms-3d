@@ -217,7 +217,7 @@ function patch(mat, spec, o = {}) {
     uCB: { value: new THREE.Color().setRGB(...(spec.b || [0, 0, 0])) },
     uGlowK: { value: mat.userData.glow ?? (mat.name === 'MAT_Vehicle' ? 1 : 0) },      // takes the light of nearby lamps at night (shaders.js VERT_GLOW): 1 = low things, 2 = trees
   };
-  if (spec.kind === K.GENERIC && !mat.map && !o.instanced) U.uP.value.w = 1;   // mottle plain static surfaces
+  if (spec.kind === K.GENERIC && !mat.map && !o.instanced) U.uP.value.w = spec.p?.[3] > 1 ? 2 : 1;   // mottle plain static surfaces; 2 = painted steel with rust
   // Flat outdoor layers use one shader per finish. Keep the original
   // shadow casting side (and never alter glass, foliage or building walls).
   if(!o.instanced && !mat.transparent && mat.side===THREE.FrontSide &&
@@ -401,7 +401,7 @@ async function readAsset(url, read, versioned = false, budget=null) {
 // A cached public data file is usable only with this revision, byte length
 // and header. Never save location, route fragments, photos or UI state here.
 const lengths23={'campus.glb':1020288,'protos.glb':587372,'instances.bin':370672,
-  'hep.glb':1753148,'kamsis.glb':270084};
+  'hep.glb':1902712,'kamsis.glb':270084};
 function validBuffer(url,buf){
   const file=url.split('?')[0].split('/').pop();
   if(!buf||buf.byteLength!==lengths23[file])return false;
@@ -411,15 +411,15 @@ function validBuffer(url,buf){
     header.getUint32(8,true)===buf.byteLength;
 }
 async function readScene(){
-  const url=DATA+'scene.json?v=28b2',href=asset(url);
+  const url=DATA+'scene.json?v=30g',href=asset(url);
   const bytes=await window.pmsData?.take(href);
   if(bytes)try{
     const s=JSON.parse(new TextDecoder().decode(bytes));
-    if(s.version==='v28' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
+    if(s.version==='v30' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
   }catch{}
   return readAsset(url,async res=>{
     const raw=await res.arrayBuffer(),s=JSON.parse(new TextDecoder().decode(raw));
-    if(s.version!=='v28'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
+    if(s.version!=='v30'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
     window.pmsData?.save(href,raw);
     return s;
   });
@@ -3267,7 +3267,7 @@ function generalAccessNote(id){
     jkm:'路线到 JKM 楼旁，工坊入口请看现场指示。',
     jrkv:'路线到 JRKV 楼旁，具体门口和楼层待确认。',
     gate:'终点在校内路口，距校门标记约 25 米。',
-    kamsis:'女生宿舍旁的铁丝网沿走道内侧转弯。围网范围、出入口和雨棚接点为估算。',
+    kamsis:'女生宿舍旁靠马路的长走道有铁丝网，通往食堂的走道没有。围网范围和雨棚接点为估算。',
     track:'路线到田径场旁，场内标记不是入口。',
     tasik:'路线到湖边步道，请按现场标示通行。'
   };
@@ -4672,7 +4672,7 @@ function wireUI() {
     if (ready && !$('#toast').dataset.routePrompt) $('#toast').hidden=true;
     store.set('lang', state.lang);
     document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
-    document.title = tx('PMS 3D 校园地图 V28（非官方）');
+    document.title = tx('PMS 3D 校园地图 V30（非官方）');
     fixed.forEach((f) => f()); credits();
     for(const el of $$('.sheet .grab'))el.setAttribute('aria-label',tx('调整面板高度'));
     if(tracking){silence();tracking.said='';renderLive()}
@@ -5153,7 +5153,7 @@ async function main() {
   required.catch(()=>{});
   // Decode preloaded models while the planner is parsing its own data.
   const optionalModels=Promise.all([
-    oldHep?null:optional('hep','hep.glb?v=28b2'),
+    oldHep?null:optional('hep','hep.glb?v=30g'),
     oldKamsis?null:optional('kamsis','kamsis.glb?v=20base')
   ]);
   S = await planner;
