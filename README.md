@@ -1,4 +1,4 @@
-# PMS 3D Campus Map V26 (Unofficial) · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V27 (Unofficial) · 莫占沙理工学院 3D 校园地图
 
 An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
 
@@ -9,6 +9,26 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 
 ## Features · 核心功能
 
+### V27 · 固定入口与宿舍连廊
+
+- 按现场反馈，图书馆与 Cafe Koi 楼间的有盖走廊穿过双门旁，直通 HEP。已撤掉横向红棚及导航折点。走道轴线、棚高、路沿位置按现有模型估算。Cafe Koi 仅导航到楼旁步道，取消图书馆侧旧店面终点。营业时段按已有告示列出，未经近期确认。
+- The covered walk continues straight to HEP. Its alignment and dimensions are estimates. Cafe Koi routes end at paths beside the block. The former storefront by Pustaka is no longer a destination.
+- Laluan berbumbung terus ke HEP. Kedudukan dan ukurannya ialah anggaran. Laluan ke Cafe Koi berakhir di sisi blok. Lokasi lama di sebelah Pustaka tidak lagi digunakan sebagai destinasi.
+
+- Kamsis → 宿舍长廊 → 围网转角 → 过街 → 图书馆旁拱棚 → JTMK / JP。视频 00:46、01:10–01:21 和 01:23–02:25 用于对照草坪、沟沿、柱脚和走廊。拱棚上行方向可见，过街后的模型先缓升约 0.13 米，再沿 20.4 米升约 0.73 米，累计约 0.86 米。两侧内廊逐渐回落，楼梯转台保持水平。宿舍长廊与转角用约 0.27 米以内的缓起伏过渡。视频未连续覆盖全部路线，这些高程、坡折点、接坡和未入镜段的坡向是模型估算，不能当作实测或无障碍资料。旧模型保留平面。
+  - EN — The model rises about 0.86 m after the crossing towards the courtyard. Grades along the hostel walk and both branches, including directions outside the footage, are estimates.
+  - MS — Model naik sekitar 0.86 m selepas lintasan menuju ke halaman. Kecerunan di laluan asrama dan kedua-dua cabang, termasuk arah cerun di luar rakaman, ialah anggaran.
+- 按实拍中庭楼梯的方向修正三处折返楼梯，半圆转台止于最上一级，踏步下方为连续斜板。平台尺寸、扶手和结构细节为估算。
+- 根据现场反馈，Café 南侧与宿舍 A 栋之间没有车位。去掉原停车铺面和车辆，路宽暂按约 3.5 米估算，保留原有过街棚和减速带。
+- 67 个路线地点。可分别固定起点和终点，对调路线时保留相应入口。旧链接继续可用。定位与私人选点不写入分享链接。
+- 从 Kamsis 到 JTMK，短路线约 150 米。点「经图书馆」会改用另一个 JTMK 接入点，约 282 米。沿途遮盖按模型估算，风雨可能吹入。可用 `#r=kamsis,jtmk,cover,~1008` 或 `#r=kamsis,jp_jpa_jmsk,cover` 预览。手机可收起漫游地点，保留返回按钮。
+- `jtmk_blue` 指蓝色楼梯前廊。西南和东北两个楼梯口分别标在地面，方位按地图坐标，名称为描述性标注。入口、铺装和最后一段走法为估算，按现场标示通行。根据 00:46 的草地检修盖与 01:10 至 01:11 的中庭实拍细化盖板和植被，位置、尺寸、叶形与纹路为估算。未核实的 32 栋楼保留编号，未添加推测用途。
+- 加载时同步读取路线和必要模型，分批整理几何数据时复用临时内存。未改变校外油棕。V26 单独保留。
+
+**English** · Lock either entrance or preview a longer sheltered approach via the library. The two JTMK stair entrances are distinct from the corridor. Positions, shelter, vegetation and fittings are estimates. Follow signs on site.
+
+**Bahasa Melayu** · Kunci titik mula atau akhir dan pratonton laluan berbumbung melalui perpustakaan. Kedua-dua pintu tangga JTMK berbeza daripada koridor. Lokasi, perlindungan hujan, tanaman dan butiran binaan ialah anggaran. Ikut papan tanda di lokasi.
+
 ### V26 · 对准终点，沿内廊继续走
 
 - **终点漫游**　从路线最后一个接入点开始，JP 的西北、东北、西南和东南四个接入点各自保留。若正前方紧贴墙或柱子，镜头会转向较开阔的一侧。JP 卡片仍可单独进入内院。JP、JTMK、图书馆、HEP 和 Cafe Koi 会根据终点提示方位。接入点和各系办公室、柜台或店门可能有一段距离，请按现场指示通行。
@@ -17,7 +37,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 - **JTMK 内院**　按现场说明，两端楼梯镜像布置，蓝色弧形平台相对，从各自背面起步。点卡片的「到 JTMK 楼梯口」，可沿踏步上楼、绕过半圆平台折返，也能用楼层键直达四层。漫游开放楼梯和相连的小平台，房间及楼上通廊未开放。通往 JP 的导航和预览仍走底层。楼层数参照照片，梯段尺寸、扶手和上层布局为估算。
 - **有盖走道**　补齐弧顶走廊转角和宿舍 D 座旁矮棚至过街高棚的接点，更新棚下路线。女生宿舍旁原有两段围栏统一为铁丝网，沿宿舍侧转弯，在原通道留出入口。走道接缝、网栏长度与开口位置为估算，未核实的围栏范围不延伸。
 - **Kamsis 方向的草地和连廊**　根据补充实拍截图，00:46 对应 JTMK 与图书馆之间朝宿舍看的草地，保留露天通行，加入两侧边沟、检查盖、百叶窗和短雨檐。01:10–01:11 参考中庭草坪、丛生植物和花盆，01:18 参考拱顶、细钢架、柱脚及沟盖，补接往 Kamsis 的雨棚。门窗位置、盖板数量、花木、雨棚长度和接点为估算。门仅作外观参考，未指定房间或入口。天气随地图设置。
-- **模型依据**　对照 12 月 24 日与 26 日两段实拍，细化 JTMK 蓝色半圆平台、栏杆、上方小窗、楼梯踏步、地面修补和排水盖板、横向弧顶连廊检查盖、盆栽和 Cyber Library 红牌附近玻璃门。图书馆与 Cafe Koi 一带沿用原有建筑轮廓和店面照片，HEP 沿用现场视频模型。门窗数量、把手、台阶尺寸、地面接缝、墙脚水痕、店面位置与夜间开灯情况为估算。红牌用于辨认位置，Mini Library 的迁址信息仍按告示列出。未把私人影像放进项目。
+- **模型依据**　对照 12 月 24 日与 26 日两段实拍，细化 JTMK 蓝色半圆平台、栏杆、上方小窗、楼梯踏步、地面修补和排水盖板、横向弧顶连廊检查盖、盆栽和 Cyber Library 红牌附近玻璃门。图书馆旁外墙已移除原先估放的 Cafe Koi 店面，保留 JP 内院招牌及地图地点，HEP 沿用现场视频模型。门窗数量、把手、台阶尺寸、地面接缝、墙脚水痕、店面位置与夜间开灯情况为估算。红牌用于辨认位置，Mini Library 的迁址信息仍按告示列出。未把私人影像放进项目。
 - **待核实建筑**　32 栋建筑保留编号和“名称和用途待确认”提示。编号为 01、02、03、06、07、08、10、12、13、28、30、33、36、37、38、39、40、41、42、43、44、45、46、47、48、49、50、51、52、53、54、55。卡片方位和直线距离从模型包围盒中心与地图地标图钉估算，取八方位、距离约到 5 米。22 栋已有步行接入点。可搜「三角壁画」定位 12 号楼，28 号楼的层数仍参照 Coop Mart 旁的同类楼估计。
 - **手机与加载**　提前请求语言和路线模块，复用路线图、重复顶点法线和实例排序值。Blender 新细节与原连廊共用 `data/hep.glb`，该文件增加 281,192 字节。连廊主体和红牌仍合计两次绘制，近处复用 JP 的地面、栏杆和暖光材质。远景收起细小构件，保留碰撞。低配备用入口 `?hep=old&kamsis=old` 保留路线，画面不含完整的 Blender 连廊。
 
@@ -171,7 +191,7 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
     - *Covered walks join up*: the walk round the admin office and the one to Cafe Akademik no longer stop about 1 m apart, and all other covered walks were checked for the same gap. At the tall road crossings concrete now runs from the walk to the kerb; side walks reach the walk they lead to, and posts that stood in the middle of a junction were moved or left out. Two walks that ended in the lawn (JPH to Pusat Islam, and a second one north-west of the admin office) are gone: neither of two satellite pictures shows them. The exact shape of the joints and of the concrete at the kerbs is an estimate.
     - *Nothing stands inside anything else*: street lamps, trees, cars, people and small things were tested against walls, roofs, roads and walkways on the finished map, and those that stood in a lane, a wall or a tree were moved. The posts of the twelve tall road crossings now stand in front of the low walk roofs. The new places, the tree pits and the lowered kerbs at side roads and parking bays are estimates.
   - **Cafeteria** (`populateCafeteriaHall` in `pms/v16_scene.js`): outline, west porch facing Pusat Islam and raised roof placed by the satellite picture; pink front pillars, grooved ramp, kiosk, drinks machine, red and blue tables and the stalls on the far east wall follow the site photos. Heights and table counts are estimates.
-  - **Entrance details**: JPH planters, landing rails and paired outdoor AC units follow jph-building.jpg. Cafe Koi door, grille, sign and display rack follow cafe-koi.jpg. Dimensions, shop bay and interior arrangement are estimates. Small notices are intentionally unreadable. Blender sources are local only.
+  - **Entrance details**: JPH planters, landing rails and paired outdoor AC units follow jph-building.jpg. V27 removes the estimated Cafe Koi storefront beside Pustaka. The JP courtyard sign remains, with its exact position estimated from the walk video. Small notices are intentionally unreadable. Blender sources are local only.
   - **JPH front**: vaulted drive-through porch, forecourt with planted island, and the straight barrel-roofed walkway over the road to the JP / Cafe Koi blocks, from satellite imagery and site photos (heights, column spacing and the covered stretch between the two blocks are estimates).
   - Staff quarters, the far south blocks and the small campus buildings follow the straight wings and hipped roofs seen on public satellite imagery; their floor counts and heights are estimates.
   - Unified Malaysian Colorbond standing-seam metal roof shaders with slope-aligned corrugations and sky Fresnel sheen.

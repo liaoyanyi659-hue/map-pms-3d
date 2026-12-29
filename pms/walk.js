@@ -1,4 +1,4 @@
-import { createWalkWorld } from 'pms/collide.js';
+import { createWalkWorld, galleryHeight } from 'pms/collide.js';
 // v16.1: solid walls, lake, trees and cars; eye level follows the floor (see collide.js)
 // v16 | First-Person Ground Walk Mode (1.75 m eye level, WASD/Arrows, drag-to-look, on-screen stick for touch and D-pad for the mouse, 9 landmark presets)
 export const WALK_SPOT_IDS = ['gate', 'ring', 'jtmk', 'jp', 'jetty', 'pi', 'cafe', 'atas', 'jrkv', 'dewan', 'hall'];
@@ -375,13 +375,13 @@ export function createWalkController({
     const s=g.distance;
     targetAt(s,rightVec);
     place(rightVec.x,rightVec.z,0);
-    targetAt(s+g.dir*4,fwdVec);
+    targetAt(s+g.dir*5.2,fwdVec);
     if(Math.abs(fwdVec.x-pos.x)+Math.abs(fwdVec.z-pos.z)<.1){
       targetAt(s-g.dir*4,fwdVec);
       yaw=Math.atan2(fwdVec.x-pos.x,fwdVec.z-pos.z);
     }else yaw=Math.atan2(pos.x-fwdVec.x,pos.z-fwdVec.z);
     if(!reduceMotion()&&Math.min(s,g.total-s)>0)yaw+=glanceAt(g,s);
-    pitch=-.055;vel.set(0,0,0);syncCamera(0);
+    pitch=guidePitch(g,s);vel.set(0,0,0);syncCamera(0);
     guideLabel();wake();
   }
   turnBtn.onclick=()=>{
@@ -425,23 +425,39 @@ export function createWalkController({
     const sign=g.sign==null?0:.29*Math.exp(-(((s-g.sign+2*g.dir)/3.7)**2));
     return toward*(sign-blue);
   }
+  // Probe along the route, not across the inside of a bend.
+  const ahead=new THREE.Vector3(),behind=new THREE.Vector3();
+  function guidePitch(g,s){
+    if(reduceMotion())return -.055;
+    const lo=Math.max(0,s-2),hi=Math.min(g.total,s+2);
+    targetAt(lo,behind);targetAt(hi,ahead);
+    const rise=galleryHeight(ahead.x,ahead.z)-galleryHeight(behind.x,behind.z);
+    return -.055+clamp(g.dir*rise/Math.max(1,hi-lo),-.08,.08)*.72;
+  }
   function guideStep(dt,sprinting){
     if(guide.paused)return;
     const g=guide;
     const speed=sprinting?4.5:2.25*g.speed;
     const next=clamp(g.distance+dt*speed*g.dir,0,g.total);
     targetAt(next,rightVec);
-    targetAt(next+5.2*g.dir,fwdVec);
+    const calm=reduceMotion();
+    const reach=5.2+Math.max(0,speed-2.25)*.8;
+    targetAt(next+reach*g.dir,fwdVec);
+    if(!calm){
+      targetAt(next+reach*1.65*g.dir,ahead);
+      fwdVec.lerp(ahead,.22);
+    }
     const dx=rightVec.x-pos.x,dz=rightVec.z-pos.z;
     if(Math.hypot(dx,dz)>.34){stopGuide();toast(translate('请用方向键或摇杆继续。'));return}
     world.move(pos,dx,dz);
     if((g.dir>0?g.total-next:next)>1.2){
       // Pan gently towards each landmark while the route stays centred.
-      const glance=reduceMotion()?0:glanceAt(g,next);
+      const glance=calm?0:glanceAt(g,next);
       const angle=Math.atan2(pos.x-fwdVec.x,pos.z-fwdVec.z)+glance-yaw;
-      yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-5.5*dt));
+      const turn=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-5*dt));
+      yaw+=clamp(turn,-1.95*dt,1.95*dt);
     }
-    pitch+=(-.055-pitch)*(1-Math.exp(-4*dt));
+    pitch+=(guidePitch(g,next)-pitch)*(1-Math.exp(-4*dt));
     g.distance=next;guideLabel(false);wake();
     if(g.dir>0?next>=g.total:next<=0){
       stopGuide();toast(translate('到达 {0} 附近',g.dir>0?g.to:g.from));
@@ -621,6 +637,16 @@ export function createWalkController({
     const btnWalk = document.getElementById('btnWalk');
     if (btnWalk) btnWalk.title = btnWalk.ariaLabel = L.walkTitle;
     const host = document.getElementById('walkSpots');
+    const fold=document.getElementById('foldSpots');
+    if(host&&fold){
+      const update=()=>{
+        fold.textContent=host.hidden?'›':'‹';
+        fold.setAttribute('aria-expanded',String(!host.hidden));
+        fold.ariaLabel=fold.title=translate(host.hidden?'展开漫游地点':'收起漫游地点');
+      };
+      fold.onclick=()=>{host.hidden=!host.hidden;update()};
+      update();
+    }
     if (host) {
       host.innerHTML = spotIds.map((id) =>
         `<button type="button" data-spot="${id}" class="${id === currentSpot ? 'on' : ''}">${L.walkSpots?.[id] || id}</button>`
@@ -647,12 +673,14 @@ export function createWalkController({
     vel.set(0, 0, 0);
     document.querySelectorAll('#walkPad [data-dir].on').forEach(b => b.classList.remove('on'));
   }
+  // A narrow, continuous dead zone keeps long corridors easy to follow.
+  function smoothstepStick(x){const t=clamp((x-.045)/.12,0,1);return t*t*(3-2*t)}
   function push(e) {
     const dx = e.clientX - thumb.x, dy = e.clientY - thumb.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / REACH);
     const amount=Math.max(0,k-REST)/(1-REST);
     // Small thumb movements have extra precision near a landing.
-    const v=amount*(.64+.36*amount)/d;
-    pad.fwd = -dy * v; pad.right = dx * v;                 // negative = back / left
+    const v=amount*(.48+.52*amount)/d;
+    pad.fwd = -dy * v; pad.right = dx * v * smoothstepStick(Math.abs(dx)/d);                 // negative = back / left
     stick.style.setProperty('--kx', `${dx / d * k * REACH}px`);
     stick.style.setProperty('--ky', `${dy / d * k * REACH}px`);
     wake();
@@ -891,7 +919,7 @@ export function createWalkers({ THREE, rounds, models, count, colours, near, far
         w.s += d; w.step += d / (models[w.sex].stride * w.size) * 6.2832;
         place(w, w.s, here); place(w, w.s + .6, ahead);
         const yaw = Math.atan2(ahead.x - here.x, ahead.z - here.z);
-        w.x=here.x; w.y=here.y; w.z=here.z;
+        w.x=here.x; w.y=here.y+galleryHeight(here.x,here.z); w.z=here.z;
         if (w.yaw === null) w.yaw = yaw;
         const turn = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)); w.yaw += turn * (1 - Math.exp(-dt * 5));
         w.bend = Math.min(1, Math.abs(turn)*1.3);

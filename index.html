@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b7568">
-<link rel="icon" href="data:,"><title>PMS 3D 校园地图 V26（非官方）</title>
+<link rel="icon" href="data:,"><title>PMS 3D 校园地图 V27（非官方）</title>
 <style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#8fa7c0;color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
@@ -39,6 +39,10 @@ table.hours td{padding:2px 10px 2px 0;vertical-align:top}
 .small{font-size:12px}
 #search,#routeFilter{width:100%;padding:10px 12px;border-radius:12px;border:0;background:#f0f4f4;color:var(--fg);font-size:15px}
 #routeFilter{margin-bottom:8px;font-size:14px}
+#routePicks>div{display:flex;align-items:center;gap:5px;padding:4px 0;border-bottom:1px solid #859a9838}
+#routePicks span{flex:1;min-width:0;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+#routePicks button{color:var(--accent);background:#0a947016;min-height:44px;border-radius:10px;padding:6px 9px;font-size:13px;max-width:30%;line-height:1.2}
+#routePicks button:disabled{opacity:.55}
 #placeList .grp{font-size:12px;color:var(--muted);margin:12px 0 4px}
 #placeList button{display:flex;width:100%;text-align:left;border:0;background:transparent;padding:9px 6px;border-radius:10px;gap:10px;align-items:center}
 #placeList button:active,#placeList button:hover{background:var(--bg2)}
@@ -338,7 +342,7 @@ kbd{margin-left:auto;font:13px system-ui;background:#fff;border:1px solid #dee5e
 body.routing:not(.sheet-open) #routeReturn{display:flex}
 @media(min-width:900px) and (max-width:1190px){#rail{max-width:calc(100vw - 360px)}#tour{flex:none}#shots button{width:90px}}
 @media(max-width:359px){#finder:after{display:none}#finder{justify-content:center}#directions{font-size:11px}}
-/* V26: keep the route and destination in view while editing or previewing. */
+/* V27: keep the route and destination in view while editing or previewing. */
 #mobileNav,#routeHead{display:none}
 #cardBody .actions{position:sticky;top:-20px;z-index:1;background:white;padding:9px 0;margin:0 0 8px;border-bottom:1px solid #e3eded}
 .actions button{font-size:13px;padding:8px;line-height:1.25}
@@ -500,7 +504,7 @@ body.live #routeShare{display:none}
 @media(max-width:390px){#cardBody .actions:has([data-act=to]){display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
  #cardBody .actions:has([data-act=to]) button{width:auto;grid-column:span 2}
  #cardBody .actions :is([data-act=from],[data-act=to]){grid-column:span 3!important}}
-/* V26 - calm controls, quick return to familiar places and routes. */
+/* V27 - calm controls, quick return to familiar places and routes. */
 #recentPlaces{margin-top:5px;flex:none}
 #recentPlaces>div{display:flex;align-items:center;gap:6px;overflow:auto;scrollbar-width:none}
 #recentPlaces>div:first-child{justify-content:space-between;font-size:13px}
@@ -606,7 +610,7 @@ body.night-ui #filters button.on{color:#adf6df}
 @media(max-height:590px){#sheet-list #placeList{flex:none;overflow:visible}}
 @media(max-width:520px){body.walking #toast{top:calc(184px + var(--safe-t));pointer-events:none}}
 body.night-ui :is(#placeList button,.place,.sheet h3,.guide-row){border-color:#365157}
-/* V26. Quick actions share the sheet layout, including the phone safe area. */
+/* V27. Quick actions share the sheet layout, including the phone safe area. */
 #loading{background:radial-gradient(ellipse at 28% 8%,#d6eae3,transparent 68%),#f4f6f0;overflow:auto;color:#143c3c;place-items:safe center;padding:20px 0;box-sizing:border-box;transition-duration:.29s}
 #loading .box{width:min(440px,calc(100vw - 36px));text-align:left;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 22px 55px #163c3720,0 1px 5px #163c3714}
 .boot-scene{aspect-ratio:16/9;background:#d6e9e2 url("./photos/v16-aerial-hub.jpg") center 43% /cover}
@@ -734,7 +738,7 @@ body.night-ui #quickStops{color:var(--fg)}
 #earlyFields label{min-height:32px}#earlyRoof{accent-color:#08776b;width:18px;height:18px}
 #earlyResult{padding:10px 12px;background:#f1f6f4;color:#17554d;font-weight:600;border-radius:12px}
 @media(max-height:745px){#loading .box:has(#earlyTrip:not([hidden])) .boot-scene{display:none}}
-/* V26 */
+/* V27 */
 #pinDialog{border:none;border-radius:22px;padding:22px;width:min(360px,calc(100vw - 32px));color:var(--fg);background:var(--bg);box-shadow:var(--shadow)}
 #pinDialog::backdrop{background:rgba(9,36,39,.25)}
 #pinDialog h2{margin:4px 0;font-size:19px}#pinClose{float:right;margin:-8px -6px 0 0;width:44px;min-height:44px}
@@ -775,7 +779,7 @@ body.live #sheet-route #routeHead{margin-bottom:6px}
 #approachNote b,#approachNote span{display:block;font-size:14px}
 #approachNote span{font-size:13px;color:var(--muted);margin-top:2px}
 #sheet-route #routeResult .route-alt button{min-height:44px}
-/* V26: one thumb-sized switch, the same place grid in both modes. */
+/* V27: one thumb-sized switch, the same place grid in both modes. */
 #quickMode{display:flex;gap:4px;background:var(--bg2);border-radius:15px;padding:4px;margin:0 0 12px}
 #quickMode button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-width:0;padding:7px 4px;font-size:14px;color:var(--muted);border-radius:12px;min-height:44px;background:transparent}
 #quickMode [aria-pressed=true]{background:var(--bg);color:var(--accent);font-weight:700;box-shadow:0 1px 4px #143d371a}
@@ -798,7 +802,7 @@ body.night-ui #stopGrid .nearest{color:#abf5e5;background:#1b4a44}
 #earlyRecent b{min-width:0;overflow-wrap:anywhere}
 #planNow.ready{background:#08796b;color:white}
 @media(max-width:365px){#quickMode button{font-size:13px}#quickMode i{display:none}#stopGrid span{width:26px;height:30px}#stopGrid small{font-size:11.5px}}
-/* V26 • Compact controls leave room for the map. */
+/* V27 • Compact controls leave room for the map. */
 :is(#tourControls,.card-tools,.via-actions,#guideCats,#searchLog){display:flex;gap:6px;align-items:center;min-width:0}
 .card-tools,.via-actions{flex-wrap:wrap;margin:6px 0}
 :is(.card-tools,.via-actions,#guideCats,#searchLog,#tourControls) button,#viaBox summary{
@@ -833,6 +837,14 @@ body.immersive #sheet-scene :is(.row,.tour-track){margin-top:6px}
  #sheet-scene #tourControls button{padding:5px}
  #sheet-scene #tourSpeed{width:67px}
 }
+#foldSpots{display:none}
+@media(max-width:899px),(pointer:coarse){
+ #foldSpots{display:flex;flex:none;justify-content:center;align-items:center;font-size:24px;min-width:42px;height:42px;color:white;background:#ffffff20;border-radius:12px}
+ #walkBar #walkSpots[hidden]{display:none}
+ #walkBar:has(#walkSpots[hidden]){width:max-content}
+ body .via-actions button{min-height:44px;white-space:normal}
+}
+@media(min-width:900px) and (pointer:fine){#walkBar #walkSpots[hidden]{display:flex!important}}
 </style>
 <!-- Three.js license
 The MIT License
@@ -991,6 +1003,7 @@ THE SOFTWARE.
   <div class="small muted" id="pinHint">长按地图可选择路上的起点或终点。</div>
   <div id="routeMode" class="seg"><button class="on" data-mode="short">距离最短</button><button data-mode="cover">优先有盖通道</button></div>
   <input id="routeFilter" type="search" placeholder="快速筛选起终点（如 Blok A / 食堂 / JTMK）…" aria-label="筛选起终点" autocomplete="off">
+  <div id="routePicks" hidden></div>
   <p id="routeEmpty" hidden role="status">未找到地点，请换个关键词。</p>
   <label>从 <select id="routeFrom"></select></label>
   <details id="viaBox"><summary></summary><select id="via1"></select><select id="via2"></select></details>
@@ -1083,10 +1096,10 @@ THE SOFTWARE.
   <button type="button" class="pad-right" data-dir="right" aria-label="右移">►</button>
   <button type="button" class="pad-down" data-dir="back" aria-label="后退">▼</button>
  </div>
- <div id="walkBar"><div id="walkSpots"></div><button type="button" id="walkExitBtn">退出漫游</button></div>
+ <div id="walkBar"><button id="foldSpots" type="button" aria-controls="walkSpots" aria-expanded="true">‹</button><div id="walkSpots"></div><button type="button" id="walkExitBtn">退出漫游</button></div>
 </div>
 <div id="toast" role="status" hidden></div>
-<button id="aboutLink">非官方示意 · V26</button>
+<button id="aboutLink">非官方示意 · V27</button>
 
 <dialog id="pinDialog" aria-labelledby="pinTitle" aria-describedby="pinRoad">
  <button type="button" class="ghost" id="pinClose" aria-label="关闭">✕</button>
@@ -1112,7 +1125,7 @@ THE SOFTWARE.
   <div class="box">
     <div class="boot-scene" aria-hidden="true"></div>
     <div class="boot-content">
-    <div class="boot-title"><svg viewBox="0 0 42 42" class="logo" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087b6e"/><path fill="#bdf4cd" d="M6 16 21 8l15 8-15 8z"/><path fill="#fff" d="m6 20 13 7v8L6 28zm30 0-13 7v8l13-7z"/></svg><strong>PMS 3D 校园地图</strong><span>V26</span></div>
+    <div class="boot-title"><svg viewBox="0 0 42 42" class="logo" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087b6e"/><path fill="#bdf4cd" d="M6 16 21 8l15 8-15 8z"/><path fill="#fff" d="m6 20 13 7v8L6 28zm30 0-13 7v8l13-7z"/></svg><strong>PMS 3D 校园地图</strong><span>V27</span></div>
     <div class="bar"><i id="loadBar"></i></div>
     <p id="loadText" role="status">正在加载…</p>
     <p id="netNotice" aria-live="polite" hidden></p>
@@ -1136,11 +1149,11 @@ THE SOFTWARE.
 <script type="importmap">
 {
   "imports": {
-    "pms/app.js": "./pms/app.js?v=26d",
+    "pms/app.js": "./pms/app.js?v=27q",
     "pms/icons.js": "./pms/icons.js?v=26d",
-    "pms/path.js": "./pms/path.js?v=24a",
-    "pms/shaders.js": "./pms/shaders.js?v=26d",
-    "pms/surface.js": "./pms/surface.js?v=26d",
+    "pms/path.js": "./pms/path.js?v=27a",
+    "pms/shaders.js": "./pms/shaders.js?v=27l",
+    "pms/surface.js": "./pms/surface.js?v=27a",
     "pms/vendor/three/build/three.core.js": "./pms/vendor/three/build/three.core.js",
     "pms/vendor/three/build/three.module.js": "./pms/vendor/three/build/three.module.js",
     "pms/vendor/three/examples/jsm/controls/MapControls.js": "./pms/vendor/three/examples/jsm/controls/MapControls.js",
@@ -1149,24 +1162,24 @@ THE SOFTWARE.
     "pms/vendor/three/examples/jsm/loaders/GLTFLoader.js": "./pms/vendor/three/examples/jsm/loaders/GLTFLoader.js",
     "pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js": "./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
     "pms/vendor/three/examples/jsm/utils/SkeletonUtils.js": "./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js",
-    "pms/v16_scene.js": "./pms/v16_scene.js?v=26d",
-    "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=26d", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=26d", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=24a", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
-    "pms/i18n.js": "./pms/i18n.js?v=26d", "pms/i18n_text.js": "./pms/i18n_text.js?v=26d",
-    "pms/walk.js": "./pms/walk.js?v=26d",
-    "pms/collide.js": "./pms/collide.js?v=lawn2"
+    "pms/v16_scene.js": "./pms/v16_scene.js?v=27p",
+    "pms/v16_props.js": "./pms/v16_props.js?v=night1", "pms/v16_ring.js": "./pms/v16_ring.js?v=27n", "pms/v16_quarters.js": "./pms/v16_quarters.js?v=tree1", "pms/v16_pool.js": "./pms/v16_pool.js?v=all1", "pms/v16_jph.js": "./pms/v16_jph.js?v=way1", "pms/v16_dewan.js": "./pms/v16_dewan.js?v=way1", "pms/v16_akademik.js": "./pms/v16_akademik.js?v=fill1", "pms/v16_carpark.js": "./pms/v16_carpark.js?v=tree1", "pms/v16_north.js": "./pms/v16_north.js?v=tree1", "pms/v16_admin.js": "./pms/v16_admin.js?v=lamp1", "pms/v16_jkm.js": "./pms/v16_jkm.js?v=tree1", "pms/v16_hostels.js": "./pms/v16_hostels.js?v=26d", "pms/v16_kamsis.js": "./pms/v16_kamsis.js?v=tree1", "pms/v16_jrkv.js": "./pms/v16_jrkv.js?v=24a", "pms/v16_pi.js": "./pms/v16_pi.js?v=fill1",
+    "pms/i18n.js": "./pms/i18n.js?v=27a", "pms/i18n_text.js": "./pms/i18n_text.js?v=27m",
+    "pms/walk.js": "./pms/walk.js?v=27l",
+    "pms/collide.js": "./pms/collide.js?v=27j"
   }
 }
 </script>
 <!-- Start the planner and language files while the graphics context opens. -->
-<link rel="modulepreload" href="./pms/path.js?v=24a">
-<link rel="modulepreload" href="./pms/i18n.js?v=26d">
-<link rel="modulepreload" href="./pms/i18n_text.js?v=26d">
+<link rel="modulepreload" href="./pms/path.js?v=27a">
+<link rel="modulepreload" href="./pms/i18n.js?v=27a">
+<link rel="modulepreload" href="./pms/i18n_text.js?v=27m">
 <template id="assets3d">
-<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="./data/scene.json?v=26d">
-<link rel="modulepreload" href="./pms/app.js?v=26d">
+<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="./data/scene.json?v=27m">
+<link rel="modulepreload" href="./pms/app.js?v=27q">
 <link rel="modulepreload" href="./pms/icons.js?v=26d">
-<link rel="modulepreload" href="./pms/shaders.js?v=26d">
-<link rel="modulepreload" href="./pms/surface.js?v=26d">
+<link rel="modulepreload" href="./pms/shaders.js?v=27l">
+<link rel="modulepreload" href="./pms/surface.js?v=27a">
 <link rel="modulepreload" href="./pms/vendor/three/build/three.core.js">
 <link rel="modulepreload" href="./pms/vendor/three/build/three.module.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/controls/MapControls.js">
@@ -1175,9 +1188,9 @@ THE SOFTWARE.
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/loaders/GLTFLoader.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/utils/BufferGeometryUtils.js">
 <link rel="modulepreload" href="./pms/vendor/three/examples/jsm/utils/SkeletonUtils.js">
-<link rel="modulepreload" href="./pms/v16_scene.js?v=26d">
+<link rel="modulepreload" href="./pms/v16_scene.js?v=27p">
 <link rel="modulepreload" href="./pms/v16_props.js?v=night1">
-<link rel="modulepreload" href="./pms/v16_ring.js?v=26d">
+<link rel="modulepreload" href="./pms/v16_ring.js?v=27n">
 <link rel="modulepreload" href="./pms/v16_quarters.js?v=tree1">
 <link rel="modulepreload" href="./pms/v16_pool.js?v=all1">
 <link rel="modulepreload" href="./pms/v16_jph.js?v=way1">
@@ -1191,12 +1204,12 @@ THE SOFTWARE.
 <link rel="modulepreload" href="./pms/v16_kamsis.js?v=tree1">
 <link rel="modulepreload" href="./pms/v16_jrkv.js?v=24a">
 <link rel="modulepreload" href="./pms/v16_pi.js?v=fill1">
-<link rel="modulepreload" href="./pms/walk.js?v=26d">
-<link rel="modulepreload" href="./pms/collide.js?v=lawn2">
+<link rel="modulepreload" href="./pms/walk.js?v=27l">
+<link rel="modulepreload" href="./pms/collide.js?v=27j">
 <link rel="preload" as="fetch" crossorigin href="./data/campus.glb?v=20base">
 <link rel="preload" as="fetch" crossorigin href="./data/protos.glb?v=5">
 <link rel="preload" as="fetch" crossorigin href="./data/instances.bin?v=2">
-<link rel="preload" as="fetch" crossorigin fetchpriority="low" href="./data/hep.glb?v=26d">
+<link rel="preload" as="fetch" crossorigin fetchpriority="low" href="./data/hep.glb?v=27q">
 <link rel="preload" as="fetch" crossorigin fetchpriority="low" href="./data/kamsis.glb?v=20base">
 <link rel="preload" as="fetch" crossorigin href="./vendor/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js">
 <link rel="preload" as="fetch" crossorigin href="./vendor/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm">

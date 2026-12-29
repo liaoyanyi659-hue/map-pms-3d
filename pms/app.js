@@ -7,6 +7,7 @@ import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, set
 import {upgradeAllCampusPrototypes, placeThings} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, canon, canon2, campusSearchTerms, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {tr, allNames} from 'pms/i18n_text.js';
+import {gallerySurface,galleryHeight,useGalleryGrade} from 'pms/collide.js';
 import {createWalkController, createTurf, createWalkers} from 'pms/walk.js';
 // PMS 3D 校园地图 — web viewer for the Blender campus model (v11: photo colours, floors and uses,
 // tree LOD by map cell, route drawn dashed where buildings hide it).
@@ -400,7 +401,7 @@ async function readAsset(url, read, versioned = false, budget=null) {
 // A cached public data file is usable only with this revision, byte length
 // and header. Never save location, route fragments, photos or UI state here.
 const lengths23={'campus.glb':1020288,'protos.glb':587372,'instances.bin':370672,
-  'hep.glb':1607016,'kamsis.glb':270084};
+  'hep.glb':1652080,'kamsis.glb':270084};
 function validBuffer(url,buf){
   const file=url.split('?')[0].split('/').pop();
   if(!buf||buf.byteLength!==lengths23[file])return false;
@@ -410,15 +411,15 @@ function validBuffer(url,buf){
     header.getUint32(8,true)===buf.byteLength;
 }
 async function readScene(){
-  const url=DATA+'scene.json?v=26d',href=asset(url);
+  const url=DATA+'scene.json?v=27m',href=asset(url);
   const bytes=await window.pmsData?.take(href);
   if(bytes)try{
     const s=JSON.parse(new TextDecoder().decode(bytes));
-    if(s.version==='v26' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
+    if(s.version==='v27' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
   }catch{}
   return readAsset(url,async res=>{
     const raw=await res.arrayBuffer(),s=JSON.parse(new TextDecoder().decode(raw));
-    if(s.version!=='v26'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
+    if(s.version!=='v27'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
     window.pmsData?.save(href,raw);
     return s;
   });
@@ -994,7 +995,64 @@ async function setupCampus(root) {
   primeOutdoor(root);
   await applyV16CampusFixes(root, patch, K, yieldUI);
   await yieldUI();
+  // Blender verge triangles share the lawn shader, including wetness and time of day.
+  const campusGrass=root.getObjectByName('Campus_Area');
+  const ramp=root.getObjectByName('PMS_Passage');
+  useGalleryGrade(!!ramp);
+  if(ramp){
+    let grass;
+    campusGrass?.traverse(o=>{if(o.isMesh&&o.material.name==='MAT_Campus')grass=o.material});
+    if(!grass)grass=[...mats].find(m=>m.name==='MAT_Campus');
+    if(grass){
+      const [points,faces]=gallerySurface;
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(points.flat(),3));
+      g.setAttribute('uv',new THREE.Float32BufferAttribute(points.flatMap(([x,,z])=>[x,-z]),2));
+      g.setIndex(faces.flat());g.computeVertexNormals();
+      const verge=new THREE.Mesh(g,grass);
+      verge.name='Gallery_verges';root.add(verge);
+    }
+  }
   await mergeParts(root);
+  // Fit existing batched canopy, post and path vertices once, before packing.
+  // Leave the road and all buildings at their original datum.
+  if(ramp){
+    let lastGradeYield=performance.now();
+    root.updateMatrixWorld(true);
+    const v=new THREE.Vector3(),inv=new THREE.Matrix4(),identity=new THREE.Matrix4();
+    for(const key of ['V16_Kamsis_Grounds','V16_Walkways','V16_Ring_Walkways','V16_Night_Pools']){
+      root.getObjectByName(key)?.traverse(o=>{
+        if(!o.isMesh||o.isInstancedMesh)return;
+        const g=o.geometry,p=g.attributes.position;
+        let pos=null;
+        const worldSpace=o.matrixWorld.equals(identity);
+        for(let n=0;n<p.count;n++){
+          if(worldSpace){
+            const z=p.getZ(n);
+            if(z< -41||z>70)continue;
+            v.set(p.getX(n),p.getY(n),z);
+          }else v.fromBufferAttribute(p,n).applyMatrix4(o.matrixWorld);
+          if(v.z< -41||v.z>70||v.x<80||v.x>214)continue;
+          const lift=galleryHeight(v.x,v.z);
+          if(lift<.00001)continue;
+          if(!pos){
+            inv.copy(o.matrixWorld).invert();
+            // Single loose meshes may still share geometry with other groups.
+            if(o.parent.name!==key||g.index)o.geometry=g.clone();
+            pos=o.geometry.attributes.position;
+          }
+          v.y+=lift;
+          if(!worldSpace)v.applyMatrix4(inv);
+          pos.setXYZ(n,v.x,v.y,v.z);
+        }
+        if(pos){
+          o.geometry.boundingBox=o.geometry.boundingSphere=null;
+          o.userData.galleryGrade=true;
+        }
+      });
+      if(performance.now()-lastGradeYield>24){await yieldUI();lastGradeYield=performance.now()}
+    }
+  }
   await yieldUI();
   for (const top of root.children) {
     const flat = FLAT.test(top.name);
@@ -1060,7 +1118,12 @@ async function setupCampus(root) {
     });
     if(desc.range)fineFacades.push({meshes,box:pick.boxes.get(key),range:desc.range,on:true});
   }
-  for (const m of placeThings(root, S.things)) { if (/Wet/.test(m.material.name)) puddles.add(m.material); fineFacades.push({ meshes: [m], box: new THREE.Box3().setFromObject(m), share: 0.13, on: true }); }       // hydrants, boards, pots: only near the viewer, nearer still on phones
+  // Props use world z directly, unlike the route nodes.
+  const things={...S.things};
+  if(ramp)for(const kind of ['pot','planter']){
+    if(things[kind])things[kind]=things[kind].map(([x,z,h,...rest])=>[x,z,h+galleryHeight(x,z),...rest]);
+  }
+  for (const m of placeThings(root, things)) { if (/Wet/.test(m.material.name)) puddles.add(m.material); fineFacades.push({ meshes: [m], box: new THREE.Box3().setFromObject(m), share: 0.13, on: true }); }       // hydrants, boards, pots: only near the viewer, nearer still on phones
   // pipes, undersides of the hoods, weeds, old posts and gratings of the hostels: thinner than a dot on the screen from far away, so they are only drawn within
   // about 350 m (high), 230 m (middle) and 160 m (low, phones). `things` keeps them solid in walk mode
   root.updateMatrixWorld(true);
@@ -1263,6 +1326,12 @@ async function setupInstances(protoRoot, buf) {
     if(performance.now()-sliceStart>36){await yieldUI();sliceStart=performance.now()}
     const proto = protoRoot.getObjectByName('P_' + name);
     if (!proto || !info.count) continue;
+    // Grounded people and furnishings only. Keep hidden instances below ground.
+    if (/^PROTO_(student_|bench|lamp|shrub)/.test(name)){
+      for(let j=0,at=info.offset;j<info.count;j++,at+=S.stride){
+        if(buf[at+1]>=0 && buf[at+1]<.4)buf[at+1]+=galleryHeight(buf[at],buf[at+2]);
+      }
+    }
     const inv = proto.matrixWorld.clone().invert();
     const parts = [], shapes = [];
     proto.traverse((o) => {
@@ -1447,12 +1516,13 @@ function carBoxes() {
 // which cells draw full trees, stand-ins or nothing; rerun when the camera has moved 15 m
 function updateLod(force) {
   const p = camera.position;
-  if (!force && p.distanceToSquared(lod.at) < 225) return;
+  if (!force && p.distanceToSquared(lod.at) < (walk?.active?16:225)) return;
   lod.at.copy(p);
   const q = Q || qNow();
   for (const c of lod.cells) {
     if (!c.far) { for (const im of c.near) im.visible = !c.off; continue; }
-    const d = Math.max(0, Math.hypot(c.x - p.x, c.z - p.z, p.y) - c.r * 0.7);
+    const dx=c.x-p.x,dz=c.z-p.z;
+    const d = Math.max(0, Math.sqrt(dx*dx+dz*dz+p.y*p.y) - c.r * 0.7);
     const near = d < (PEOPLE.test(c.name) ? (IS_MOBILE ? 25 : 45) : VEHICLES.test(c.name) ? Math.min(q.near, 60) : q.near);
     const detailLimit = PEOPLE.test(c.name) ? (IS_MOBILE ? 175 : 270) : /motorcycle/.test(c.name) ? (IS_MOBILE ? 265 : 350) : Infinity;
     const show = d < Math.min(q.far,detailLimit) && !c.off;
@@ -1695,7 +1765,7 @@ const detail = { key: '' };
 // Screen-size culling for static trim, notice boards, lamps and small props.
 // Use summed face area, so a wide thin railing isn't treated as a whole wall.
 // Keep the same triangles for lighting, building picking and collision.
-const detailEye=new THREE.Vector3(Infinity,0,0);
+const detailEye=new THREE.Vector3(Infinity,0,0),detailNearest=new THREE.Vector3();
 function registerSmallParts(root) {
   const reserved = new Set(fineFacades.flatMap(x=>x.meshes));
   const a=new THREE.Vector3(), b=a.clone(), c=a.clone();
@@ -1750,7 +1820,7 @@ function updateDetail(dist) {
   for(const item of fineFacades){
     const cutoff = item.small ? item.small * (IS_MOBILE ? (q.shadow ? .72 : .62) : 1.16) * (q.detail>700 ? 1.14 : 1) :
       item.share ? q.detail * item.share : Math.min(item.range,q.detail*.52);
-    const visible = item.box.distanceToPoint(camera.position)<cutoff+(item.on?10:-10);
+    const visible = item.box.clampPoint(camera.position,detailNearest).distanceToSquared(camera.position)<Math.max(0,cutoff+(item.on?10:-10))**2;
     if(visible!==item.on){
       item.on=visible;
       for(const mesh of item.meshes)mesh.visible=visible;
@@ -2007,6 +2077,7 @@ function opening(id,now=getMalaysiaTime()){
       if(group[day])return ['limited',tx(group[day])];
     }
   }
+  if(id==='cafe_koi')return ['limited',tx(open?'参考时段内':'参考时段外')];
   if(!open)return ['closed-now',t('closedNow')];
   return ['open-now',t('openNow')];
 }
@@ -2098,6 +2169,8 @@ function showCard(key, placeId) {
   if(['jtmk','library','cafe_koi','jp_jpa_jmsk','jtmk_blue'].includes(ids[0])){
     html+='<p class="small muted">'+esc(tx('内廊的楼梯、门窗及排水沟参考步行视频，尺寸、具体位置和夜间灯光为估算。'))+'</p>';
   }
+  if(galleryHeight(89,-62)>0 && ['kamsis','jtmk','library','jp_jpa_jmsk','jtmk_blue'].includes(ids[0]))
+    html+='<p class="small muted">'+esc(tx('图书馆旁的拱棚通往中庭，上行方向为教学楼。宿舍长廊、过街处和两侧内廊的坡度与高差均为估算。'))+'</p>';
   const sceneNumber=photoTargets.indexOf(info?.roof_id);
   if(info?.facade_note){
     const details=key==='BLD_roof_041_jp_jpa_jmsk'&&V16_WALK_ANCHORS.jp?.stairs ? ' '+tx('窗框、台阶边缘、管件及门牌底板按视频估算，未标注房间号。'):'';
@@ -2148,7 +2221,7 @@ function showCard(key, placeId) {
     mount();
   }
   favoriteButton(body,placeId || ids[0] || key);
-  const blueEntry = (key === 'BLD_roof_033_jtmk' || ids[0] === 'jtmk_blue') && V16_WALK_ANCHORS.jp?.stairs?.blueStairs;
+  const blueEntry = (key === 'BLD_roof_033_jtmk' || ['jtmk_blue','jtmk_sw','jtmk_ne'].includes(ids[0])) && V16_WALK_ANCHORS.jp?.stairs?.blueStairs;
   if ((blueEntry || (key === 'BLD_roof_041_jp_jpa_jmsk' && V16_WALK_ANCHORS.jp)) && walk) {
     const visit = document.createElement('button');
     visit.className = 'ghost';
@@ -2157,7 +2230,7 @@ function showCard(key, placeId) {
     visit.onclick = () => {
       fly = null;
       if (wantsLocation) stopLocation(false);
-      if (blueEntry) walk.enter('jtmk',{x:124.97,z:-72.675,yaw:-1.07076,pitch:.06});
+      if (blueEntry) walk.enter('jtmk',ids[0]==='jtmk_ne'?{x:156.288,z:-98.4,yaw:2.44608,pitch:.06}:{x:124.97,z:-72.675,yaw:-1.07076,pitch:.06});
       else walk.enter('jp');
     };
     body.querySelector('.chips').after(visit);
@@ -2433,7 +2506,10 @@ function searchTerms(id,key) {
     const primary=[id,S.places[id]?.ms,S.places[id]?.name,...LANGS.map(l=>tr(S.places[id]?.name||S.objects[key]?.label||'',l))];
     if(!['cafe_siber','parcel'].includes(id))primary.push(...LANGS.map(l=>pinLabel(id,key,l,'')));
     if(id==='jp_jpa_jmsk')primary.push('JP','JPA','JMSK','JP 内院','JP Courtyard','Laman JP');
+    if(id==='jtmk_blue')primary.push('JTMK 蓝色楼梯','Tangga Biru JTMK','JTMK blue stairs','蓝色楼梯前廊');
+    if(id==='jtmk_sw'||id==='jtmk_ne')primary.push('JTMK 楼梯口','JTMK stairs','Tangga JTMK',id==='jtmk_sw'?'JTMK SW':'JTMK NE');
     if(id==='dobi_bizz')primary.push('Coop Dobi');
+    if(id==='library')primary.push('Pustaka','Perpustakaan','Cyber Library','图书馆','圖書館');
     if(id==='parcel')primary.push('parcel','包裹');
     if(id==='dobi_kamsis')primary.push('洗衣卡机','mesin kad dobi','laundry card machine');
     const exact=primary.filter(Boolean).map(canon);
@@ -2884,7 +2960,7 @@ function setupEarlyTrip(source='',target='',preference='short',options){
     if(!from||!to){info.textContent=tx('请选择起点和终点。');return}
     if(from===to&&!options?.stops.length){info.textContent=tx('起点和终点是同一个地方。');return}
     const via=options?.stops.map(id=>destById.get(id))||[];
-    const r=itinerary(R,adj,from[2],to[2],covered,null,via.map(d=>d[2]),options?.node??null);
+    const r=itinerary(R,adj,from[2],to[2],covered,null,via.map(d=>d[2]),options?.node??null,options?.start??null);
     if(!r){info.textContent=tx('没有找到路线。');return}
     if(r.dist<.5){info.textContent=tx('地图上这两个地点共用同一个路线接入点，请按现场标示前往。');return}
     earlyTrip=[a.value,b.value,covered?'cover':'short'];
@@ -2996,7 +3072,7 @@ function useTrip([from,to,kind,opts]){
   if(!config)return;
   mode=kind;
   $$('#routeMode button').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
-  startRoute(from,to,config.stops,config.node);
+  startRoute(from,to,config.stops,config.node,config.start);
 }
 // Distances start at a named access point or a fresh GPS snap, never a
 // straight line across buildings. Nothing asks for location on panel open.
@@ -3154,11 +3230,11 @@ function readSavedRoutes(){
 const arrivalSide={
   jp_jpa_jmsk:{998:'JP 西北侧 · 近校门方向',999:'JP 东北侧 · 靠 HEP',1000:'JP 西南侧 · 近 JPH 方向',1137:'JP 东南侧 · 连接 JTMK 内廊'},
   jtmk:{1008:'JTMK 西南侧 · 靠图书馆',1011:'JTMK 西北侧 · 近 HEP 方向',1012:'JTMK 东南侧',1113:'JTMK 东北侧',1115:'JTMK 内院 · 蓝色楼梯旁'},
-  cafe_koi:{1009:'Cafe Koi 南侧',987:'Cafe Koi 东北侧',1010:'Cafe Koi 东南侧'},
+  cafe_koi:{987:'Cafe Koi 东北侧',1010:'Cafe Koi 东南侧'},
   library:{1003:'图书馆西侧',1005:'图书馆南侧'},
   hep:{966:'HEP 北侧',968:'HEP 东南侧',969:'HEP 西北侧'}
 };
-const passageLabels={stairs:'蓝色楼梯',court:'草地弯道',arch:'弧顶连廊',sign:'Cyber Library 红牌',jp:'JP 内院连廊'};
+const passageLabels={hepBridge:'HEP 过街高棚',crossing:'有盖过街处',bend:'宿舍走廊拐角',link:'图书馆旁连廊',stairs:'蓝色楼梯',court:'草地弯道',arch:'弧顶连廊',sign:'Cyber Library 红牌',jp:'JP 内院连廊'};
 function accessNote(id,node){
   if(S.objects[id]?.relativeSite)return tx('建筑名称和用途待确认，接入点为估算。');
   const side=arrivalSide[id]?.[node];
@@ -3176,7 +3252,7 @@ function generalAccessNote(id){
     dobi_bizz:'看门口的 COOP DOBI 招牌。接入点在旁边的小路上，位置为估算。',
     dobi_kamsis:'这里是 Coop Mart 门口的洗衣卡机。洗衣房在宿舍内，请按楼内标示前往。',
     parcel:'包裹中心靠近 Bizz Mall，请按包裹中心标示确认。',
-    cafe_koi:'接入点在楼旁步道，店面位置为估算，请留意 Cafe Koi 招牌。',
+    cafe_koi:'路线到楼旁步道。Pustaka 旁没有 Cafe Koi 店面，实际入口请按现场标示确认。',
     cafe_siber:'与 HEP 共用入口，Café Siber 在楼下。',
     hep:'路线到 HEP 楼旁。进楼后请按学生事务处标示前往。',
     jp_jpa_jmsk:'请按 JP、JPA 或 JMSK 的现场指示找入口。内廊按视频还原，转角和距离为估算。',
@@ -3203,18 +3279,22 @@ function endName(id){
 // Named journeys only. Never put coordinates, private pins or GPS in links.
 function journeyOptions(to){
   const stops=viaIds(),node=fixedEnd?.id===to?fixedEnd.node:null;
-  if(!stops.length&&node==null)return '';
-  return [stops.join('.'),node??''].join('~');
+  const start=fixedStart?.id===$('#routeFrom').value?fixedStart.node:null;
+  if(!stops.length&&node==null&&start==null)return '';
+  return [stops.join('.'),node??''].join('~')+(start==null?'':'~'+start);
 }
 function readOptions(from,to,token=''){
   if(!token)return {stops:[],node:null};
-  if(typeof token!=='string'||!/^[a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)?~\d{0,6}$/.test(token))return null;
-  const [ids,end]=token.split('~'),stops=ids?ids.split('.'):[];
+  if(typeof token!=='string'||!/^[a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)?~\d{0,6}(?:~\d{1,6})?$/.test(token))return null;
+  const [ids,end,begin]=token.split('~'),stops=ids?ids.split('.'):[];
   const order=[from,...stops,to];
   if(order.some((v,i)=>!destById.has(v)||isPin(v)||i>0&&order[i-1]===v))return null;
-  const node=end?Number(end):null;
+  // Bookmarks from the previous model may point to the removed Pustaka storefront.
+  const node=end&&!(to==='cafe_koi'&&Number(end)===1009)?Number(end):null;
   if(node!==null&&!R.access[destById.get(to)[2]]?.includes(node))return null;
-  return {stops,node};
+  const start=begin&&!(from==='cafe_koi'&&Number(begin)===1009)?Number(begin):null;
+  if(start!==null&&!R.access[destById.get(from)[2]]?.includes(start))return null;
+  return {stops,node,start};
 }
 function saveKey(){
   const to=$('#routeTo').value,opts=journeyOptions(to);
@@ -3236,7 +3316,7 @@ function renderSaved(box,show){
     const opts=readOptions(from,to,tuple[3]);
     if(!opts)continue;
     const name=[from,...opts.stops,to].map(endName).join(' → ');
-    go.innerHTML=icon('route',17)+'<span>'+esc(name)+'<small>'+esc(t(preference==='cover'?'modeCover':'modeShort')+(opts.node!=null?' · '+tx('终点已固定'):''))+'</small></span>';
+    go.innerHTML=icon('route',17)+'<span>'+esc(name)+'<small>'+esc(t(preference==='cover'?'modeCover':'modeShort')+(opts.start!=null?' · '+tx('起点已固定'):'')+(opts.node!=null?' · '+tx('终点已固定'):''))+'</small></span>';
     go.ariaLabel=tx('打开路线')+' '+name;
     go.onclick=()=>useTrip(tuple);
     remove.innerHTML=icon('close',16);remove.ariaLabel=tx('移除路线')+' '+name;
@@ -3332,7 +3412,7 @@ function destLabel(d) {
   return sub ? name + ' · ' + sub : name;
 }
 
-let fixedEnd=null;
+let fixedEnd=null,fixedStart=null;
 function viaIds(){return [$('#via1').value,$('#via2').value].filter(Boolean)}
 function setVia(ids){
   $('#via1').value=ids[0]||'';$('#via2').value=ids[1]||'';
@@ -3340,17 +3420,17 @@ function setVia(ids){
   if(!ids.length)$('#viaBox').open=false;
 }
 function resetStops(ids=[]){
-  fixedEnd=null;
+  fixedStart=fixedEnd=null;
   setVia(ids);
   $('#viaBox').open=!!ids.length;
 }
 function planJourney(origin,to,cover,fix){
   const ids=viaIds();
   const lock=fixedEnd?.id===to?fixedEnd.node:null;
-  const path=itinerary(R,adj,origin,destById.get(to)[2],cover,fix,ids.map(id=>destById.get(id)[2]),lock);
+  const path=itinerary(R,adj,origin,destById.get(to)[2],cover,fix,ids.map(id=>destById.get(id)[2]),lock,fix?null:fixedStart?.node);
   if(path){
     path.stops?.forEach((s,i)=>s.id=ids[i]);
-    path.custom=!!ids.length||lock!=null;
+    path.custom=!!ids.length||lock!=null||(!fix&&!!fixedStart);
   }
   return path;
 }
@@ -3373,6 +3453,33 @@ function fillRouteSelects(qRaw = $('#routeFilter').value) {
     setVia(ids);
   }
   $('#routeEmpty').hidden = !!(places.length || blds.length);
+  const picks=$('#routePicks');
+  picks.replaceChildren();
+  picks.hidden=!q||!matches.length;
+  if(!picks.hidden){
+    for(const d of matches.slice(0,best<=0?1:2)){
+      const row=document.createElement('div'),name=document.createElement('span');
+      name.textContent=destLabel(d);
+      row.append(name);
+      for(const target of ['routeFrom','routeTo']){
+        const b=document.createElement('button');
+        b.type='button';
+        b.textContent=tx(target==='routeFrom'?'设为起点':'设为终点');
+        b.setAttribute('aria-label',b.textContent+' · '+name.textContent);
+        b.disabled=$('#'+target).value===d[0];
+        b.onclick=()=>{
+          const sel=$('#'+target);
+          sel.value=d[0];
+          sel.dispatchEvent(new Event('change',{bubbles:true}));
+          const other=$(target==='routeFrom'?'#routeTo':'#routeFrom');
+          if(!other.value)$('#routeFilter').focus();
+          else $('#routeGo').focus({preventScroll:true});
+        };
+        row.append(b);
+      }
+      picks.append(row);
+    }
+  }
   for (const id of ['#routeFrom', '#routeTo']) {
     const sel = $(id), keep = sel.value;
     let pList = places, bList = blds;
@@ -3490,7 +3597,7 @@ function renderTrip() {
       main=tx('雨天建议走有盖路线，露天少 {0} 米。',saved);
     altHtml=`<div class="route-alt"><span><strong>${esc(main)}</strong>${main===detail?'':'<span class="small altDetails">'+esc(detail)+'</span>'}</span><button id="switchAltMode" aria-label="${esc(altLabel)}">${esc(altInfo.mode==='cover'?tx('选有盖'):tx('选最短'))}</button></div>`;
   }
-  $('#routeResult').innerHTML=`<b>${esc(duration)}</b>　${Math.round(meters)} m · ${esc(t('shelter'))} ${pct}%
+  $('#routeResult').innerHTML=`<b>${esc(duration)}</b>　${Math.round(meters)} m · ${esc(t('shelter'))} ≈${pct}%
     <div class="exposure">${esc(outside)} · ${esc(continuous)}</div>
     <span class="small muted route-note">${esc(tx('路线与遮盖为估算，请按现场标示通行。'))}</span>
     ${estimate?`<span class="small">${esc(tx('校门和停车场的路线接入点为估算，请按现场标示通行。'))}</span>`:''}
@@ -3512,6 +3619,24 @@ function renderTrip() {
     btn.onclick=()=>{stopRide();followTrip(trip.arc[stop.index]/trip.len,true)};
     actions.append(btn);
   }
+  if(!trip.gps&&!isPin(from.value)&&R.access[destById.get(from.value)?.[2]]?.length>1){
+    const [x,y]=coords[0],[u,v]=altInfo?.coords[0]||[x,y];
+    const gap=Math.round(Math.hypot(x-u,y-v));
+    if(gap>1){
+      const note=document.createElement('span');
+      note.textContent=tx('两种路线的起点相距约 {0} 米',gap);
+      actions.append(note);
+    }
+    const btn=document.createElement('button');
+    btn.dataset.lock='start';
+    btn.textContent=tx(fixedStart?'起点已固定 · 取消':'固定此起点');
+    btn.setAttribute('aria-pressed',String(!!fixedStart));
+    btn.onclick=()=>{
+      fixedStart=fixedStart?null:{id:from.value,node:path[0]};
+      runRoute();
+    };
+    actions.append(btn);
+  }
   const accesses=R.access[destById.get(to.value)[2]];
   if(accesses?.length>1&&!isPin(to.value)){
     const [x,y]=coords.at(-1),[u,v]=altInfo?.coords.at(-1)||[x,y];
@@ -3530,11 +3655,30 @@ function renderTrip() {
     };
     actions.append(btn);
   }
-  if(walk && !trip.gps && !trip.pinned && !stops.length && path.includes(1131) &&
-      path.every(i=>i===1008||i>=1115&&i<=1117||i>=1120&&i<=1137)){
+  // Audited ground paths only. A different path after a graph edit needs another walk test.
+  const outbound=from.value==='kamsis',other=outbound?to.value:from.value;
+  const hostel=outbound||to.value==='kamsis';
+  const approach=[444,866,460,865,461,864,863,462,510,867,947,868,508,507,506,454,455,456,457,458,724,716,1004,1003,1127];
+  const hostelPath=other==='jtmk'?[...approach,1126,1125,1124,1123,1122,1008]:
+    [...approach,1128,1129,1130,1131,1132,1133,1134,1135,1136,1137];
+  const hepLine=[1003,1127,1002,1001,987,986,968];
+  const hepWalk=path.length===hepLine.length&&hepLine.every((n,i)=>n===path[path[0]===968?path.length-1-i:i]);
+  const verified=hostel&&path.length===hostelPath.length&&hostelPath.every((n,i)=>n===path[outbound?i:path.length-1-i]);
+  if(!trip.gps&&!stops.length&&hostel&&other==='jtmk'&&!verified&&!(outbound?fixedEnd:fixedStart)){
+    const choice=itinerary(R,adj,destById.get(from.value)[2],destById.get(to.value)[2],true,null,[],outbound?1008:null,outbound?null:1008);
+    if(choice&&choice.open+1<open){
+      const button=document.createElement('button');
+      button.dataset.library='true';
+      button.textContent=tx('经图书馆 · 换用 JTMK 另一入口，约 {0} 米，露天少 {1} 米',Math.round(choice.dist),Math.round(open-choice.open));
+      button.onclick=()=>useTrip([from.value,to.value,'cover',outbound?'~1008':'~~1008']);
+      actions.prepend(button);
+    }
+  }
+  if(walk && !trip.gps && !trip.pinned && !stops.length && (hepWalk||verified||path.includes(1131) &&
+      path.every(i=>i===1008||i>=1115&&i<=1117||i>=1120&&i<=1137))){
     const preview=document.createElement('button');
     preview.dataset.preview='passage';
-    preview.innerHTML=icon('walk',16)+esc(tx(trip.resume?'继续漫游':'沿内廊走一遍'));
+    preview.innerHTML=icon('walk',16)+esc(tx(trip.resume?'继续漫游':verified?'预览宿舍连廊':'沿内廊走一遍'));
     preview.onclick=()=>{
       fly=null;if(wantsLocation)stopLocation(false);
       rememberJourney();
@@ -3653,13 +3797,25 @@ function walkSteps(){
   for(const s of trip.result.stops||[])steps.push({at:trip.arc[s.index],symbol:'◎',title:tx('途经 {0}',endName(s.id))});
   // Match stable node IDs in travel order, including the reverse journey.
   const marks=S.routes.passageMarks;
-  if(marks)for(let i=1;i<trip.points.length-1;i++){
-    const key=marks[trip.result.path[i]];
+  if(marks)for(let i=0;i<trip.points.length-1;i++){
+    const here=trip.result.path[i], next=trip.result.path[i+1];
+    const crossing=(here===457&&next===458)||(here===458&&next===457);
+    const hepCrossing=(here===986&&next===968)||(here===968&&next===986);
+    if(hepCrossing || crossing || (galleryHeight(89,-62)>0 && ((here===1003 && next===1127)||(here===1127 && next===1003)))){
+      const hint=hepCrossing?tx('沿有盖走廊直行，过马路时留意来车'):crossing?tx('沿高棚过马路，留意来车'):tx(here===1003?'沿图书馆旁的拱棚上坡':'沿图书馆旁的拱棚下坡');
+      const turn=steps.find(s=>Math.abs(s.at-trip.arc[i])<2);
+      if(turn)turn.name=[turn.name,hint].filter(Boolean).join(' · ');
+      else steps.push({at:trip.arc[i],symbol:'↑',title:hint});
+      continue;
+    }
+    if(!i||here===986||here===458)continue;
+    const key=marks[here];
     if(!key||steps.some(s=>Math.abs(s.at-trip.arc[i])<4))continue;
-    const title={stairs:'经过蓝色楼梯',court:'沿草地旁的弧形走廊走',arch:'经过弧顶连廊',sign:'经过 Cyber Library 红牌',jp:'经过 JP 内院连廊'}[key];
+    const title={bend:'经过宿舍走廊拐角',link:'经过图书馆旁连廊',stairs:'经过蓝色楼梯',court:'沿草地旁的弧形走廊走',arch:'经过弧顶连廊',sign:'经过 Cyber Library 红牌',jp:'经过 JP 内院连廊'}[key];
     if(title)steps.push({at:trip.arc[i],symbol:'↑',title:tx(title)});
   }
   steps.sort((a,b)=>a.at-b.at);
+  steps[0].detail=steps[0].name||'';
   steps.push({at:trip.len,symbol:'◎',title:tx('到达 {0} 附近',endName(to))});
   for(let i=1;i<steps.length;i++){
     const v=steps[i],delta=(v.at-steps[i-1].at)*trip.meters/trip.len;
@@ -3752,7 +3908,7 @@ function wireTrip(){
   $('#quickReverse').onclick=()=>{
     if(!trip||tracking||trip.gps)return;
     const from=$('#routeFrom').value,to=$('#routeTo').value;
-    startRoute(to,from,viaIds().reverse());
+    startRoute(to,from,viaIds().reverse(),fixedStart?.node,fixedEnd?.node);
   };
   $('#confirmHere').onclick=()=>{
     if(tracking?.manual&&state.me&&!state.me.stale&&Date.now()-state.me.time<=20000)finishNavigation();
@@ -3797,6 +3953,7 @@ function wireTrip(){
   };
   $('#routeFrom').onchange=$('#routeTo').onchange=e=>{
     if(e.target.id==='routeTo')fixedEnd=null;
+    if(e.target.id==='routeFrom')fixedStart=null;
     clearRoute();resetRouteFilter();
   };
   for(const sel of $$('#viaBox select'))sel.onchange=()=>{
@@ -3928,6 +4085,7 @@ function runRoute({live=false}={}) {
   if (from==='__me'&&!state.me?.near){$('#routeResult').textContent = tx('请重新定位或选择校内起点。');return}
   if (!from || !to){$('#routeResult').textContent = tx('请选择起点和终点。');return}
   if(fixedEnd?.id!==to)fixedEnd=null;
+  if(fixedStart?.id!==from)fixedStart=null;
   const order=[from,...viaIds(),to];
   if (order.some((id,i)=>i>0&&order[i-1]===id)) { $('#routeResult').textContent = tx('起点和终点是同一个地方。'); return; }
   const dTo = destById.get(to);
@@ -3949,7 +4107,7 @@ function runRoute({live=false}={}) {
   }
   const altMode = mode === 'cover' ? 'short' : 'cover';
   const altRes=planJourney(origin,to,altMode==='cover',fix);
-  const pts=res.coords.map(([x,y])=>b2t(x,y,.9));
+  const pts=res.coords.map(([x,y])=>b2t(x,y,.9+galleryHeight(x,-y)));
   const segs=res.segs;
   if (!routeFx.mat) {
     const col = { value: new THREE.Color(0x1868ff) };
@@ -3976,8 +4134,9 @@ function runRoute({live=false}={}) {
   initTrip(pts,res,altRes?{mode:altMode,...altRes}:null);
 }
 
-function startRoute(fromId, toId,stops=[],node=null) {
+function startRoute(fromId, toId,stops=[],node=null,start=null) {
   resetStops(stops);
+  if(start!=null)fixedStart={id:fromId,node:start};
   if(node!=null)fixedEnd={id:toId,node};
   if($('#toast').dataset.arrived)$('#toast').hidden=true;
   clearRoute();
@@ -4017,7 +4176,7 @@ function stopLocation(restore=true){
   $('#btnLocate').classList.remove('active');
   if(nearbyOpen()&&nearFrom==='__me'){nearFrom=nearOrigin();renderNearby()}
   if(!restore)return;
-  if(previous)setVia(previous.stops);
+  if(previous){fixedStart=previous.startLock;setVia(previous.stops)}
   if (trip?.gps) clearRoute();
   resetRouteFilter();
   if(previous && !trip && previous.from!=='__me' && destById.has(previous.from)){
@@ -4191,7 +4350,7 @@ function beginNavigation(){
   if(!trip||tracking)return;
   focusStep=-1;renderStepControl();stopRide();
   $('#toast').hidden=true;
-  tracking={stops:viaIds(),from:$('#routeFrom').value,to:$('#routeTo').value,along:0,lock:true,started:false,awayAt:null};
+  tracking={startLock:fixedStart,stops:viaIds(),from:$('#routeFrom').value,to:$('#routeTo').value,along:0,lock:true,started:false,awayAt:null};
   delete $('#sheet-route').dataset.size;
   document.body.classList.add('live');
   $('#liveHud').hidden=false;
@@ -4407,7 +4566,7 @@ function showPosition({x,y,acc}){
       scene.add(meMarker);
     }
     meMarker.visible = true;
-    meMarker.position.copy(b2t(x, y, 1));
+    meMarker.position.copy(b2t(x, y, 1+galleryHeight(x,-y)));
     meMarker.getObjectByName('acc').scale.setScalar(Math.max(5, Math.min(acc, 300)));
 }
 
@@ -4508,7 +4667,7 @@ function wireUI() {
     if (ready && !$('#toast').dataset.routePrompt) $('#toast').hidden=true;
     store.set('lang', state.lang);
     document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
-    document.title = tx('PMS 3D 校园地图 V26（非官方）');
+    document.title = tx('PMS 3D 校园地图 V27（非官方）');
     fixed.forEach((f) => f()); credits();
     for(const el of $$('.sheet .grab'))el.setAttribute('aria-label',tx('调整面板高度'));
     if(tracking){silence();tracking.said='';renderLive()}
@@ -4613,7 +4772,7 @@ function wireUI() {
     const a = $('#routeFrom'), b = $('#routeTo');
     const av = a.value, bv = b.value;
     if(av==='__me')return toast(tx('定位只能用作起点'));
-    const active=!!trip;resetStops(viaIds().reverse());resetRouteFilter();a.value=bv;b.value=av;clearRoute();if(active)runRoute();
+    const active=!!trip;[fixedEnd,fixedStart]=[fixedStart,fixedEnd];setVia(viaIds().reverse());resetRouteFilter();a.value=bv;b.value=av;clearRoute();if(active)runRoute();
   });
   $('#photoViewer .close').addEventListener('click', () => { $('#photoViewer').hidden = true; });
   $('#photoViewer').addEventListener('click', (e) => { if (e.target.id === 'photoViewer') e.currentTarget.hidden = true; });
@@ -4953,9 +5112,13 @@ async function main() {
   const prog = { campus: 0, protos: 0, inst: 0, hep: 0, kamsis: 0 };
   const WGT = { campus: 1020, protos: 587, inst: 371, hep: oldHep ? 0 : Math.round(lengths23['hep.glb']/1000), kamsis: oldKamsis ? 0 : 270 };
   const weight = Object.values(WGT).reduce((sum,n)=>sum+n,0);
+  let lastProgress=-1;
   const upd = () => {
     if(failed)return;
     const p = Object.keys(WGT).reduce((a, k) => a + WGT[k] * prog[k], 0) / weight;
+    const pct=Math.floor(p*100);
+    if(pct===lastProgress)return;
+    lastProgress=pct;
     $('#loadBar').style.width = (p * 62).toFixed(0) + '%';
     loadProgress(tx('正在加载校园 3D 模型… {0}%', (p * 100).toFixed(0)));
   };
@@ -4975,7 +5138,20 @@ async function main() {
     }
   }
   try {
-  S = await readScene();
+  const planner=readScene();
+  // Parse on arrival even when the route data has to retry. Handle early rejections.
+  const required=Promise.all([
+    model('campus.glb?v=20base', f=>{prog.campus=f;upd()}),
+    model('protos.glb?v=5', f=>{prog.protos=f;upd()}),
+    fetchBuf(DATA+'instances.bin?v=2', f=>{prog.inst=f;upd()}),
+  ]);
+  required.catch(()=>{});
+  // Decode preloaded models while the planner is parsing its own data.
+  const optionalModels=Promise.all([
+    oldHep?null:optional('hep','hep.glb?v=27q'),
+    oldKamsis?null:optional('kamsis','kamsis.glb?v=20base')
+  ]);
+  S = await planner;
   R = S.routes;
   adj=routeGraph(R);
   for (const d of R.dests) { destById.set(d[0], d); if (!destByObj.has(d[2])) destByObj.set(d[2], d); }
@@ -4991,17 +5167,7 @@ async function main() {
       SHARED.uLawn.value = t;
     });
   }
-  // Decode each model as soon as its bytes arrive. Do not hold up the
-  // campus decoder on a slow auxiliary hostel or HEP transfer.
-  const required=Promise.all([
-    model('campus.glb?v=20base', (f) => { prog.campus = f; upd(); }),
-    model('protos.glb?v=5', (f) => { prog.protos = f; upd(); }),
-    fetchBuf(DATA + 'instances.bin?v=2', (f) => { prog.inst = f; upd(); }),
-  ]);
-  const optionalModels=Promise.all([
-    oldHep?null:optional('hep','hep.glb?v=26d'),
-    oldKamsis?null:optional('kamsis','kamsis.glb?v=20base')
-  ]);
+
   [campus,protos,ib]=await required;
   // Start the grace period only after the essential downloads. Abort stalled
   // transfers, never an in-progress parse that still needs the decoder.
@@ -5048,11 +5214,13 @@ async function main() {
   const geos=new Set();
   scene.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh)geos.add(o.geometry)});
   let lastYield=performance.now();
+  let scratch={};
   for(const g of geos){
-    compactGeometry(g,THREE);
+    compactGeometry(g,THREE,scratch);
     if(performance.now()-lastYield>32){await yieldUI();lastYield=performance.now()}
   }
   geos.clear();
+  scratch=null;
   performance.mark('pms-packed');
   await yieldUI();
   const under = carBoxes();               // the ground is a little darker below and beside the parked cars

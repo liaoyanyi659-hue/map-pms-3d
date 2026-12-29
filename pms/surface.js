@@ -160,7 +160,7 @@ export function loadDetail(distance,quality,wake,mobile){
 
 // Corners stored more than once (same place, direction and picture position) are kept once and shared through an index,
 // and directions take 8 bytes instead of 12. Triangles, their order and the picture stay the same; the memory is about half.
-export function compactGeometry(geo, THREE) {
+export function compactGeometry(geo, THREE, scratch = {}) {
   const names = Object.keys(geo.attributes), list = names.map((k) => geo.attributes[k]);
   if (geo.isInstancedBufferGeometry || !geo.attributes.position || Object.keys(geo.morphAttributes).length
     || list.some((a) => a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.count !== list[0].count)) return false;
@@ -187,7 +187,16 @@ export function compactGeometry(geo, THREE) {
   // may still have duplicated seams. Dense indexed models already share corners.
   if (n > 3 && (!old || old.length < n*2) && words.every(Boolean)) {
     const W = words.map((w) => w.length / n), K = W.length;
-    const size = 1 << Math.ceil(Math.log2(n * 1.7)), table = new Int32Array(size), first = new Uint32Array(n), remap = new Uint32Array(n);
+    // Meshes are packed serially. Reuse only temporary indices, never output buffers.
+    const size = 1 << Math.ceil(Math.log2(n * 1.7));
+    if(!scratch.table || scratch.table.length<size) scratch.table=new Int32Array(size);
+    else scratch.table.fill(0,0,size);
+    if(!scratch.first || scratch.first.length<n){
+      const capacity=2**Math.ceil(Math.log2(n));
+      scratch.first=new Uint32Array(capacity);
+      scratch.remap=new Uint32Array(capacity);
+    }
+    const {table,first,remap}=scratch;
     let m = 0;
     for (let i = 0; i < n; i++) {
       let h = 0;

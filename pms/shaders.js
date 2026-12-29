@@ -16,6 +16,9 @@ export const KIND = {
 };
 
 export const VERT_DECL = /* glsl */`
+#ifdef PMS_COURT
+uniform float uLit;
+#endif
 #ifdef PMS_WIND
 uniform float uWind,uTime;
 #endif
@@ -42,6 +45,16 @@ export const VERT_BODY = /* glsl */`
   #endif
   pmsW = modelMatrix * pmsW;
   pW = pmsW.xyz;
+#ifdef PMS_COURT
+  // Use the same Blender grade planes as the covered teaching galleries.
+  // Subtract once per vertex so the foot shadows and glazing track local floor level.
+  if(uLit>3.5 && pW.z < -40.){
+    float lateral=min((pW.x-46.)/31.,(132.-pW.x)/28.);
+    float axial=min((pW.z+86.)/16.,(-37.-pW.z)/24.);
+    float wings=min(pW.x-1.65*pW.z-150.99,21.92-pW.x-1.8*pW.z)*.05;
+    pL.y=pW.y-.86*clamp(min(lateral,min(axial,wings)),0.,1.);
+  }
+#endif
   pN = normalize(mat3(modelMatrix) * pmsNo);
 `;
 
@@ -797,7 +810,9 @@ const surfaceColors = {
 #ifdef PMS_TURF
   if (field) c *= .80;                         // cut short: no pale tips
 #endif
-  c = mix(c, vec3(.252, .170, .080) * (.84 + .32 * pmsN(b * 1.9 + 4.)) * (1. + (gSoil.b - .5) * 1.7 * (.35 + .65 * gNear)), gBare);
+  // Reuse the existing close-up soil mask. Damp, trodden margins darken first.
+  c*=1.+gNear*(gSoil.g-.5)*.095;
+  c = mix(c, vec3(.252, .170, .080)*(1.-.15*uWet*gNear) * (.84 + .32 * pmsN(b * 1.9 + 4.)) * (1. + (gSoil.b - .5) * 1.7 * (.35 + .65 * gNear)), gBare);
   if (uP.z > .5) {
     float lip=(pmsN(b*1.45)-.5)*.079;
     float wet = 1. - smoothstep(uP.w + .015, uP.w + .27, pW.y+lip);
@@ -1136,7 +1151,8 @@ float pPud = 0.;
       diffuseColor.rgb*=mix(vec3(1.),vec3(.94,.966,.985),exposed);
       pEmit+=diffuseColor.rgb*nearJP*(.025+.043*facingUp)*mix(vec3(.72,.84,1.),vec3(1.,.72,.43),uLamp)*(.35+.65*glow);
     }
-    float storey = mod(pW.y + .36, 3.6) - .36;
+    float relativeY=uLit>3.5?pL.y:pW.y;
+    float storey = mod(relativeY + .36, 3.6) - .36;
     if (uLamp > .001) {
       float lx = abs(fract(pUv.x) - .5) * 6.4, ly = 2.85 - storey;
       // The underside of the landing and the shaded return wall face a warm floor.
@@ -1181,15 +1197,16 @@ float pPud = 0.;
         float film = smoothstep(.56,.72,mottled) * uWet * nearJP * (1. - .52 * glow);
         float skim = 1. - max(0.,normalize(cameraPosition-pW).y);
         diffuseColor.rgb *= 1. - .22*film;
-        pRough = mix(.81,.43,film);
+        pRough = mix(pRough,.35,film*(1.-joint));
         pEmit += uFogCol * vec3(.83,.89,.96) * film * (.009+.051*skim*skim);
       }
     } else if ((finish == 2. || finish == 3.) && abs(pN.y) < .55 && nearJP > 0.) {
       // Irregular streaks grow from the upper rim of the round landing.
-      float d = uLit>3.5 ? (pW.y<1.5 ? pW.y-.16 : 3.18-pW.y) : finish == 2. ? (pW.y < 3. ? 2.354 : 5.865) - pW.y : .87 - storey;
+      float d = uLit>3.5 ? (relativeY<1.5 ? relativeY-.16 : 3.18-relativeY) : finish == 2. ? (pW.y < 3. ? 2.354 : 5.865) - pW.y : .87 - storey;
       vec2 q = pW.xz + vec2(.013,-.017)*d;
       float wet = .42*pmsN(q*2.7 + floor(pW.y/3.6)*9.) + .35*pmsN(q*12.3) + .23*pmsN(q*37. + d*13.);
       float marks = smoothstep(.44,.73,wet - max(0.,d)*.31);
+      marks += .17*uWet*(1.-smoothstep(.05,.57,abs(relativeY-.14)))*wet;
       float rim = 1. - smoothstep(0.,.09,abs(d));
       float stain = min(.88,.74*marks + .23*rim) * nearJP * (finish == 2. ? .92 : .38);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.105,.064), stain);
@@ -1205,11 +1222,11 @@ float pPud = 0.;
     } else if (finish == 6.) {
       // JTMK and library glazing. Per-bay light weights come from Blender.
       float viewEdge=1.-abs(dot(normalize(cameraPosition-pW),pN));
-      float transom=smoothstep(1.8,2.3,pW.y);
+      float transom=smoothstep(1.8,2.3,relativeY);
       pSmooth=.96;
       pRough=.22;
       pEmit+=uFogCol*vec3(.64,.8,.92)*(.032+.118*viewEdge*viewEdge)*(1.-uLamp);
-      pEmit+=vec3(1.,.64,.36)*uWindows*(.004+.166*glow*glow)*(.62+.38*transom);
+      pEmit+=mix(vec3(1.,.61,.32),vec3(1.,.80,.55),glow)*uWindows*(.004+.166*glow*glow)*(.62+.38*transom);
     }
   } else if (uLit > 1.5) {
     // A soft transition inside the glass from the sill to the window head.

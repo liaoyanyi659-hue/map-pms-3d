@@ -4,6 +4,38 @@
 //  - Water: lake / pool outline minus any deck above it (jetty, pier), so decks are walkable but the water is not.
 //  - Floor: height map of kerbs, walkway slabs and decks, so the 1.75 m eye level follows the real ground.
 // All coordinates are Three.js metres (x east, z south). A new building in v16_scene.js is picked up automatically.
+// Video-based Blender terrain. The grass and walk height share one triangle table.
+// Points are x, absolute grass height, z. The old campus lawn sits at 77 mm.
+export const gallerySurface=[[[104,0.937,-61],[104,0.937,-70],[77,0.937,-70],[77,0.937,-61],[72.91976,0.82381,-57.84111],[46,0.077,-86],[46,0.077,-63.6303],[132,0.077,-61.15556],[132,0.077,-86],[108.22187,0.80733,-57.38125],[87,0.206,-40.6],[92,0.206,-40.6],[84,0.077,-40.6],[95,0.077,-40.6],[207.7925,0.077,23.705],[209.4284,0.077,26.0584],[211.5716,0.077,29.1416],[213.2075,0.077,31.495],[191.1025,0.077,35.2475],[192.8532,0.118,37.5148],[195.1468,0.118,40.4852],[196.8975,0.077,42.7525],[179.4825,0.077,44.415],[181.0036,0.15,46.8832],[182.9964,0.15,50.1168],[184.5175,0.077,52.585],[166.685,0.077,50.4875],[167.6608,0.181,53.214],[168.9392,0.181,56.786],[169.915,0.077,59.5125],[142.26375,0.077,56.769],[142.7086,0.238,59.62752],[143.2914,0.238,63.37248],[143.73625,0.077,66.231],[94.08,0.077,59.565],[91.3248,0.342,62.6072],[87.0196,0.342,67.3824],[84.96,0.077,69.635],[93.15,0.077,35.8005],[90.28,0.273,35.92104],[86.52,0.273,36.07896],[83.65,0.077,36.1995],[91.85,0.077,9.53875],[88.98,0.149,9.6966],[85.22,0.149,9.9034],[82.35,0.077,10.06125],[90.55,0.077,-9.523],[87.68,0.077,-9.32784],[83.92,0.077,-9.07216],[81.05,0.077,-8.877],[85.55,0.077,-25],[88.15,0.077,-25],[92.85,0.077,-25],[95.45,0.077,-25]],[[0,1,2],[0,2,3],[4,3,2],[4,2,5],[4,5,6],[7,8,1],[7,1,0],[7,0,9],[8,5,2],[8,2,1],[9,0,3],[9,3,4],[9,4,10],[9,10,11],[4,6,12],[4,12,10],[9,11,13],[9,13,7],[19,15,14],[18,19,14],[20,16,15],[19,20,15],[21,17,16],[20,21,16],[23,19,18],[22,23,18],[24,20,19],[23,24,19],[25,21,20],[24,25,20],[27,23,22],[26,27,22],[28,24,23],[27,28,23],[29,25,24],[28,29,24],[31,27,26],[30,31,26],[32,28,27],[31,32,27],[33,29,28],[32,33,28],[35,31,30],[34,35,30],[36,32,31],[35,36,31],[37,33,32],[36,37,32],[39,35,34],[38,39,34],[40,36,35],[39,40,35],[41,37,36],[40,41,36],[43,39,38],[42,43,38],[44,40,39],[43,44,39],[45,41,40],[44,45,40],[47,43,42],[46,47,42],[48,44,43],[47,48,43],[49,45,44],[48,49,44],[50,51,10],[50,10,12],[51,52,11],[51,11,10],[52,53,13],[52,13,11]]];
+let graded=false;
+const patches=new Map();
+export function useGalleryGrade(active){
+  graded=active;
+  if(!active||patches.size)return;
+  const [points,faces]=gallerySurface;
+  for(const [a,b,c] of faces){
+    const [x,h,z]=points[a],[u,k,v]=points[b],[s,l,t]=points[c];
+    const det=(u-x)*(t-z)-(s-x)*(v-z);
+    if(Math.abs(det)<1e-7)continue;
+    const p={x,z,h:h-.077,a:(t-z)/det,b:(x-s)/det,c:(z-v)/det,d:(u-x)/det,k:k-h,l:l-h};
+    for(let i=Math.floor(Math.min(x,u,s)/8);i<=Math.floor(Math.max(x,u,s)/8);i++)
+      for(let j=Math.floor(Math.min(z,v,t)/8);j<=Math.floor(Math.max(z,v,t)/8);j++){
+        const id=i*64+j;
+        if(!patches.has(id))patches.set(id,[]);
+        patches.get(id).push(p);
+      }
+  }
+}
+export function galleryHeight(x,z){
+  if(!graded||x<46||x>214||z< -86||z>70)return 0;
+  const group=patches.get(Math.floor(x/8)*64+Math.floor(z/8));
+  if(group)for(const p of group){
+    const dx=x-p.x,dz=z-p.z,u=p.a*dx+p.b*dz,v=p.c*dx+p.d*dz;
+    if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001)return Math.max(0,p.h+u*p.k+v*p.l);
+  }
+  return 0;
+}
+
 export const BODY_R = 0.3;
 const BAND_LO = 0.65, BAND_HI = 1.75;   // below: step over it; above: walk under it
 const FLOOR_MAX = 0.65;
@@ -44,7 +76,7 @@ function clipBand(T, lo, hi, out) {
 
 // Calls fn(T) with the 9 world coordinates of each triangle (T is reused)
 const _T = new Float64Array(9);
-function eachTriangle(geo, matrix, fn) {              // trees: the wood only (first in the index, app.js shuffleCards)
+function eachTriangle(geo, matrix, fn, sloped=false) {              // trees: the wood only (first in the index, app.js shuffleCards)
   const P = geo.attributes.position, I = geo.index, e = matrix.elements;
   const W = new Float32Array(P.count * 3);
   for (let i = 0; i < P.count; i++) {
@@ -52,6 +84,8 @@ function eachTriangle(geo, matrix, fn) {              // trees: the wood only (f
     W[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
     W[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
     W[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    // Keep the collision band and byte floor grid relative to local ground.
+    if(sloped)W[i*3+1]-=galleryHeight(W[i*3],W[i*3+2]);
   }
   const n = geo.userData.wood ? geo.userData.wood * 3 : I ? I.count : P.count;
   for (let i = 0; i + 2 < n; i += 3) {
@@ -157,7 +191,7 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
   })(root);
   for (const o of solid) {
     const isFloor = !NOT_FLOOR.test(o.name) && !NOT_FLOOR.test(o.parent?.name || '');
-    eachTriangle(o.geometry, o.matrixWorld, (T) => { addTriangle(T); if (isFloor) addFloor(T); });
+    eachTriangle(o.geometry, o.matrixWorld, (T) => { addTriangle(T); if (isFloor) addFloor(T); },o.name==='PMS_Passage'||o.name==='Gallery_verges'||o.userData.galleryGrade);
     if (due()) yield* rest();
   }
 
@@ -418,12 +452,12 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
     const nx = minX + (n % gw + 0.5) * GRID, nz = minZ + (Math.floor(n / gw) + 0.5) * GRID;
     return { x: nx, z: nz, moved: Math.hypot(nx - x, nz - z) };
   }
-  const floorAt = (x, z) => { const c = cellOf(x, z); return c < 0 ? 0 : floor[c] / 255 * FLOOR_MAX; };
+  const floorAt = (x, z) => { const c = cellOf(x, z); return c < 0 ? 0 : floor[c] / 255 * FLOOR_MAX + galleryHeight(x,z); };
   const isWater = (x, z) => { const c = cellOf(x, z); return c >= 0 && (wet[c >> 3] >> (c & 7) & 1) === 1; };
   // height of the grass here, 0 = none: the campus lawn, or the field inside the running track, which lies higher
   const lawnAt = (x, z) => {
     const c = cellOf(x, z); if (c < 0 || state[c] !== 2) return 0;
-    if (floor[c] === LAWN) return 0.08;
+    if (floor[c] === LAWN) return 0.08 + galleryHeight(x,z);
     const y = floor[c] / 255 * FLOOR_MAX; return Math.abs(y - 0.28) < 0.01 && Math.hypot(x + 155.8, Math.max(Math.abs(z - 225.1) - 42, 0)) < 36.6 ? 0.28 : 0;
   };
   const reachable = (x, z) => { const c = cellOf(x, z); return c >= 0 && state[c] === 2; };

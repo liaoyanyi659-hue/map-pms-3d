@@ -185,12 +185,13 @@ export function planRoute(r, adj, fromKey, toKey, cover, fix=null) {
 
 // Keep every possible access at each intermediate stop. The next leg MUST
 // leave from the very node reached, even in a building with several doors.
-export function itinerary(r,adj,from,to,cover,fix=null,via=[],lock=null){
+export function itinerary(r,adj,from,to,cover,fix=null,via=[],lock=null,start=null){
   const ends=r.access[to]||[];
   if(lock!=null&&!ends.includes(lock))return null;
-  if(!via.length&&lock==null)return planRoute(r,adj,from,to,cover,fix);
+  if(start!=null&&(fix||!r.access[from]?.includes(start)))return null;
+  if(!via.length&&lock==null&&start==null)return planRoute(r,adj,from,to,cover,fix);
   const {graph,sources}=routeStart(r,adj,from,fix);
-  let states=new Map(sources.map(([node])=>[node,{cost:0,legs:[]}]));
+  let states=new Map((start==null?sources:[[start,0]]).map(([node])=>[node,{cost:0,legs:[]}]));
   for(let j=0;j<=via.length;j++){
     const last=j===via.length;
     const targets=last?[new Set(lock==null?ends:[lock])]:[...new Set(r.access[via[j]]||[])].map(n=>new Set([n]));
