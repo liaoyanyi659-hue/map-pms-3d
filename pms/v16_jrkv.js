@@ -15,7 +15,7 @@ const ARC = { x: 88.5, z: -149, r0: 148, r1: 161, a0: -29.3, a1: -7.4 };        
 const onArc = (a, r) => [ARC.x + r * Math.cos(a * RAD), ARC.z + r * Math.sin(a * RAD)];
 const NORTH = { x: 162.8, z: -206.1, c: Math.cos(-36.8 * RAD), s: Math.sin(-36.8 * RAD), L: 59.6, d: 16.3, step: 19.4, end: 48.6, d2: 22.6 };
 const inNorth = (u, v) => [NORTH.x + u * NORTH.c - v * NORTH.s, NORTH.z + u * NORTH.s + v * NORTH.c];   // u along, v towards the court
-const SOUTH = { x0: 180.5, x1: 253, z0: -164.5, z1: -146.8 };
+const SOUTH = { x0: 180.5, low: 239.5, x1: 253, z0: -164.5, z1: -146.8 };
 const TOWER = { x0: 174.6, x1: 180.5, z0: -157.6, z1: -147.5 };
 const YARD = { x: 209, z: -128.5, w: 28, d: 14 };
 // block behind the court: corners, wall of the side that starts there, eaves
@@ -62,16 +62,16 @@ function sheet(kit, mat, P, dy = 0.08) {
 
 // A wing between two lines of points: I = edge of the galleries on the courtyard side, O = outer wall. The roof is one
 // slope that rises outwards. part(x, z) = 0 at I, 1 at O.
-function wing(kit, I, O, part, { sh = SH, rise = 2.4, inn = 'gal', out = 'win', ends = ['win', 'win'], over = [0.8, 0.8], oi = 1, oo = 1.2, roof = kit.M.brightRedRoof } = {}) {
-  const { M, B } = kit, n = I.length, h = FL * sh, W = Math.hypot(O[0][0] - I[0][0], O[0][1] - I[0][1]);
+function wing(kit, I, O, part, { sh = SH, rise = 2.4, inn = 'gal', out = 'win', ends = ['win', 'win'], over = [0.8, 0.8], oi = 1, oo = 1.2, roof = kit.M.brightRedRoof, fl = FL, hood = 0 } = {}) {
+  const { M, B } = kit, n = I.length, h = fl * sh, W = Math.hypot(O[0][0] - I[0][0], O[0][1] - I[0][1]);
   const dir = I.map((p, i) => norm(O[i][0] - p[0], O[i][1] - p[1])), H = (d) => h + rise * d / W, top = (x, z) => H(part(x, z) * W);
   const along = (i, j) => norm(I[j][0] - I[i][0], I[j][1] - I[i][1]);
   const sideOf = (p, q, want) => ((q[1] - p[1]) * want[0] - (q[0] - p[0]) * want[1] > 0 ? 1 : -1);
   const back = I.map((p, i) => move(p, dir[i], inn === 'gal' ? GAL : 0)), inward = [-dir[0][0], -dir[0][1]];
-  if (inn) kit.wall(back, sideOf(back[0], back[1], inward), top, FL, sh, inn === 'blank' ? 'blank' : 'win', inn === 'gal' ? GAL : 0);
-  if (out) kit.wall(O, sideOf(O[0], O[1], dir[0]), top, FL, sh, out);
+  if (inn) kit.wall(back, sideOf(back[0], back[1], inward), top, fl, sh, inn === 'blank' ? 'blank' : 'win', inn === 'gal' ? GAL : 0);
+  if (out) kit.wall(O, sideOf(O[0], O[1], dir[0]), top, fl, sh, out, 0, false, false, false, hood);
   const t0 = along(0, 1), t1 = along(n - 2, n - 1), outs = [[-t0[0], -t0[1]], t1];
-  [[0, ends[0]], [n - 1, ends[1]]].forEach(([i, style], k) => { if (style) kit.wall([back[i], O[i]], sideOf(back[i], O[i], outs[k]), top, FL, sh, style); });
+  [[0, ends[0]], [n - 1, ends[1]]].forEach(([i, style], k) => { if (style) kit.wall([back[i], O[i]], sideOf(back[i], O[i], outs[k]), top, fl, sh, style); });
 
   const sec = I.map((p, i) => {
     const q = i === 0 ? move(p, outs[0], over[0]) : i === n - 1 ? move(p, outs[1], over[1]) : p, a = move(q, dir[i], -oi), b = move(q, dir[i], W + oo);
@@ -89,7 +89,7 @@ function wing(kit, I, O, part, { sh = SH, rise = 2.4, inn = 'gal', out = 'win', 
       const o3 = [-(dir[i - 1][0] + dir[i][0]) / 2, 0, -(dir[i - 1][1] + dir[i][1]) / 2];
       kit.flat(M.galleryFloor, back[i - 1], back[i], I[i], I[i - 1], 0.16);
       kit.band(M.concrete, I[i - 1], I[i], o3, 0, 0.16, 0);
-      for (let f = 1; f < FL; f++) {
+      for (let f = 1; f < fl; f++) {
         kit.flat(M.galleryFloor, back[i - 1], back[i], I[i], I[i - 1], f * sh);
         kit.flat(M.galleryCeil, back[i - 1], back[i], I[i], I[i - 1], f * sh - 0.22, -1);
         kit.parapet(I[i - 1], I[i], o3, f * sh);
@@ -97,7 +97,7 @@ function wing(kit, I, O, part, { sh = SH, rise = 2.4, inn = 'gal', out = 'win', 
       kit.band(M.whiteWall, I[i - 1], I[i], o3, h - 0.25, h + 0.05, 0.02, 0.2);
     }
     I.forEach((p, i) => { const q = move(move(p, dir[i], 0.24), i === 0 ? t0 : i === n - 1 ? t1 : [0, 0], i === 0 ? 0.24 : i === n - 1 ? -0.24 : 0); kit.column(q[0], q[1], Math.atan2(dir[i][0], dir[i][1]), 0, H(0)); });
-    outs.forEach((o, k) => { const i = k ? n - 1 : 0; for (let f = 1; f < FL; f++) kit.parapet(back[i], I[i], [o[0], 0, o[1]], f * sh); });
+    outs.forEach((o, k) => { const i = k ? n - 1 : 0; for (let f = 1; f < fl; f++) kit.parapet(back[i], I[i], [o[0], 0, o[1]], f * sh); });
   }
   I.forEach((p, i) => {                                                            // steel struts under the eaves
     if (inn === 'gal') { const q = move(p, dir[i], -0.85); B.bar(M.steelPost, [p[0], H(0) - 1.05, p[1]], [q[0], H(-0.85) + 0.02, q[1]], 0.07); }
@@ -133,7 +133,7 @@ function buildHall(kit, court) {
 
 // The Blender court: pavers, roofs and glass get the website's materials, every other colour goes into one material with coloured corners.
 // Also used for EAST_Court, the garden of the east wings and the court of JTMK; keyOf(x, z) names the building a piece belongs to.
-export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name = 'V16_JRKV_Court', keyOf = () => KEY, light = null, jpCourt = false) {
+export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name = 'V16_JRKV_Court', keyOf = () => KEY, light = null, jpCourt = false, tint = null, drop = null) {
   court.removeFromParent();
   const roof = new THREE.MeshStandardMaterial({ color: 0xa83426, roughness: 0.42, metalness: 0.14 });
   patch(roof, { kind: K.METAL_DECK, s: 'sheet', p: [1, at.x, at.z, 0] });
@@ -193,6 +193,7 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
       const i = ix ? ix.getX(t) : t;
       if (t % 3 === 0) {
         a.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
+        if (drop && t + 2 < n && drop(name, a, v.fromBufferAttribute(position, ix ? ix.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld))) { t += 2; continue; }
         const key = keyOf(a.x + at.x, a.z + at.z), id = mat.uuid + key + (fine ? '_rails' : '');
         if (!bins.has(id)) bins.set(id, { mat, key, fine, P: [], N: [], T: [], C: [] });
         b = bins.get(id);
@@ -224,7 +225,8 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
         let shade = contact ? contact.getX(i) : 1;
         if(stairTrim && riserBase!==null) shade*=v.y-riserBase<.05 ? .55 : .94;
         if (mat === ground) shade *= 1.15 + .09 * Math.sin(v.x * 1.7) * Math.cos(v.z * 1.9);
-        b.C.push(c.r * shade, c.g * shade, c.b * shade);
+        const own = tint?.(name, v.x, v.z) || c;
+        b.C.push(own.r * shade, own.g * shade, own.b * shade);
       }
       v.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize(); b.N.push(v.x, v.y, v.z);
     }
@@ -330,7 +332,10 @@ export function buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addGlow
 
   const m = 13, A = (r) => Array.from({ length: m + 1 }, (_, i) => onArc(ARC.a0 + (ARC.a1 - ARC.a0) * i / m, r));
   wing(kit, A(ARC.r0), A(ARC.r1), (x, z) => (Math.hypot(x - ARC.x, z - ARC.z) - ARC.r0) / (ARC.r1 - ARC.r0), { ends: ['win', 'blank'], over: [0.8, 0], roof: arcRoof });
-  wing(kit, line([SOUTH.x0, SOUTH.z0], [SOUTH.x1, SOUTH.z0]), line([SOUTH.x0, SOUTH.z1], [SOUTH.x1, SOUTH.z1]), (x, z) => (z - SOUTH.z0) / (SOUTH.z1 - SOUTH.z0), { over: [0.3, 0.9] });
+  // south wing: four floors, the last bays to the east only two; red hoods over every window (drone view in the polytechnic's own film, 02:18)
+  const part = (x, z) => (z - SOUTH.z0) / (SOUTH.z1 - SOUTH.z0);
+  wing(kit, line([SOUTH.x0, SOUTH.z0], [SOUTH.low, SOUTH.z0]), line([SOUTH.x0, SOUTH.z1], [SOUTH.low, SOUTH.z1]), part, { over: [0.3, 0.5], fl: 4, rise: 1.6, hood: 4 });
+  wing(kit, line([SOUTH.low, SOUTH.z0], [SOUTH.x1, SOUTH.z0]), line([SOUTH.low, SOUTH.z1], [SOUTH.x1, SOUTH.z1]), part, { over: [0, 0.9], ends: [0, 'win'], fl: 2, rise: 1.6, hood: 2 });
   {                                                                                // flat-roofed stairs at the west end of the south wing
     const { x0, x1, z0, z1 } = TOWER, h = TOP - 0.3, P = [[x1, z0], [x0, z0], [x0, z1], [x1, z1]];
     for (let i = 0; i < 3; i++) {

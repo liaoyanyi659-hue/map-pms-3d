@@ -401,7 +401,7 @@ async function readAsset(url, read, versioned = false, budget=null) {
 // A cached public data file is usable only with this revision, byte length
 // and header. Never save location, route fragments, photos or UI state here.
 const lengths23={'campus.glb':1020288,'protos.glb':587372,'instances.bin':370672,
-  'hep.glb':1652080,'kamsis.glb':270084};
+  'hep.glb':1753148,'kamsis.glb':270084};
 function validBuffer(url,buf){
   const file=url.split('?')[0].split('/').pop();
   if(!buf||buf.byteLength!==lengths23[file])return false;
@@ -411,15 +411,15 @@ function validBuffer(url,buf){
     header.getUint32(8,true)===buf.byteLength;
 }
 async function readScene(){
-  const url=DATA+'scene.json?v=27m',href=asset(url);
+  const url=DATA+'scene.json?v=28b1',href=asset(url);
   const bytes=await window.pmsData?.take(href);
   if(bytes)try{
     const s=JSON.parse(new TextDecoder().decode(bytes));
-    if(s.version==='v27' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
+    if(s.version==='v28' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
   }catch{}
   return readAsset(url,async res=>{
     const raw=await res.arrayBuffer(),s=JSON.parse(new TextDecoder().decode(raw));
-    if(s.version!=='v27'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
+    if(s.version!=='v28'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
     window.pmsData?.save(href,raw);
     return s;
   });
@@ -856,10 +856,10 @@ async function mergeParts(root) {
     (function visit(o) {
       if (!o.visible || (top!==o && S.objects[o.name])) return;
       const g = o.geometry;
-      if (o.isMesh && !o.isInstancedMesh && o !== top && !o.children.length && !Array.isArray(o.material) && !Object.keys(o.userData).length
+      if (o.isMesh && !o.isInstancedMesh && o !== top && !o.children.length && !Array.isArray(o.material) && Object.keys(o.userData).every((q) => q === 'galleryGrade')
         && !local(o.material) && g.attributes.normal && g.attributes.uv && g.drawRange.count === Infinity
         && (!building || (!o.material.transparent && !o.isSkinnedMesh && !g.attributes.color && Object.keys(g.attributes).length===3))) {
-        const k = o.material.uuid + o.renderOrder;
+        const k = o.material.uuid + o.renderOrder + (o.userData.galleryGrade ? 'g' : '');      // pieces on the raised ground stay together (walk mode)
         if (!bins.has(k)) bins.set(k, []);
         bins.get(k).push(o);
       }
@@ -898,7 +898,7 @@ async function mergeParts(root) {
       geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(T, 2));
       const m = new THREE.Mesh(geo, list[0].material);
-      m.name = list[0].name; m.renderOrder = list[0].renderOrder;
+      m.name = list[0].name; m.renderOrder = list[0].renderOrder; if (list[0].userData.galleryGrade) m.userData.galleryGrade = true;
       for (const o of list) o.parent.remove(o);
       top.add(m);
     }
@@ -1023,16 +1023,18 @@ async function setupCampus(root) {
     for(const key of ['V16_Kamsis_Grounds','V16_Walkways','V16_Ring_Walkways','V16_Night_Pools']){
       root.getObjectByName(key)?.traverse(o=>{
         if(!o.isMesh||o.isInstancedMesh)return;
+        if(o.parent.userData.level)return;                    // already at its height (v16_ring.js)
+        const far=o.parent.userData.grade?-90:-41;
         const g=o.geometry,p=g.attributes.position;
         let pos=null;
         const worldSpace=o.matrixWorld.equals(identity);
         for(let n=0;n<p.count;n++){
           if(worldSpace){
             const z=p.getZ(n);
-            if(z< -41||z>70)continue;
+            if(z<far||z>70)continue;
             v.set(p.getX(n),p.getY(n),z);
           }else v.fromBufferAttribute(p,n).applyMatrix4(o.matrixWorld);
-          if(v.z< -41||v.z>70||v.x<80||v.x>214)continue;
+          if(v.z<far||v.z>70||v.x<80||v.x>214)continue;
           const lift=galleryHeight(v.x,v.z);
           if(lift<.00001)continue;
           if(!pos){
@@ -1939,7 +1941,7 @@ function buildLabels() {
   }
   const host=$('#labels');host.removeAttribute('aria-hidden');
   const short={jph:'JPH',jkm:'JKM',jrkv:'JRKV',jps:'JPS',jtmk:'JTMK',jp_jpa_jmsk:'JP / JPA',sukan:'体育馆',parcel:'Bizz Mall',cafe_siber:'学生事务处'};
-  const priority=['tasik','pusat_islam','library','kamsis','track','admin','BLD_Building_05','jkm','cafeteria','jtmk','pool','parcel','jph','sukan'];
+  const priority=['tasik','pusat_islam','library','dewan_sri','kamsis','track','admin','BLD_Building_05','jkm','cafeteria','jtmk','pool','parcel','jph','sukan'];
   for(const {ids,key} of groups.values()){
     // A shared pin represents its building. Individual services keep
     // their own cards and route names in search, favourites and recents.
@@ -2509,6 +2511,7 @@ function searchTerms(id,key) {
     if(id==='jtmk_blue')primary.push('JTMK 蓝色楼梯','Tangga Biru JTMK','JTMK blue stairs','蓝色楼梯前廊');
     if(id==='jtmk_sw'||id==='jtmk_ne')primary.push('JTMK 楼梯口','JTMK stairs','Tangga JTMK',id==='jtmk_sw'?'JTMK SW':'JTMK NE');
     if(id==='dobi_bizz')primary.push('Coop Dobi');
+    if(id==='dewan_sri')primary.push('Dewan Sri Muadzam','Dewan Seri Muadzam','Dewan Muadzam','礼堂');
     if(id==='library')primary.push('Pustaka','Perpustakaan','Cyber Library','图书馆','圖書館');
     if(id==='parcel')primary.push('parcel','包裹');
     if(id==='dobi_kamsis')primary.push('洗衣卡机','mesin kad dobi','laundry card machine');
@@ -2774,7 +2777,7 @@ function renderGuide() {
   stops.innerHTML=`<section><h3>${esc(tx('找宿舍'))}</h3><div class="guideRow"><select aria-label="${esc(tx('找宿舍'))}" id="guideBlock">${opts(blocks,guideBlock)}</select>${button(guideBlock)}</div></section>`+
     group('到校常用地点',['BLD_Building_05','hep','admin','gate'])+
     group('吃饭和生活',['cafeteria','cafe_akademik','coop_mart','parcel','dobi_kamsis','dobi_bizz','pusat_islam'])+
-    group('上课和自习',['jtmk','jkm','jph','jrkv','jp_jpa_jmsk','library']);
+    group('上课和自习',['jtmk','jkm','jph','jrkv','jp_jpa_jmsk','library','dewan_sri']);
   const cats=$('#guideCats');
   const switchGroup=i=>{
     guideCat=i;
@@ -3080,7 +3083,7 @@ let nearFrom='', nearCategory='all', nearLast=null;
 const nearbyKinds={
   food:['cafeteria','cafe_koi','cafe_siber','cafe_akademik'],
   shop:['coop_mart','parcel','dobi_bizz','dobi_kamsis','bizz_mall','hep','admin','parking_inner','parking_outer'],
-  study:['library','jp_jpa_jmsk','jtmk','jrkv','jkm','jph','jps']
+  study:['library','dewan_sri','jp_jpa_jmsk','jtmk','jrkv','jkm','jph','jps']
 };
 // Show the same estimate in every view, including short indoor walks.
 function walkDuration(metres){
@@ -3231,7 +3234,8 @@ const arrivalSide={
   jp_jpa_jmsk:{998:'JP 西北侧 · 近校门方向',999:'JP 东北侧 · 靠 HEP',1000:'JP 西南侧 · 近 JPH 方向',1137:'JP 东南侧 · 连接 JTMK 内廊'},
   jtmk:{1008:'JTMK 西南侧 · 靠图书馆',1011:'JTMK 西北侧 · 近 HEP 方向',1012:'JTMK 东南侧',1113:'JTMK 东北侧',1115:'JTMK 内院 · 蓝色楼梯旁'},
   cafe_koi:{987:'Cafe Koi 东北侧',1010:'Cafe Koi 东南侧'},
-  library:{1003:'图书馆西侧',1005:'图书馆南侧'},
+  library:{1131:'Cyber Library 红牌旁'},
+  dewan_sri:{1003:'Dewan Sri Muadzam 西侧'},
   hep:{966:'HEP 北侧',968:'HEP 东南侧',969:'HEP 西北侧'}
 };
 const passageLabels={hepBridge:'HEP 过街高棚',crossing:'有盖过街处',bend:'宿舍走廊拐角',link:'图书馆旁连廊',stairs:'蓝色楼梯',court:'草地弯道',arch:'弧顶连廊',sign:'Cyber Library 红牌',jp:'JP 内院连廊'};
@@ -3257,7 +3261,8 @@ function generalAccessNote(id){
     hep:'路线到 HEP 楼旁。进楼后请按学生事务处标示前往。',
     jp_jpa_jmsk:'请按 JP、JPA 或 JMSK 的现场指示找入口。内廊按视频还原，转角和距离为估算。',
     jtmk:'内院两端的蓝色圆台相对，从背面上楼。往 JP 沿底层弯廊走。靠 Kamsis 一侧是草地，门窗、检查盖、楼梯尺寸和棚架接点为估算。',
-    library:'告示显示 Mini Library 在 Aras 1 的 Bilik Studio UIDM。内廊的 Cyber Library 红牌仅作路标。',
+    library:'路线到内廊的 Cyber Library 红牌旁。告示显示 Mini Library 在 Aras 1 的 Bilik Studio UIDM。',
+    dewan_sri:'路线到楼旁走廊，大门位置待确认。',
     admin:'行政办公室与 HEP 分开。请按 Pejabat Admin 指示找入口。',
     jkm:'路线到 JKM 楼旁，工坊入口请看现场指示。',
     jrkv:'路线到 JRKV 楼旁，具体门口和楼层待确认。',
@@ -3661,7 +3666,7 @@ function renderTrip() {
   const approach=[444,866,460,865,461,864,863,462,510,867,947,868,508,507,506,454,455,456,457,458,724,716,1004,1003,1127];
   const hostelPath=other==='jtmk'?[...approach,1126,1125,1124,1123,1122,1008]:
     [...approach,1128,1129,1130,1131,1132,1133,1134,1135,1136,1137];
-  const hepLine=[1003,1127,1002,1001,987,986,968];
+  const hepLine=[1003,1127,1126,1002,1001,987,986,968];
   const hepWalk=path.length===hepLine.length&&hepLine.every((n,i)=>n===path[path[0]===968?path.length-1-i:i]);
   const verified=hostel&&path.length===hostelPath.length&&hostelPath.every((n,i)=>n===path[outbound?i:path.length-1-i]);
   if(!trip.gps&&!stops.length&&hostel&&other==='jtmk'&&!verified&&!(outbound?fixedEnd:fixedStart)){
@@ -4667,7 +4672,7 @@ function wireUI() {
     if (ready && !$('#toast').dataset.routePrompt) $('#toast').hidden=true;
     store.set('lang', state.lang);
     document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
-    document.title = tx('PMS 3D 校园地图 V27（非官方）');
+    document.title = tx('PMS 3D 校园地图 V28（非官方）');
     fixed.forEach((f) => f()); credits();
     for(const el of $$('.sheet .grab'))el.setAttribute('aria-label',tx('调整面板高度'));
     if(tracking){silence();tracking.said='';renderLive()}
@@ -5148,7 +5153,7 @@ async function main() {
   required.catch(()=>{});
   // Decode preloaded models while the planner is parsing its own data.
   const optionalModels=Promise.all([
-    oldHep?null:optional('hep','hep.glb?v=27q'),
+    oldHep?null:optional('hep','hep.glb?v=28b1'),
     oldKamsis?null:optional('kamsis','kamsis.glb?v=20base')
   ]);
   S = await planner;

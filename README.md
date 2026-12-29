@@ -1,4 +1,4 @@
-# PMS 3D Campus Map V27 (Unofficial) · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V28 (Unofficial) · 莫占沙理工学院 3D 校园地图
 
 An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
 
@@ -8,6 +8,21 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 ---
 
 ## Features · 核心功能
+
+### V28 · 从马路到 HEP 的同一条走廊
+
+- **走廊接缝**　从宿舍路口到 HEP 改成同一种做法：灰钢柱、桃色柱脚、灰白波纹弧顶、同一种水泥地。以前图书馆旁分三种样子，路口错开约 1.3 米。JPH 往教学区的走道也换成同一种柱脚。依据：现场照片、12 月 26 日的视频和卫星图。
+- **坡度**　上升的约 0.86 米移到马路边：西侧是长斜坡，东侧是两组台阶，两旁有水沟墙和土坡，路边有砖带、路沿和水沟盖（照现场照片）。高度、长度和台阶尺寸为估算。JTMK 走廊接口原来的 12 厘米高低差已去掉。抬高的庭院里，内圈走廊的地板不再被草盖住，墙上的窗跟着地面抬高。
+- **过街路沿**　有盖走道过马路的 19 处路沿降低并接上短坡（估算）。Cafe Koi 旁北侧的路沿照现场照片保留。
+- **楼**　照学校官方频道的两部视频：JP 外侧弧形楼 4 层、窗上有红檐、底层有通道，北段有两处凸出的矮屋；JRKV 南翼 4 层、东端 2 层；走廊东侧那栋（Dewan Sri Muadzam）约两层高、外墙没有窗。宽度、进深和窗的数量为估算。JTMK 内院的墙和地面颜色照视频。
+- **照步行视频重做**　12 月 26 日的步行视频逐段对照。过街后的十字路口改为露天：方形草地、积水、棕榈和盆栽、红色告示牌、黄墙和箭头带、灰门、浅蓝柜子。图书馆内廊这面墙：灰墙、斜边深色块、红柱、玻璃门、蓝雨篷、橙框海报。图书馆朝宿舍走道的外墙：素墙、高百叶窗、侧门红檐。三座折返楼梯改为圆平台，第一段靠走廊一侧。走廊地面改为褐灰色水泥，水沟边有浅色带。JP 内院两座楼梯改了方向，前两院铺草。位置和尺寸由视频画面推算，为估算。图书馆那栋的东端按视频西移约 1.4 米（估算）。
+- **名称**　按现场说明：从宿舍走来，左边是图书馆（有 Cyber Library 红牌），右边没有窗的是 Dewan Sri Muadzam。图书馆路线改到红牌旁，新增 Dewan Sri Muadzam 地点，大门位置待确认。一部有标注的航拍也把 Perpustakaan Siber 和 Dewan Seri Muadzam 标在相邻两栋。
+- **路线**　图书馆南面原来有一段小路横穿水沟墙和土坡，已取消。其他路线不变。
+- 参考（只看，不收进项目）：[Politeknik Muadzam Shah Ariel View](https://www.youtube.com/watch?v=G1XDh1kE-No)、[VIDEO KORPORAT POLITEKNIK MUADZAM SHAH 2024](https://www.youtube.com/watch?v=DJGNpaMHqfE)、[POLITEKNIK MUADZAM SHAH（JP PMS，楼名标注）](https://www.youtube.com/watch?v=rKE4lDENEXY)。
+
+**English** · One covered walk from the road beside Cafe Koi to HEP, with the slope and two short flights of steps at the road. Kerbs are lowered at 19 places. Floor counts of the outer JP block, the JRKV south wing and the block beside the lane follow the polytechnic's own films. The open crossing, the library wall, the return stairs and the floors follow a walk-through video, with positions and sizes estimated from its frames. The library is the block on the left when you come from the hostels, Dewan Sri Muadzam the windowless one on the right. Heights, widths and window counts are estimates.
+
+**Bahasa Melayu** · Satu laluan berbumbung dari jalan di sebelah Cafe Koi ke HEP, dengan cerun dan dua anak tangga pendek di tepi jalan. Bebendul direndahkan di 19 tempat. Bilangan tingkat blok luar JP, sayap selatan JRKV dan blok di sebelah laluan mengikut video rasmi politeknik. Persimpangan terbuka, dinding perpustakaan, tangga dan lantai mengikut rakaman video, dengan kedudukan dan ukuran dianggarkan. Dari kamsis, perpustakaan di sebelah kiri dan Dewan Sri Muadzam (tanpa tingkap) di sebelah kanan. Ketinggian, lebar dan bilangan tingkap ialah anggaran.
 
 ### V27 · 固定入口与宿舍连廊
 

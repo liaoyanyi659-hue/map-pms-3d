@@ -86,8 +86,8 @@ export function buildJPHFront(root, M, patch, K, { makeBatch, makeCanvasTex, roo
     forecourt(t, M);
     for (const v of link(tools(kit, WAY), M)) { const [x, z] = WAY.P(0, v); addWalkLamp(g, x, LINK.eave - 0.12, z); }
     // lower covered way on through the gap, up to the walkway of the academic ring
-    const way = [WAY.P(0, LINK.v1 - 0.4), ringAt(120.2, 92)];
-    for (let i = 1; i < way.length; i++) addWalkwaySegment(g, way[i - 1][0], -way[i - 1][1], way[i][0], -way[i][1], M, { arched: true, bright: true, width: 2.2, eaveH: 2.8 });
+    const way = [WAY.P(0, LINK.v1 - 0.4), ringAt(120.2, 93.2)];
+    for (let i = 1; i < way.length; i++) addWalkwaySegment(g, way[i - 1][0], -way[i - 1][1], way[i][0], -way[i][1], M, M.plinth ? { arched: true, bright: true, width: 2.5, eaveH: 3.05, rise: 1, plinth: M.plinth } : { arched: true, bright: true, width: 2.2, eaveH: 2.8 });      // steel posts on peach feet (video of 26 December 2026, 02:26 to 02:30)
   }, root);
 }
 

@@ -236,7 +236,8 @@ function makePalette(root, patch, K) {
     tanTrim: mk(0xb89674, 0.82),
     brownRail: mk(0x4a2f22, 0.65, 0.12),
     whiteWall: mk(0xedeae2, 0.82, 0, { p: [-0.030, 0, 0, 0] }),   // the first number: a little warm light at night, like the walls beside it (shaders.js); without it white trims turn blue
-    galleryFloor: mk(0x9a9184, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed', emissive: new THREE.Color(0x9a7d55), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.1 } }),   // screed that the gallery lamps shine on
+    galleryFloor: mk(0x9f8872, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed', emissive: new THREE.Color(0x9a7d55), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.1 } }),   // screed that the gallery lamps shine on
+    galleryPale: mk(0xd2b094, 0.62, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed', emissive: new THREE.Color(0x9c8a76), emissiveIntensity: 0.13, userData: { v16Night: 'room', v16Day: 0.13, v16Lit: 0.1 } }),   // polished cement of the JTMK gallery (video), as pale as the gallery to JP
     galleryBeam: mk(0xe4d9c3, 0.85, 0, { s: 'plaster', emissive: new THREE.Color(0xe0ab70), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.05 } }),
     galleryCeil: mk(0xedeae2, 0.82, 0, { s: 'plaster', emissive: new THREE.Color(0xffc988), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.085 } }),   // over the open galleries: lit by their lamps at night
     tileFloor: mk(0xc8bba3, 0.72, 0, { tile: 0.3, s: 'tiles' }),
@@ -577,14 +578,15 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
   const postR = overhead ? 0.11 : 0.062, zP = W * 0.44, half = roofW * 0.5, rise = ridgeH - eaveH;
   // tall posts over a road: how far they stand in from the two ends, so that they pass in front of the roof of the low walk that begins there
   const ends = opts.posts || [0.55, 0.55];
-  const bays = overhead ? 1 : Math.max(1, Math.round((L - inset[0] - inset[1]) / 3.9)), at = (i) => inset[0] + i / bays * (L - inset[0] - inset[1]);
+  const bays = overhead ? 1 : opts.bays || Math.max(1, Math.round((L - inset[0] - inset[1]) / 3.9)), at = (i) => inset[0] + i / bays * (L - inset[0] - inset[1]);
   for (let i = 0; i <= bays; i++) {
     const px = overhead ? (i === 0 ? ends[0] : L - ends[1]) : at(i);
     for (const s of [-1, 1]) {
       const [wx, wz] = world(px, s * zP);
       if (open.some(([x, z]) => Math.hypot(x - wx, z - wz) < 0.6)) continue;
-      B.rod(opts.plinth ? steel : overhead ? M.steelDark : M.walkPost, [px, 0, s * zP], [px, eaveH, s * zP], postR, 8);
-      if (opts.plinth && !overhead && (!opts.free || opts.free(wx, wz))) { B.box(opts.plinth, 0.34, 0.92, 0.34, px, 0.46, s * zP); B.box(opts.plinth, 0.43, 0.08, 0.43, px, 0.96, s * zP); }
+      const foot = opts.base ? opts.base(wx, wz) : 0;                            // the ground at this post, above or below the group
+      B.rod(opts.plinth ? steel : overhead ? M.steelDark : M.walkPost, [px, foot, s * zP], [px, eaveH, s * zP], postR, 8);
+      if (opts.plinth && !overhead && (!opts.free || opts.free(wx, wz))) { B.box(opts.plinth, 0.34, 0.92, 0.34, px, foot + 0.46, s * zP); B.box(opts.plinth, 0.43, 0.08, 0.43, px, foot + 0.96, s * zP); }
       else if (!overhead) B.box(M.steelDark, 0.2, 0.03, 0.2, px, 0.195, s * zP);
     }
     B.box(steel, 0.09, 0.09, W * 0.90, px, eaveH - 0.05, 0);
@@ -1115,11 +1117,19 @@ const eastLight = (x, y, z, glass) => {
   const under = a < 31.4 ? (r > 77.7 && r < 80.05) || (r > 86.4 && r < 88.8 && a > 5) : (r > 78.2 && r < 80.55) || (r > 89.95 && r < 92.3);
   return under && y < 3.5 ? 1 : 0;
 };
+// Court of JTMK (beyond 34 degrees): wall and floor as in the video of 26 December 2026, so that the gallery to JP goes on without a break in colour
+const courtColours = { Terra: new THREE.Color(0xe3b594), Grey: new THREE.Color(0xe3b594), Pipe: new THREE.Color(0xb9b1a3), Screed: new THREE.Color().setRGB(0.92, 0.70, 0.48), Moss: new THREE.Color().setRGB(0.90, 0.69, 0.43) };
+const courtTint = (name, x, z) => (courtColours[name] && Math.atan2(z, x) > 0.593 ? courtColours[name] : null);
+// Not in the owner's walk: the post between the blue landing and the corridor, and the red planters on the cement in front of it
+const courtDrop = (name, p) => {
+  const a = Math.atan2(p.z, p.x) * 57.2958, r = Math.hypot(p.x, p.z);
+  return /^(Terra|White|Grey)$/.test(name) && a > 59.2 && a < 61.2 && r > 89.4 && r < 90.9 || a > 40 && a < 60 && r > 80.8 && r < 89 && p.y < 2.2 && /^(Red|Pink|Soil|Leaf|LeafB|Pot)$/.test(name);
+};
 // The Blender part is shared out between the two buildings it touches; five cars stand along the lane, small trees in the garden
 function buildEast(root, M, patch, K, model) {
   const lane = [Math.cos(26.8 * Math.PI / 180), Math.sin(26.8 * Math.PI / 180)], along = (q, s) => [RING.x + lane[0] * q - lane[1] * s, RING.z + lane[1] * q + lane[0] * s];
   const [E, J] = ['BLD_Building_12', 'BLD_roof_033_jtmk'], side = (x, z) => ((x - RING.x) * -lane[1] + (z - RING.z) * lane[0] < 7.7 ? E : J);
-  for (const [key, g] of Object.entries(placeCourt(model, M, patch, K, makeCanvasTex, RING, 'V16_East_Court', side, eastLight))) root.getObjectByName(key)?.add(g);
+  for (const [key, g] of Object.entries(placeCourt(model, M, patch, K, makeCanvasTex, RING, 'V16_East_Court', side, eastLight, false, courtTint, courtDrop))) root.getObjectByName(key)?.add(g);
   const ry = Math.atan2(lane[0] - lane[1] * 0.036, lane[1] + lane[0] * 0.036) - Math.PI / 2;
   for (const [q, s, seed] of [[73.5, 1.62, 4], [79.6, 1.55, 9], [95.4, 1.62, 7], [101.3, 1.58, 11]].map(([q, o, k]) => [q, 6.55 + (q - 88) * 0.036 + o, k])) { const [x, z] = along(q, s); addParkedCar(root, x, -z, ry + (seed % 2 ? Math.PI : 0), seed); parked.at(-1).at.y = 0.25; }
   for (const [x, z, k] of [[170, -153.2, 0.36], [169.9, -145.6, 0.3], [165.8, -121.6, 0.34]]) greens.push({ parent: root, at: new THREE.Vector3(x, 0.06, z), ry: x * 7, s: k });
@@ -3303,6 +3313,9 @@ function clearOldPartsInside(root, hallName, hx, hz, names) {
 // road takes their place, with a short ramp where the car park lies lower. Every place was measured on the finished map (road or car park on both
 // sides of the kerb). [x0, z0, x1, z1, height on the left, on the right, ends that get a stop: 1 the first, 2 the second; 4: mouth of a road, no edging]
 const OPEN_KERBS = [
+  // Where a walkway crosses a road the kerb stood across it. Lowered over 2.4 m with a short slope, as at the HEP crossing (estimate).
+  // North side of the crossing beside Cafe Koi: the kerb goes on there (site photo 38), people step over it.
+  [-33.02, 281.41, -32.98, 283.81, 0.12, 0.25, 3], [22.86, -36.62, 20.88, -37.96, 0.25, 0.13, 3], [92.04, 116.18, 89.64, 116.36, 0.186, 0.25, 3], [92.01, 111.0, 89.61, 111.18, 0.25, 0.186, 3], [87.29, -11.1, 84.91, -10.72, 0.187, 0.25, 2], [82.82, 107.0, 82.72, 104.6, 0.186, 0.25, 3], [87.91, 104.6, 88.01, 107.0, 0.186, 0.25, 3], [-244.15, 301.35, -244.09, 303.75, 0.25, 0.14, 3], [183.93, 91.38, 186.11, 90.36, 0.186, 0.25, 3], [186.63, 95.89, 184.45, 96.89, 0.186, 0.25, 3], [220.58, 73.16, 222.66, 71.94, 0.186, 0.25, 3], [224.36, 76.92, 222.28, 78.12, 0.186, 0.25, 3], [54.2, -167.86, 55.54, -169.84, 0.186, 0.25, 3], [58.53, -165.05, 59.87, -167.03, 0.25, 0.186, 3], [83.09, -184.32, 85.47, -184.66, 0.186, 0.25, 3], [82.98, -179.06, 85.36, -179.4, 0.25, 0.186, 3], [99.2, -180.5, 101.06, -178.98, 0.186, 0.25, 3], [96.73, -175.84, 98.59, -174.32, 0.25, 0.186, 3], [189.61, -92.6, 190.93, -94.6, 0.186, 0.25, 3],
   // HEP crossing: trim the two kerbs between the posts. The sloping edges
   // meet the existing approach and landing, with the roadway kept level.
   [84.45,-117.15,86.95,-116.987,.25,.186,3],
@@ -3439,7 +3452,7 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
     const pieces = placeCourt(jp, M, patch, K, makeCanvasTex, RING, 'V18_JP_Court', () => key, light, true);
     root.getObjectByName(key).add(pieces[key]);
     V16_WALK_ANCHORS.jp = {
-      stairs: levels ? { ...RING, blueStairs, axes: [125.5,134.55,142.76,151.45,167.45] } : null,
+      stairs: levels ? { ...RING, blueStairs, axes: [[125.5,-1],134.55,[142.76,-1],151.45,167.45] } : null,
       x: 16.47, y: .183, z: -121.78, yaw: .925, pitch: .092,
       contains(pos) {
         const x = pos.x - RING.x, z = pos.z - RING.z, r2 = x*x + z*z;

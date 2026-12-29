@@ -48,11 +48,14 @@ export const VERT_BODY = /* glsl */`
 #ifdef PMS_COURT
   // Use the same Blender grade planes as the covered teaching galleries.
   // Subtract once per vertex so the foot shadows and glazing track local floor level.
-  if(uLit>3.5 && pW.z < -40.){
-    float lateral=min((pW.x-46.)/31.,(132.-pW.x)/28.);
-    float axial=min((pW.z+86.)/16.,(-37.-pW.z)/24.);
+  if(uLit>3.5 && pW.z < -18.){
+    float lateral=min((pW.x-56.)/21.,(128.2-pW.x)/24.2);
+    float axial=min((pW.z+84.)/15.,(-37.-pW.z)/24.);
     float wings=min(pW.x-1.65*pW.z-150.99,21.92-pW.x-1.8*pW.z)*.05;
-    pL.y=pW.y-.86*clamp(min(lateral,min(axial,wings)),0.,1.);
+    float court=clamp(min(lateral,min(axial,wings)),0.,1.);
+    // The lane beside the library rises at the road and is level behind it.
+    if(pW.z>-61.) court=max(court,clamp((-19.6-pW.z)/11.4,0.,1.)*smoothstep(79.4,86.3,pW.x)*(1.-smoothstep(91.6,100.,pW.x)));
+    pL.y=pW.y-.86*court;
   }
 #endif
   pN = normalize(mat3(modelMatrix) * pmsNo);
@@ -83,6 +86,11 @@ uniform float uSel, uSeed, uShare, uLit;
 #ifdef PMS_ENTRANCES
 uniform sampler2D uEntranceAt;
 #endif
+// 1 inside the courts of the teaching ring (JTMK, library, JP): four floors of pale walls throw a lot of light into them (owner's walk)
+float pmsCourt(vec2 p) {
+  vec2 q = p - vec2(88.5, -149.); float r = length(q);
+  return smoothstep(74.2, 76., r) * (1. - smoothstep(91.8, 93.4, r)) * smoothstep(-8., -4., q.y) * smoothstep(0., 4., q.y - .66 * q.x);
+}
 #ifdef PMS_SHADE
 uniform sampler2D uShade; uniform vec4 uShadeBox; uniform float uShadeOn;
 float pOcclusion = 0., pShelter = 0.;
@@ -100,7 +108,7 @@ float pmsShade() {
   // Contact shading stays local to the ground and fades on vertical faces.
   // The height map is already sampled for the roof and the nearby walls.
   contact *= (1. + .62 * max(0.,pN.y)) * (1. - .38 * roof);
-  return min(.85, uShadeOn * (1. - (1. - .87 * side) * (1. - .52 * wide) * (1. - .55 * over) * (1. - .25 * contact)));
+  return (1. - .52 * pmsCourt(pW.xz)) * min(.85, uShadeOn * (1. - (1. - .87 * side) * (1. - .52 * wide) * (1. - .55 * over) * (1. - .25 * contact)));
 }
 #endif
 uniform vec4 uP;
@@ -774,13 +782,16 @@ const surfaceColors = {
     if (uP.x > .011 && uP.w > -5.) {   // lawns on the campus (not the plantation floor): straw-coloured where the soil is poor, bare red-brown earth in a few spots
       float poor = pmsE(b * .055 + 21.), tuft = pmsN(b * 1.35 + 2.);
       c = mix(c, vec3(.225, .20, .072), smoothstep(.42, .70, poor * .75 + tuft * .25) * .54);
+      c = mix(c, vec3(.158, .212, .058) * (.78 + .44 * tuft), .5 * pmsCourt(pW.xz));      // short creeping grass in the courts
+      vec2 sq0 = abs(pW.xz - vec2(87.45, -65.3)) - vec2(2.6, 4.2);                      // the square by the crossing: thin grass on wet brown earth
+      c = mix(c, vec3(.36, .225, .105) * (.66 + .55 * tuft), (1. - smoothstep(-.2, .1, max(sq0.x, sq0.y))) * (.62 + .33 * smoothstep(.35, .62, pmsE(b * .9 + 3.))));
       // Campus only. Reuse mapped soil variation to break the scan's repeat.
       c *= mix(vec3(.89,1.035,.94),vec3(1.105,.98,.83),smoothstep(.27,.71,poor));
       thin = smoothstep(.55, .87, poor * .66 + tuft * .34) * .85;
   #ifdef PMS_SHADE
       // rain off the roofs keeps a strip of bare earth beside the covered walks and under the eaves (site photos)
       vec2 sq = (pW.xz - uShadeBox.xy) / uShadeBox.zw; sq.y = 1. - sq.y;
-      float drip = texture2D(uShade, sq).g * 25.5;
+      float drip = texture2D(uShade, sq).g * 25.5 * (1. - .7 * pmsCourt(pW.xz));      // the courts are green up to the kerbs
       thin = max(thin, smoothstep(.14, .94, smoothstep(.1, 1.5, drip) * .62 + (pmsE(b * 1.15 + 3.) - .5) * .9 + (tuft - .5) * .3));
   #endif
     }
@@ -1180,6 +1191,7 @@ float pPud = 0.;
       // Warm light returned from the adjacent floor onto the wall below the rail.
       pEmit+=diffuseColor.rgb*vec3(1.,.84,.68)*nearJP*(1.-shade)*(.024+.036*uLamp);
     }
+    if (finish == 1. && pN.y > .8) diffuseColor.rgb *= vec3(1., .91, .79);      // brown-grey cement, as in the owner's walk
     if (finish == 1. && pN.y > .8 && nearJP > 0.) {
       // Hairline expansion joints across the curved slabs and worn edges.
       float line = abs(fract(run / 3.2 + .02) - .5) * 3.2;
@@ -1225,7 +1237,7 @@ float pPud = 0.;
       float transom=smoothstep(1.8,2.3,relativeY);
       pSmooth=.96;
       pRough=.22;
-      pEmit+=uFogCol*vec3(.64,.8,.92)*(.032+.118*viewEdge*viewEdge)*(1.-uLamp);
+      pEmit+=uFogCol*vec3(.64,.8,.92)*(.032+.118*viewEdge*viewEdge)*(1.-uLamp)*(.22+.78*smoothstep(.03,.11,diffuseColor.g));   // dark panes stay dark (owner's walk)
       pEmit+=mix(vec3(1.,.61,.32),vec3(1.,.80,.55),glow)*uWindows*(.004+.166*glow*glow)*(.62+.38*transom);
     }
   } else if (uLit > 1.5) {
@@ -1243,18 +1255,18 @@ float pPud = 0.;
       float edge = 1. - abs(dot(pN, view));
       float sky = smoothstep(-.21,.19,reflect(-view,pN).y);
       pEmit += uFogCol * mix(vec3(.45,.49,.37),vec3(.64,.78,.9),sky)
-             * (.024+.135*edge*edge) * (1. - .94*uLamp);
+             * (.012+.056*edge*edge) * (1. - .94*uLamp);          // dark panes, as in the owner's walk
       float horizon=1.-smoothstep(.025,.23,abs(reflect(-view,pN).y-.075));
-      pEmit+=uFogCol*vec3(.54,.72,.84)*horizon*(.017+.042*edge)*(.6+.4*height)*(1.-uLamp);
+      pEmit+=uFogCol*vec3(.54,.72,.84)*horizon*(.008+.018*edge)*(.6+.4*height)*(1.-uLamp);
       diffuseColor.rgb*=.56+.41*height+.15*bay;
       // Oblique sky, shaded transom and a warmer lower reflection use the
       // existing pane mask. No extra reflection texture or scene pass.
       float cap=smoothstep(2.48,2.87,fract(storey)*3.6);
       diffuseColor.rgb*=1.-.23*cap;
-      pEmit+=vec3(.69,.79,.88)*sky*(.022+.045*edge)*(1.-cap)*(1.-uLamp);
+      pEmit+=vec3(.69,.79,.88)*sky*(.008+.017*edge)*(1.-cap)*(1.-uLamp);
       pEmit+=vec3(1.,.68,.36)*uWindows*(1.-height)*(.022+.021*bay);
       float rim = smoothstep(.55,.93,edge);
-      pEmit+=mix(uFogCol*vec3(.48,.62,.71),vec3(.045,.033,.021),uLamp)*rim*(1.-cap)*.16;
+      pEmit+=mix(uFogCol*vec3(.48,.62,.71),vec3(.045,.033,.021),uLamp)*rim*(1.-cap)*.07;
       pRough=.145+.094*bay+.042*cap;
     }
   } else if (uLit > .5 && pUv.y > .001) {
@@ -1342,7 +1354,7 @@ const COLOR_FINISH = /* glsl */`
   pOcclusion = pmsShade();
   #if PMS_KIND == 0
     // Open-sided JP corridors get daylight reflected off the opposite wall.
-    if (uLit > 2.5) pOcclusion *= .64 + .21*uLamp;
+    if (uLit > 2.5 || (uLit > .5 && uLit < 1.5 && pmsCourt(pW.xz) > .5)) pOcclusion *= .64 + .21*uLamp;
     #if defined(PMS_COURT)
       if(uLamp>.01 && uLit>.5 && abs(pN.y)<.7)
         pEmit+=diffuseColor.rgb*vec3(.065,.050,.038)*pShelter*uLamp;

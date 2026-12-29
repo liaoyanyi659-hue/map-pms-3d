@@ -32,9 +32,10 @@ function defaultSpots(anchors = {}) {
 // Keep the lower storey while turning: two flights share the same x,z footprint.
 export function createJPFloors(jp) {
   const rad = Math.PI / 180, run = 3.12, rise = 3.6;
-  const frames = jp.axes.map(angle => {
+  const frames = jp.axes.map(axis => {
+    const [angle, m] = Array.isArray(axis) ? axis : [axis, 1];      // m = -1: the stair stands the other way round
     const c = Math.cos(angle * rad), s = Math.sin(angle * rad);
-    return { c, s, x: jp.x + 84.3*c, z: jp.z + 84.3*s };
+    return { c, s, m, x: jp.x + 84.3*c, z: jp.z + 84.3*s };
   });
   // Same return as JP, with a fourth storey and a short rear bridge.
   // Use the same local axes as Blue_landing in the Blender model.
@@ -48,10 +49,11 @@ export function createJPFloors(jp) {
     }
   }
   const top = f => f.dir ? 3 : 2;
-  const tAt = (f,x,z) => ((x-f.x)*f.s - (z-f.z)*f.c)*(f.dir || 1);
+  const way = f => f.dir || f.m || 1;
+  const tAt = (f,x,z) => ((x-f.x)*f.s - (z-f.z)*f.c)*way(f);
   const qAt = (f,x,z) => (x-f.x)*f.c + (z-f.z)*f.s;
   const put = (p,f,t,q) => {
-    t *= f.dir || 1;
+    t *= way(f);
     p.x = f.x + f.s*t + f.c*q; p.z = f.z - f.c*t + f.s*q;
   };
   const height = (level,f) => level ? (f.dir ? 3.65 : rise)*level : .176;
@@ -95,7 +97,7 @@ export function createJPFloors(jp) {
     const f = closest(p.x,p.z);
     level = to; flight = null;
     put(p,f,f.dir ? -.82 : -1.56, to === top(f) ? .774 : -.774);
-    return Math.atan2(-f.s*(f.dir || 1),f.c*(f.dir || 1));
+    return Math.atan2(-f.s*way(f),f.c*way(f));
   }
   function floor(p) {
     if (!flight) return height(level,closest(p.x,p.z));
