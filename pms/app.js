@@ -4,6 +4,7 @@ import {asset, atlas, BARK, surfaceUniforms, loadDetail, bakeShade, bakeGlow, ba
 import {icon, badge, campusQR} from 'pms/icons.js';
 import {routeGraph, planRoute, itinerary, snapFix, onRoute, routeProgress, routeTurns, arrivalState, walkingDistances, pinnedGraph} from 'pms/path.js';
 import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS, V16_LIGHTS, V16_HEADS} from 'pms/v16_scene.js';
+import {WAKAF_SITES} from 'pms/v16_carpark.js';
 import {upgradeAllCampusPrototypes, placeThings} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, canon, canon2, campusSearchTerms, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
 import {tr, allNames} from 'pms/i18n_text.js';
@@ -231,7 +232,7 @@ function patch(mat, spec, o = {}) {
   const surf = surfOf(mat, spec, o);
   mat.defines = Object.assign({}, mat.defines, { PMS_KIND: spec.kind, PMS_SURF: surf ? 1 : 0 });
   if (IS_MOBILE && (spec.kind === 5 || spec.kind === 9)) mat.defines.PMS_LIGHT_GROUND = 1;
-  if(IS_MOBILE && !o.instanced && [K.GRASS,K.ASPHALT,K.PAVING,K.FACADE,K.ROOF,K.BLOCKS].includes(spec.kind))
+  if(IS_MOBILE && !o.instanced && [K.GRASS,K.ASPHALT,K.PAVING,K.FACADE,K.ROOF,K.METAL_DECK,K.BLOCKS].includes(spec.kind))
     mat.defines.PMS_GRAIN=1;
   // These flat sheets have no back layer to blend on top of the front.
   if(IS_MOBILE && mat.transparent && (spec.kind===K.WATER||mat.name==='MAT_Fence'))mat.forceSinglePass=true;
@@ -242,6 +243,7 @@ function patch(mat, spec, o = {}) {
   // interior and hedge math only on meshes whose packed values use it.
   if (spec.kind === K.GENERIC) {
     if (spec.lit > 0) mat.defines.PMS_COURT = 1;
+    if (spec.tileMap) mat.defines.PMS_TILE_MAP = spec.tileMap;
     if (!o.instanced && (mat.userData.v16Night === 'glass' || /^KAM_Glass/.test(mat.name))) mat.defines.PMS_GLASS = 1;
     if (spec.p?.[2] > 0) mat.defines.PMS_HEDGE = 1;
   }
@@ -312,6 +314,10 @@ function prepMaterial(m, instanced) {
   if (m.name === 'MAT_DoorGlass') m.roughness = 0.12;
   // Blender multiplies a clay-tile photo by this tint; the photo is far more orange than the tint alone
   if (m.name === 'MAT_Roof' || m.name === 'MAT_RoofTrim') m.color.setRGB(0.50, 0.165, 0.06);
+  if (m.name === 'WAKAF_Lantern') {
+    m.emissive.set(0xffdfaa);
+    m.userData.v16Night = 'lamp';
+  }
   if (m.name.startsWith('MAT_Flag_')) m.side = THREE.DoubleSide;
   if (m.name === 'MAT_TreeCards') {           // leaf cards, fronds and bark of the trees made in Blender: cut out, both sides
     m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide;
@@ -400,8 +406,8 @@ async function readAsset(url, read, versioned = false, budget=null) {
 }
 // A cached public data file is usable only with this revision, byte length
 // and header. Never save location, route fragments, photos or UI state here.
-const lengths23={'campus.glb':1020288,'protos.glb':587372,'instances.bin':370672,
-  'hep.glb':1902712,'kamsis.glb':270084};
+const lengths23={'campus.glb':1020288,'protos.glb':663288,'instances.bin':370672,
+  'hep.glb':2075032,'kamsis.glb':276356};
 function validBuffer(url,buf){
   const file=url.split('?')[0].split('/').pop();
   if(!buf||buf.byteLength!==lengths23[file])return false;
@@ -411,15 +417,15 @@ function validBuffer(url,buf){
     header.getUint32(8,true)===buf.byteLength;
 }
 async function readScene(){
-  const url=DATA+'scene.json?v=30g',href=asset(url);
+  const url=DATA+'scene.json?v=37b',href=asset(url);
   const bytes=await window.pmsData?.take(href);
   if(bytes)try{
     const s=JSON.parse(new TextDecoder().decode(bytes));
-    if(s.version==='v30' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
+    if(s.version==='v37' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
   }catch{}
   return readAsset(url,async res=>{
     const raw=await res.arrayBuffer(),s=JSON.parse(new TextDecoder().decode(raw));
-    if(s.version!=='v30'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
+    if(s.version!=='v37'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
     window.pmsData?.save(href,raw);
     return s;
   });
@@ -1137,13 +1143,23 @@ async function setupCampus(root) {
       fineFacades.push({meshes:[top],box:new THREE.Box3().setFromObject(top),
         range:IS_MOBILE?(top.name==='Cyber_marker'?115:176):355,on:true});
     }
+    if (top.name === 'PI_PottedPlants') {
+      fineFacades.push({meshes: top.children, box: new THREE.Box3().setFromObject(top), range: IS_MOBILE ? 58 : 110, on: true});
+    }
     if (top.name === 'JP_Rails' && top.isMesh) {
       // Keep the handrails solid even when starting a walk from the campus overview.
       top.userData.things = true;
       fineFacades.push({ meshes: [top], box: new THREE.Box3().setFromObject(top), range: 138, on: true });
     }
     const thin = /^V16_Hostel_\w$/.test(top.name) ? /^KAM_(HoodUnder|Bracket|Steel|Leaf)$/ : top.name === 'V16_Kamsis_Grounds' ? /^KAM_(Leaf|RustDark|Wet|BrickOld|Sand|Sign|Steel|Rust|Chain|Dark|GreyDoor|Bracket|Frame)$/ : null;
-    if(thin)top.traverse((m) => { if (m.isMesh && thin.test(m.material.name)) { m.userData.things = true; fineFacades.push({ meshes: [m], box: new THREE.Box3().setFromObject(m), share: 0.35, on: true }); } });
+    if (thin) top.traverse((m) => {
+      if (!m.isMesh) return;
+      const stairRail = m.material.name === 'KAM_StairRail';
+      if (!stairRail && !thin.test(m.material.name)) return;
+      m.userData.things = true;
+      fineFacades.push({ meshes: [m], box: new THREE.Box3().setFromObject(m),
+        ...(stairRail ? { range: IS_MOBILE ? 28 : 48 } : { share: .35 }), on: true });
+    });
   });
   registerSmallParts(root);
   scene.add(root);
@@ -1154,6 +1170,13 @@ async function setupCampus(root) {
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh) return;
     o.matrixAutoUpdate = false;
     o.matrixWorldAutoUpdate = false;
+    // Draw opaque roofs before the walls and ground they cover on phones.
+    if (IS_MOBILE && o.renderOrder === 0 && !o.material?.transparent && o.material?.depthWrite) {
+      const kind = o.material.userData.pmsSpec?.kind;
+      if (kind === K.ROOF || kind === K.METAL_DECK) aerialOrder.push([o, -1]);
+      if (kind === K.GRASS) aerialOrder.push([o, 2]);
+      if (kind === K.ASPHALT || kind === K.PAVING) aerialOrder.push([o, 1]);
+    }
   });
   collectV16NightMaterials(scene);
   applyPalette();
@@ -1272,6 +1295,9 @@ function unpackInstances(ab) {
 // In a high aerial view, whole car parks fit on screen. Keep the original
 // cells for walking, picking, shadow proxies and close-ups. Only substitute
 // one draw per body style if *every* far cell of that style would be on.
+// Reuse the far batches at normal phone overview heights too. Leave
+// more than one 15 m LOD step between the two height checks.
+const parkBatchHeight = 125;
 const distantCars=[];
 function batchCarParks(group, cells) {
   const shapes = new Map();
@@ -1334,6 +1360,13 @@ async function setupInstances(protoRoot, buf) {
         if(buf[at+1]>=0 && buf[at+1]<.4)buf[at+1]+=galleryHeight(buf[at],buf[at+2]);
       }
     }
+    // The original four records are retired. Reuse their slots only at
+    // the two sites already drawn by the garden, including walk collision.
+    const gardenKit = name === 'PROTO_wakaf_gazebo' && campusRoot.userData.useWakafKit;
+    if (gardenKit) WAKAF_SITES.forEach(([x, z, radius], i) => {
+      buf.set([x, 0, z, 0, Math.sin(Math.PI / 16), 0, Math.cos(Math.PI / 16), radius / 2.1],
+        info.offset + i * S.stride);
+    });
     const inv = proto.matrixWorld.clone().invert();
     const parts = [], shapes = [];
     proto.traverse((o) => {
@@ -1343,8 +1376,18 @@ async function setupInstances(protoRoot, buf) {
       const [, k, far] = /^[A-Z]+(\d)(_FAR)?/.exec(o.name), s = shapes[k] ||= { mat: o.material };   // trees, people and vehicles: shape k and its far version
       s[far ? 'far' : 'geo'] = geo;
     });
-    const useLod = LOD_KINDS.has(name);
+    const condenser = name === 'PROTO_ac_unit';
+    const furniture = name === 'PROTO_bench' || name === 'PROTO_bin';
+    const lowModel = (condenser || furniture) && protoRoot.getObjectByName('P_' + name + '_LOW');
+    const useLod = LOD_KINDS.has(name) || !!lowModel;
     if (shapes.length) for (const s of shapes) { if (name !== 'PROTO_coconut_palm' && !PEOPLE.test(name) && !VEHICLES.test(name)) shuffleCards(s.geo); }
+    else if (lowModel) {
+      const low = new Map(), base = lowModel.matrixWorld.clone().invert();
+      lowModel.traverse((o) => {
+        if (o.isMesh) low.set(o.material.name, o.geometry.clone().applyMatrix4(base.clone().multiply(o.matrixWorld)));
+      });
+      for (const p of parts) p.far = low.get(p.mat.name);
+    }
     else if (useLod) for (const p of parts) p.far = standIn(p.geo);
     const rnd = (i, k) => hashStr(name + ':' + i + ':' + k);
     const shapeOf = (i) => { const r = rnd(i, 'shape'); if (PEOPLE.test(name)) return (name.startsWith('PROTO_student') && buf[info.offset + i * S.stride + 1] > 0.15) || r < 0.5 ? 0 : 1;      // indoors all stand
@@ -1354,7 +1397,9 @@ async function setupInstances(protoRoot, buf) {
     const cells = new Map();
     for (let i = 0; i < info.count; i++) {
       const o = info.offset + i * S.stride;
-      const size = VEHICLES.test(name) || PEOPLE.test(name) ? 100 : CELL;
+      if (gardenKit && i >= WAKAF_SITES.length) continue;
+      if (condenser && buf[o + 1] < -10) continue;
+      const size = furniture ? 90 : condenser ? 42 : VEHICLES.test(name) || PEOPLE.test(name) ? 100 : CELL;
       const ck = useLod ? Math.floor(buf[o] / size) + ',' + Math.floor(buf[o + 2] / size) + ',' + shapeOf(i) : 'all';
       if (!cells.has(ck)) cells.set(ck, []);
       cells.get(ck).push(i);
@@ -1525,15 +1570,17 @@ function updateLod(force) {
     if (!c.far) { for (const im of c.near) im.visible = !c.off; continue; }
     const dx=c.x-p.x,dz=c.z-p.z;
     const d = Math.max(0, Math.sqrt(dx*dx+dz*dz+p.y*p.y) - c.r * 0.7);
-    const near = d < (PEOPLE.test(c.name) ? (IS_MOBILE ? 25 : 45) : VEHICLES.test(c.name) ? Math.min(q.near, 60) : q.near);
-    const detailLimit = PEOPLE.test(c.name) ? (IS_MOBILE ? 175 : 270) : /motorcycle/.test(c.name) ? (IS_MOBILE ? 265 : 350) : Infinity;
+    const condenser = c.name === 'PROTO_ac_unit';
+    const furniture = c.name === 'PROTO_bench' || c.name === 'PROTO_bin';
+    const near = d < (furniture ? (IS_MOBILE ? 26 : 48) : condenser ? (IS_MOBILE ? 17 : 28) : PEOPLE.test(c.name) ? (IS_MOBILE ? 25 : 45) : VEHICLES.test(c.name) ? Math.min(q.near, 60) : q.near);
+    const detailLimit = condenser ? (IS_MOBILE ? 135 : 185) : PEOPLE.test(c.name) ? (IS_MOBILE ? 175 : 270) : /motorcycle/.test(c.name) ? (IS_MOBILE ? 265 : 350) : Infinity;
     const show = d < Math.min(q.far,detailLimit) && !c.off;
     for (const im of c.near) im.visible = show && near;
     for (const im of c.far) im.visible = show && !near;
   }
   for (const group of distantCars) {
     const {mesh,parts}=group;
-    group.active=p.y>320 && parts.every(im=>im.visible);
+    group.active=p.y>parkBatchHeight && parts.every(im=>im.visible);
     mesh.visible=group.active;
     if(group.active)for(const im of parts)im.visible=false;
     else group.visibleSet=null;
@@ -1543,7 +1590,7 @@ function updateLod(force) {
 // only on crossing a cell boundary. Collision keeps its unmodified instances.
 const parkView=new THREE.Matrix4(),parkMatrix=new THREE.Matrix4(),parkClip=new THREE.Frustum();
 function visibleCarParks(){
-  if(!distantCars.length||camera.position.y<290)return;
+  if(!distantCars.length||camera.position.y<parkBatchHeight-20)return;
   camera.updateMatrixWorld();
   parkMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   const moved=!parkView.equals(parkMatrix);
@@ -1813,7 +1860,14 @@ function registerSmallParts(root) {
     fineFacades.push({meshes:[o],box,small,on:true});
   });
 }
+const aerialOrder = [];
+let aerialActive = false;
 function updateDetail(dist) {
+  const overhead = IS_MOBILE && camera.position.y > (aerialActive ? 46 : 56);
+  if (overhead !== aerialActive) {
+    aerialActive = overhead;
+    for (const [mesh, order] of aerialOrder) mesh.renderOrder = overhead ? order : 0;
+  }
   const q = Q || qNow();
   // Recheck only on a meaningful move or quality change.
   if (detail.quality!==q || !detail.key || detailEye.distanceToSquared(camera.position)>9) {
@@ -4672,7 +4726,7 @@ function wireUI() {
     if (ready && !$('#toast').dataset.routePrompt) $('#toast').hidden=true;
     store.set('lang', state.lang);
     document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
-    document.title = tx('PMS 3D 校园地图 V30（非官方）');
+    document.title = tx('PMS 3D 校园地图 V37（非官方）');
     fixed.forEach((f) => f()); credits();
     for(const el of $$('.sheet .grab'))el.setAttribute('aria-label',tx('调整面板高度'));
     if(tracking){silence();tracking.said='';renderLive()}
@@ -5115,7 +5169,7 @@ async function main() {
   loadProgress(tx('正在加载…'));
   const oldHep = /[?&]hep=old\b/.test(location.search), oldKamsis = /[?&]kamsis=old\b/.test(location.search);
   const prog = { campus: 0, protos: 0, inst: 0, hep: 0, kamsis: 0 };
-  const WGT = { campus: 1020, protos: 587, inst: 371, hep: oldHep ? 0 : Math.round(lengths23['hep.glb']/1000), kamsis: oldKamsis ? 0 : 270 };
+  const WGT = { campus: 1020, protos: Math.round(lengths23['protos.glb']/1000), inst: 371, hep: oldHep ? 0 : Math.round(lengths23['hep.glb']/1000), kamsis: oldKamsis ? 0 : Math.round(lengths23['kamsis.glb']/1000) };
   const weight = Object.values(WGT).reduce((sum,n)=>sum+n,0);
   let lastProgress=-1;
   const upd = () => {
@@ -5147,14 +5201,14 @@ async function main() {
   // Parse on arrival even when the route data has to retry. Handle early rejections.
   const required=Promise.all([
     model('campus.glb?v=20base', f=>{prog.campus=f;upd()}),
-    model('protos.glb?v=5', f=>{prog.protos=f;upd()}),
+    model('protos.glb?v=37b', f=>{prog.protos=f;upd()}),
     fetchBuf(DATA+'instances.bin?v=2', f=>{prog.inst=f;upd()}),
   ]);
   required.catch(()=>{});
   // Decode preloaded models while the planner is parsing its own data.
   const optionalModels=Promise.all([
-    oldHep?null:optional('hep','hep.glb?v=30g'),
-    oldKamsis?null:optional('kamsis','kamsis.glb?v=20base')
+    oldHep?null:optional('hep','hep.glb?v=37b'),
+    oldKamsis?null:optional('kamsis','kamsis.glb?v=36a')
   ]);
   S = await planner;
   R = S.routes;
@@ -5190,6 +5244,9 @@ async function main() {
   await new Promise((r) => setTimeout(r, 0));
 
   performance.mark('pms-models-ready');
+  const wakaf = protos.scene.getObjectByName('P_PROTO_wakaf_gazebo');
+  campus.scene.userData.useWakafKit = !!wakaf?.getObjectByProperty('isMesh', true)
+    && S.instances.PROTO_wakaf_gazebo?.count >= WAKAF_SITES.length;
   await setupCampus(campus.scene);
   performance.mark('pms-build-ready');
   await yieldUI();

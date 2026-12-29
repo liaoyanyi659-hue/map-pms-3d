@@ -172,7 +172,7 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
   if (ground) mats.JP_Gravel = mats.JP_Moss = ground;
   // JP shares a single painted surface shader. The integer part of uv.y
   // identifies the finish, the fractional part stores half the existing light.
-  const finish = { JP_Floor: 1, JP_Return: 2, JP_Ledge: 3, JP_Rail: 4, JP_Brass: 4, JP_Lamp: 5 };
+  const finish = { JP_Floor: 1, JP_Return: 2, JP_Ledge: 3, JP_Rail: 4, JP_Brass: 4, JP_Lamp: 5, JP_Tread: 8, JP_Peach: 9, JP_Ivory: 9 };
   const bins = new Map(), v = new THREE.Vector3(), a = new THREE.Vector3(), nm = new THREE.Matrix3(), c = new THREE.Color();
   court.updateMatrixWorld(true);
   court.traverse((o) => {
@@ -186,7 +186,7 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
     const uv = name === 'JP_Gravel' ? .226 : name === 'JP_Moss' ? .142 : /Paver/.test(name) ? 1 / 1.35 : 0.25; c.copy(o.material.color); nm.getNormalMatrix(o.matrixWorld);
     // JP's existing Blender stair flights have ten risers per half floor.
     // Tint only vertical trim triangles of the measured riser height.
-    const stairTrim=jpCourt && name==='JP_Trim';
+    const stairTrim=jpCourt && name==='JP_Tread';
     let riserBase=null;
     let b = null, room = 0;                                                         // light(x, y, z, glass) tells the shader what is lit, see uLit in shaders.js
     for (let t = 0; t < n; t++) {

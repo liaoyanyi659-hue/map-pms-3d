@@ -245,6 +245,11 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
       if (n !== 'GlassDark') { m.emissive.set(0xffd9a0); m.emissiveMap = glow; m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }
       patch(m, { kind: K.GENERIC });
     } else if (n === 'Cream' || n === 'Salmon') { if (n === 'Salmon') m.color.set(0xdfab95); patch(m, { kind: K.PHOTO, p: [n === 'Cream' ? 0.055 : 0.05, 0, 0, 1], a: [113.6, 154.6, 0.62], s: 'hostel' }); }      // rain streaks; the pink measured in four site photos; the wall of the washrooms is worn, most of all at block A (a = its place)
+    else if (n === 'StairRail') patch(m, { kind: K.GENERIC, s: 'worn' });
+    else if (n === 'Floor') {
+      m.color.set(0xb49d86);
+      patch(m, { kind: K.GENERIC, p: [0, 0, 0, -3], s: 'screed' });
+    }
     else if (n === 'RoofOld') { m.color.set(0x4b2b27); patch(m, { kind: K.METAL_DECK, p: [0, 0, 0, 2] }); }
     else if (n === 'RoofUnder') { m.emissive.copy(m.color); m.emissiveIntensity = 0.2; patch(m, { kind: K.METAL_DECK, s: 'sheet' }); }
     else if (n === 'BrickOld') patch(m, { kind: K.PAVING, p: [1, 0.001, 0, 0], a: [0.2, 0.098, 0.078], b: [0.185, 0.165, 0.142], s: 'aggregate' });
@@ -256,7 +261,7 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
         for (let i = -4; i <= 8; i++) { g.beginPath(); g.moveTo(i * w / 4, 0); g.lineTo((i + 4) * w / 4, w); g.moveTo(i * w / 4, 0); g.lineTo((i - 4) * w / 4, w); g.stroke(); }
       });
       m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.anisotropy = 8; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; patch(m, { kind: K.GENERIC });
-    } else { if (n === 'Leaf' || n === 'Props') m.side = THREE.DoubleSide; if (n === 'Floor') m.color.set(0xb49d86); patch(m, { kind: K.GENERIC, p: /^(White|Bracket|Props)$/.test(n) ? [-0.026, 0, 0, 0] : undefined, s: { Floor: 'screed', White: 'render', Steel: 'worn', Bracket: 'worn', Door: 'worn', Kerb: 'concrete', KerbOld: 'concrete' }[n] }); }      // cement of the floors: warm, as in the site photos; white boards and pipes keep a little warm light at night
+    } else { if (n === 'Leaf' || n === 'Props') m.side = THREE.DoubleSide; patch(m, { kind: K.GENERIC, p: /^(White|Bracket|Props)$/.test(n) ? [-0.026, 0, 0, 0] : undefined, s: { White: 'render', Steel: 'worn', Bracket: 'worn', Door: 'worn', Kerb: 'concrete', KerbOld: 'concrete' }[n] }); }      // cement of the floors: warm, as in the site photos; white boards and pipes keep a little warm light at night
     return m;
   };
   const done = new Map(), parts = [];
@@ -277,6 +282,17 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
     if (of === 'KAMSIS' && /Cream|Salmon/.test(src.name)) {                       // uv.x = 1 marks the end wall with the washrooms
       const p = geo.attributes.position, q = geo.attributes.normal, uv = new Float32Array(p.count * 2);
       for (let i = 0; i < p.count; i++) uv[2 * i] = Math.abs(q.getZ(i)) > 0.9 && Math.abs(p.getZ(i)) > 26 && p.getX(i) < -6.2 ? 1 : 0;
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+    if (of === 'KAMSIS' && src.name === 'KAM_Floor') {
+      const p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = Math.abs(p.getZ(i)), y = p.getY(i);
+        const depth = x > 0 ? 14.87 - x : x + 13.4;
+        uv[2 * i] = depth;
+        uv[2 * i + 1] = (x > 0 ? z > 5.86 && z < 9.44 : z < 2.22) &&
+          depth >= 1.24 && depth <= 3.31 && y >= .14 && y <= 12.15 ? 1 : 0;
+      }
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }
     if (of === 'PROPS') geo.name = top.name.slice(6);

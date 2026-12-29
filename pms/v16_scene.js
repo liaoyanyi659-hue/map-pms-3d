@@ -213,6 +213,7 @@ function makePalette(root, patch, K) {
     walkPost, edgeWall: mk(0x8d7f6d, 0.95, 0, { s: 'concrete' }),
     roofUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, s: 'sheet', emissive: 0x767f7a, emissiveIntensity: 0.14 }),
     walkUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, s: 'sheet', emissive: 0x767f7a, emissiveIntensity: 0.14, userData: { v16Night: 'room', v16Day: 0.14, v16Lit: 0.02 } }),   // the same sheets over the covered walks: at night only their own lamps light them (FRAG_LAMPS in shaders.js)
+    archUnder: mk(0x92958d, 0.63, 0, { kind: K.METAL_DECK, s: 'sheet', p: [0, 0, 0, 3], emissive: 0x92958d, emissiveIntensity: 0.14, userData: { v16Night: 'room', v16Day: 0.14, v16Lit: 0.02 } }),
     concrete: mk(0x959188, 0.88, 0, { s: 'concrete' }),
     manhole: mk(0xffffff, 0.62, 0.2, { map: makeCanvasTex(128, 128, (g, w) => {
       const c = w / 2;
@@ -446,7 +447,7 @@ function makeBatch() {
 
 // Materials for places you can walk into. There is no bounced light in the scene, so ceilings and inner walls carry a
 // little light of their own: `day` in daytime, `lit` once the lamps are on (see 'room' in setV16Night).
-function roomMat(patch, K, map, { color = 0xffffff, day = 0.3, lit = 0.6, rough = 0.85, tint = 0xfff3e0, ...extra } = {}) {
+function roomMat(patch, K, map, { color = 0xffffff, day = 0.3, lit = 0.6, rough = 0.85, tint = 0xfff3e0, tileMap, ...extra } = {}) {
   const m = new THREE.MeshStandardMaterial({ map, color, roughness: rough, metalness: 0, ...extra });
   m.emissive = new THREE.Color(tint);
   if (map) m.emissiveMap = map; else m.emissive.multiply(new THREE.Color(color));
@@ -454,7 +455,7 @@ function roomMat(patch, K, map, { color = 0xffffff, day = 0.3, lit = 0.6, rough 
   m.userData.v16Night = 'room';
   m.userData.v16Day = day;
   m.userData.v16Lit = lit;
-  patch(m, { kind: K.GENERIC });
+  patch(m, { kind: K.GENERIC, tileMap });
   return m;
 }
 const tileTex = (t, aniso = 8) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; return t; };
@@ -608,7 +609,7 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
     roof.position.set(L * 0.5, eaveH, 0);
     g.add(roof);
     if (opts.plinth) {                                    // as in the owner's video: grey-green sheets underneath, curved ribs
-      const under = makeArchedRoof(L + 0.5, roofW - 0.04, up, M.walkUnder, false, 10);
+      const under = makeArchedRoof(L + 0.5, roofW - 0.04, up, M.archUnder, false, 10);
       under.position.set(L * 0.5, eaveH - 0.04, 0); under.castShadow = false;
       g.add(under);
       const rib = [-0.94, -0.55, 0, 0.55, 0.94].map((t) => [eaveH - 0.08 + Math.cos(t * Math.PI * 0.5) * up, t * half]);
@@ -1078,7 +1079,7 @@ function fixJPH(root, M, patch, K) {
       const d = 0.5 + (i / n) * (L - 0.8), y0 = i === n ? 1.15 : 0.2;
       for (const s of [-1, 1]) { B.rod(steel, [jx + s * (jetW / 2 - 0.08), y0, Zd(d)], [jx + s * (jetW / 2 - 0.08), e, Zd(d)], 0.06, 8); B.bar(steel, [jx + s * half, e, Zd(d)], [jx, r - 0.05, Zd(d)], 0.06); }
       B.bar(steel, [jx - half, e, Zd(d)], [jx + half, e, Zd(d)], 0.07); B.bar(steel, [jx, e, Zd(d)], [jx, r - 0.05, Zd(d)], 0.05);
-      if (i % 2) B.box(M.lampTube, 0.16, 0.06, 1.15, jx, e - 0.07, Zd(d + 1.6));
+      if (i % 2 && i < n) B.box(M.lampTube, 0.16, 0.06, 1.15, jx, e - 0.07, Zd(d + 1.6));
     }
     for (const s of [-1, 1]) { B.box(M.brightRedRoof, sl + 0.05, 0.05, L, jx + s * half / 2, (e + r) / 2 + 0.07, Zd(L / 2), 0, 0, -s * a); B.box(M.roofUnder, sl, 0.03, L - 0.1, jx + s * half / 2, (e + r) / 2 + 0.03, Zd(L / 2), 0, 0, -s * a); }
     // two barrel canopies over the ramp, the second one a little higher, on trussed arches
@@ -1093,9 +1094,18 @@ function fixJPH(root, M, patch, K) {
       roof.position.set(jx, y, Zd((da + db) / 2)); g.add(roof);
     }
     // painted drum used as a bin, two chairs
-    B.put(std({ color: 0xc9a21f }), new THREE.CylinderGeometry(0.29, 0.29, 0.5, 12), B.at(jx + lakeSign * 2.2, deckY + 0.67, Zd(d1 - 1.1))); B.put(std({ color: 0x2c5f94 }), new THREE.CylinderGeometry(0.29, 0.29, 0.42, 12), B.at(jx + lakeSign * 2.2, deckY + 0.21, Zd(d1 - 1.1)));
+    const drum = kitPart(root, 'SITE_JettyDrum', B,
+      { DrumYellow: std({ color: 0xc9a21f }), DrumBlue: std({ color: 0x2c5f94 }), Dark: M.steelDark }, M.steelDark);
+    if (drum) drum(jx + lakeSign * 2.2, deckY, Zd(d1 - 1.1));
+    else {
+      B.put(std({ color: 0xc9a21f }), new THREE.CylinderGeometry(0.29, 0.29, 0.5, 12), B.at(jx + lakeSign * 2.2, deckY + 0.67, Zd(d1 - 1.1))); B.put(std({ color: 0x2c5f94 }), new THREE.CylinderGeometry(0.29, 0.29, 0.42, 12), B.at(jx + lakeSign * 2.2, deckY + 0.21, Zd(d1 - 1.1)));
+    }
     const seat = std({ color: 0x3a4f63 });
-    for (const d of [deckD + 1.5, deckD + 2.5]) { const x = jx - lakeSign * 2.3; B.box(seat, 0.44, 0.04, 0.44, x, deckY + 0.44, Zd(d)); B.box(seat, 0.04, 0.42, 0.42, x - lakeSign * 0.22, deckY + 0.7, Zd(d)); for (const p of [-0.18, 0.18]) for (const q of [-0.18, 0.18]) B.rod(M.steelDark, [x + p, deckY, Zd(d) + q], [x + p, deckY + 0.44, Zd(d) + q], 0.014, 4); }
+    const chair = kitPart(root, 'SITE_JettyChair', B, { ChairShell: seat, ChairLeg: M.steelDark }, seat);
+    for (const d of [deckD + 1.5, deckD + 2.5]) {
+      const x = jx - lakeSign * 2.3;
+      if (chair) { chair(x, deckY, Zd(d), Math.PI / 2); continue; }
+      B.box(seat, 0.44, 0.04, 0.44, x, deckY + 0.44, Zd(d)); B.box(seat, 0.04, 0.42, 0.42, x - lakeSign * 0.22, deckY + 0.7, Zd(d)); for (const p of [-0.18, 0.18]) for (const q of [-0.18, 0.18]) B.rod(M.steelDark, [x + p, deckY, Zd(d) + q], [x + p, deckY + 0.44, Zd(d) + q], 0.014, 4); }
     B.flush(g, '', [M.concrete, M.concreteDark, M.roofUnder]);
     addGlowPool(g, jx, Zd(pathD + 3), 5.0, M, 0.33);
     addNightLight(g, jx, 2.6, Zd(pathD + 4), 24, 40, 0xffd088);
@@ -1174,7 +1184,7 @@ function placeList(S, buf, kind, list) {
 }
 
 // Materials, stall-front painters, wall fans and the table unit that the cafeteria and Cafe Akademik have in common
-function makeCafeKit(patch, K, atas = false) {
+function makeCafeKit(patch, K, atas = false, root) {
   const room = (map, o) => roomMat(patch, K, map, o);
   const std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0, ...o }); patch(m, { kind: K.GENERIC }); return m; };
   const P = 32;                                       // one floor tile
@@ -1182,7 +1192,7 @@ function makeCafeKit(patch, K, atas = false) {
     let k = 5;
     const r = () => ((k = (k * 16807) % 2147483647) / 2147483647);
     const tile = (i, j, col) => { c.fillStyle = col; c.fillRect(i * P + 1, j * P + 1, P - 2, P - 2); };
-    c.fillStyle = atas ? '#b5a98f' : '#8f8672'; c.fillRect(0, 0, w, h);
+    c.fillStyle = atas ? '#b5a98f' : '#a79e8c'; c.fillRect(0, 0, w, h);
     for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) tile(i, j, `hsl(38,26%,${68 + r() * 5}%)`);
     const grey = '#5d6063', maroon = '#7b4d47', blue = '#8b9698';
     if (atas) {
@@ -1195,7 +1205,7 @@ function makeCafeKit(patch, K, atas = false) {
       for (const [i, j] of [[4, 4], [5, 4]]) tile(i, j, maroon);
     }
   }));
-  const floorMat = room(floorTex, { rough: 0.34, day: 0.14, lit: 0.4 });
+  const floorMat = room(floorTex, { rough: 0.42, day: 0.14, lit: 0.4, tileMap: 20 });
   const ceilTex = tileTex(makeCanvasTex(256, 256, (c, w, h) => {
     c.fillStyle = '#d9d8d2'; c.fillRect(0, 0, w, h);
     c.fillStyle = '#cfcdc6'; c.fillRect(w / 2, 0, w / 2, h / 2);
@@ -1269,10 +1279,20 @@ function makeCafeKit(patch, K, atas = false) {
   };
   const tx = (c, s, x, y, font, col) => { c.font = font; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y); };
   // one wall fan on each side (ux, uz) of a pillar at height y
+  const blade = std({ color: 0x534d44, roughness: .43 });
+  let fanBatch, fanAsset;
   const fans = (B, x, z, list, turn = 0) => {
+    if (fanBatch !== B) {
+      fanBatch = B;
+      fanAsset = root && kitPart(root, 'SITE_WallFan', B, { Fan: frame, Blade: blade }, frame);
+    }
     for (const [ux0, uz0, y] of list) {
       const c = Math.cos(turn), s = Math.sin(turn), ux = ux0 * c + uz0 * s, uz = uz0 * c - ux0 * s, ry = Math.atan2(ux, uz);
       B.box(frame, 0.05, 0.05, 0.3, x + ux * 0.38, y, z + uz * 0.38, 0, ry);
+      if (fanAsset) {
+        fanAsset(x + ux * .55, y - .025, z + uz * .55, ry);
+        continue;
+      }
       B.put(frame, new THREE.CylinderGeometry(0.075, 0.09, 0.2, 8), B.at(x + ux * 0.52, y, z + uz * 0.52, Math.PI / 2 + 0.35, ry));
       B.plane(fanMat, 0.62, 0.62, x + ux * 0.62, y - 0.04, z + uz * 0.62, ry, 0.35);
       B.plane(fanMat, 0.6, 0.6, x + ux * 0.53, y - 0.01, z + uz * 0.53, ry, 0.35);
@@ -1299,14 +1319,25 @@ function makeCafeKit(patch, K, atas = false) {
   return { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, plastic, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats };
 }
 
+// Fit the boxed light to the local plane of a flat or sloped ceiling.
+function makeCeilingTroffer(root, B, M) {
+  const mobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+  const mount = kitPart(root, mobile ? 'SITE_TrofferLow' : 'SITE_Troffer', B,
+    { Trim: M.whiteWall, Tray: M.concreteDark, Louvre: M.steelPost, Tube: M.lampTube }, M.whiteWall);
+  return (x, y, z, rx = 0, rz = 0, across = false, yaw = 0) => {
+    if (mount) mount(x, y - .004, z, across ? Math.PI / 2 : 0, 1, 1, rx, rz, yaw);
+    else B.box(M.lampTube, across ? 1.18 : .56, .045, across ? .56 : 1.18, x, y - .025, z, rx, yaw, rz);
+  };
+}
+
 // 1-storey open-air pillared cafeteria hall with a clerestory louver monitor roof (beside Pusat Islam)
 // Axes of the hall, metres from its middle: x = north, z = east (towards the stalls). Outline, porch and raised roof: satellite
 // picture; the front, the order of the stalls and the furniture: photos. Heights, kiosk and table counts are estimates.
 const CAFE = { x: 122.6, z: 89.3, ry: 97 * Math.PI / 180 };
 const cafePt = (x, z) => { const c = Math.cos(CAFE.ry), s = Math.sin(CAFE.ry); return [CAFE.x + x * c + z * s, CAFE.z - x * s + z * c]; };
-function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
+function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
   const B = makeBatch(), stall = 1;
-  const { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats } = makeCafeKit(patch, K);
+  const { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats } = makeCafeKit(patch, K, false, root);
   const eaveH = 4.05, floorY = 0.28;
   const EX = 17.8, EZ = 22.35, HX = 16.4, HZ = 20.95;   // eaves, floor
   const ax = 7.2, z0 = -10.1, z1 = 12.8;              // walls of the raised middle part
@@ -1378,7 +1409,8 @@ function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
   for (const s of [-1, 1]) { B.box(pink, 0.4, 0.42, PB - PF, s * PX2, 3.76, (PB + PF) / 2); pillar(s * PX2, PB, 0.4, 3.3); }
   B.box(pillarMat, 2 * PX2 + 0.4, 1.26, 0.36, 0, 3.8, PB);
   B.plane(ceilMat, 15.9, 7.4, 0, 3.79, (PB - 25.9) / 2, 0, Math.PI / 2, 15.9 / 2.4, 7.4 / 2.4);
-  for (const x of [4.7, 1.3, -4.3]) B.box(M.lampTube, 1.2, 0.05, 0.55, x, 3.77, -21.2);
+  const fixture = makeCeilingTroffer(root, B, M);
+  for (const x of [4.7, 1.3, -4.3]) fixture(x, 3.79, -21.2, 0, 0, true);
 
   // inner pillars under the ring beam, 3-4 fans each
   const inner = [];
@@ -1446,11 +1478,11 @@ function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
   const troffer = (x, z) => {
     const c = ceilAt(x, z);
     const rx = c.alongZ ? -Math.atan(c.tz) * Math.sign(z) : 0, rz = c.alongZ ? 0 : Math.atan(c.tx) * Math.sign(x);
-    B.box(M.lampTube, 1.2, 0.05, 0.55, x, c.y - 0.03, z, rx, 0, rz);
+    fixture(x, c.y, z, rx, rz, true);
   };
   for (let z = -16; z < 15; z += 4.6) for (const s of [-1, 1]) { troffer(s * 10, z); troffer(s * 13.6, z + 1.2); }
   for (const x of [-5, -1.8, 1.8, 5]) { troffer(x, 14.5); troffer(x, -13.4); }
-  for (let z = -8; z < 10; z += 4.4) for (const s of [-1, 1]) B.box(M.lampTube, 0.5, 0.05, 1.2, s * 4.4, gy(4.4) - 0.06, z, 0, 0, -s * Math.atan((ry1 - ry0) / RX));
+  for (let z = -8; z < 10; z += 4.4) for (const s of [-1, 1]) fixture(s * 4.4, gy(4.4), z, 0, -s * Math.atan((ry1 - ry0) / RX));
 
   // --- stall wall. t runs left to right as you face it ---
   const X = (t) => stall * (px - t), Z = (d) => stall * d, face = stall > 0 ? Math.PI : 0;
@@ -1562,13 +1594,21 @@ function populateCafeteriaHall(g, M, patch, K, { lanes = [] } = {}) {
   B.box(frame, 0.22, 0.05, 1.9, -6.16, floorY + 1.36, -19.4);
   B.box(lilac, 1.5, 3.1, 1.9, 7.4, floorY + 1.55, -19.4);
   B.box(redTop, 0.16, 0.7, 0.7, 6.58, floorY + 2.25, -19.5);
-  B.box(redTop, 1.2, 1.88, 0.8, 5.6, floorY + 0.96, -12.4);
-  B.plane(room(makeCanvasTex(192, 300, (c, w, h) => {
-    c.fillStyle = '#c8371f'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#e9ecec'; c.fillRect(12, 14, 142, 150);
-    for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) { c.fillStyle = ['#c23a2c', '#2f6fae', '#3f8a4a', '#e0a92e', '#6b3c2a', '#d9d9d9'][(i * 5 + r * 7) % 6]; c.fillRect(18 + i * 15, 22 + r * 36, 10, 24); }
-    c.fillStyle = '#dfe9ec'; c.fillRect(16, 178, 84, 42); c.fillStyle = '#2c2c2c'; c.fillRect(112, 176, 30, 44); c.fillStyle = '#1f1d1d'; c.fillRect(24, 244, 120, 32);
-  }), { day: 0.4, lit: 0.8 }), 1.16, 1.84, 5.6, floorY + 0.98, -12.815, Math.PI);
+  const vendGlass = std({ color: 0x9fc8dc, roughness: .18, transparent: true, opacity: .16, depthWrite: false });
+  const vend = kitPart(root, 'SITE_VendingMachine', B, {
+    VendRed: redTop, Dark: M.steelDark, VendTrim: steel, VendGlow: M.lampTube, VendGlass: vendGlass,
+    CanRed: redTop, CanBlue: blueTop, CanGreen: std({ color: 0x40864a }), CanYellow: std({ color: 0xdba338 }), CanWhite: white
+  }, frame);
+  if (vend) vend(5.6, floorY, -12.4, Math.PI);
+  else {
+    B.box(redTop, 1.2, 1.88, 0.8, 5.6, floorY + 0.96, -12.4);
+    B.plane(room(makeCanvasTex(192, 300, (c, w, h) => {
+      c.fillStyle = '#c8371f'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#e9ecec'; c.fillRect(12, 14, 142, 150);
+      for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) { c.fillStyle = ['#c23a2c', '#2f6fae', '#3f8a4a', '#e0a92e', '#6b3c2a', '#d9d9d9'][(i * 5 + r * 7) % 6]; c.fillRect(18 + i * 15, 22 + r * 36, 10, 24); }
+      c.fillStyle = '#dfe9ec'; c.fillRect(16, 178, 84, 42); c.fillStyle = '#2c2c2c'; c.fillRect(112, 176, 30, 44); c.fillStyle = '#1f1d1d'; c.fillRect(24, 244, 120, 32);
+    }), { day: 0.4, lit: 0.8 }), 1.16, 1.84, 5.6, floorY + 0.98, -12.815, Math.PI);
+  }
   const cloth = room(null, { color: 0xd9dad6, day: 0.22, lit: 0.4, side: THREE.DoubleSide });
   for (const x of [5, -5]) { B.plane(cloth, 2.4, 0.62, x, 4.42, z0 - 0.1); for (const s of [-1, 1]) B.box(frame, 0.02, 0.2, 0.02, x + s * 1.18, 4.8, z0 - 0.1); }
 
@@ -1604,7 +1644,7 @@ function fixCafeteria(root, M, patch, K) {
   g.position.set(CAFE.x, 0, CAFE.z);
   g.rotation.y = CAFE.ry;
   // walking routes through the hall (data/scene.json routes, in the hall's axes): no tables on these lines
-  populateCafeteriaHall(g, M, patch, K, { lanes: [[-1.6, -26, -1.6, 13.5], [17, 5.75, -17, 5.75]] });
+  populateCafeteriaHall(g, M, patch, K, { root, lanes: [[-1.6, -26, -1.6, 13.5], [17, 5.75, -17, 5.75]] });
   addWalkAnchor('cafe', g, -1.6, -22.6, -0.6, 10, 0.28);
   g.traverse((o) => { if (o.isMesh) o.userData.key = 'BLD_roof_019_cafeteria'; });
   cafe.add(g);
@@ -1622,6 +1662,19 @@ function placeGate(g, model, M, patch, K) {
   model.traverse((o) => {
     if (!o.isMesh) return;
     const src = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld), geo = new THREE.BufferGeometry(), p = src.attributes.position, n = p.count;
+    // Photos 34/35. Keep the planted bed at grade. LeafB also contains
+    // distant crowns, so restrict the scale to the strip facing the sign.
+    if (/^GATE_(Red|Leaf|LeafB|Lime)$/.test(o.material.name)) {
+      const normal = src.attributes.normal;
+      for (let i = 0; i < n; i++) {
+        if (p.getX(i) < -7.15 || p.getX(i) > -5.2) continue;
+        const scale = .53 + .47 * THREE.MathUtils.smoothstep(Math.abs(p.getZ(i) - 1.42), 1.95, 3.45);
+        p.setY(i, .14 + (p.getY(i) - .14) * scale);
+        const x = normal.getX(i), y = normal.getY(i) / scale, z = normal.getZ(i);
+        const len = Math.hypot(x, y, z) || 1;
+        normal.setXYZ(i, x / len, y / len, z / len);
+      }
+    }
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) {
       pos.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3); nor.set([src.attributes.normal.getX(i), src.attributes.normal.getY(i), src.attributes.normal.getZ(i)], i * 3);
@@ -1719,7 +1772,7 @@ function gateSign(g, M, patch, K) {
     c.fillStyle = bg; c.fillRect(0, 168, W, H - 168);
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     c.font = '800 122px "Arial Black", system-ui, sans-serif'; c.fillStyle = '#7d2422'; c.fillText('POLITEKNIK', W / 2 + 3, 229, 930); c.fillStyle = '#b8292b'; c.fillText('POLITEKNIK', W / 2, 225, 930);
-    c.font = '700 50px system-ui, sans-serif'; c.fillStyle = '#4b4a48'; c.fillText('MUADZAM SHAH', W / 2, 313, 620);
+    c.font = '800 57px system-ui, sans-serif'; c.fillStyle = '#363432'; c.fillText('MUADZAM SHAH', W / 2, 311, 710);
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, roughness: 0.5, emissive: new THREE.Color(0xffecc6), emissiveMap: tex, emissiveIntensity: 0.16 });
   m.userData.v16Night = 'sign'; m.userData.gatePanel = true; patch(m, { kind: K.GENERIC });
@@ -1936,14 +1989,19 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     B.plane(banner, 2.5, 1.85, fx - 0.02, 3.5, (fz0 + fz1) / 2 - 0.4, -Math.PI / 2);
     [[-17.4, orange], [-15.9, frameM]].forEach(([z, m]) => { B.box(m, 0.5, 0.36, 1.3, 25.4, 0.26, z); B.box(m, 0.26, 0.5, 1.26, 25.4, 0.66, z); });
     B.box(M.concreteLight, 0.9, 0.2, 1.5, 26.8, 0.15, -21); B.box(M.creamWall, 0.6, 1.6, 1.2, 26.8, 1.05, -21); B.box(M.whiteWall, 0.7, 0.08, 1.3, 26.8, 1.89, -21);
-    const love = std({ side: THREE.DoubleSide, alphaTest: 0.5, map: makeCanvasTex(1024, 256, (c, w, h) => {
-      c.clearRect(0, 0, w, h); c.textBaseline = 'middle'; c.textAlign = 'center'; c.font = '900 210px "Arial Black", system-ui, sans-serif';
-      c.fillStyle = '#e9e8e4'; c.fillText('WE', 205, 138); c.fillText('PMS', 770, 138);
-      c.fillStyle = '#a32a2c'; c.beginPath(); c.moveTo(455, 216); c.bezierCurveTo(330, 120, 380, 30, 455, 88); c.bezierCurveTo(530, 30, 580, 120, 455, 216); c.fill();
-    }) });
-    for (const d of [0, 0.06, 0.12, 0.18]) B.plane(love, 6.4, 1.6, 54.5 + d, 1.35, 7.2, -Math.PI / 2);
-    B.box(M.blackGranite, 0.9, 0.5, 6.8, 54.6, 0.3, 7.2);
-
+    const letters = kitPart(root, 'SITE_WeLovePMS', B,
+      { Granite: M.blackGranite, Dark: M.steelDark, White: M.whiteWall, HeartRed: std({ color: 0xb82f31 }) }, M.whiteWall);
+    let love;
+    if (letters) letters(54.6, .05, 7.2, -Math.PI / 2);
+    else {
+      love = std({ side: THREE.DoubleSide, alphaTest: 0.5, map: makeCanvasTex(1024, 256, (c, w, h) => {
+        c.clearRect(0, 0, w, h); c.textBaseline = 'middle'; c.textAlign = 'center'; c.font = '900 210px "Arial Black", system-ui, sans-serif';
+        c.fillStyle = '#e9e8e4'; c.fillText('WE', 205, 138); c.fillText('PMS', 770, 138);
+        c.fillStyle = '#a32a2c'; c.beginPath(); c.moveTo(455, 216); c.bezierCurveTo(330, 120, 380, 30, 455, 88); c.bezierCurveTo(530, 30, 580, 120, 455, 216); c.fill();
+      }) });
+      for (const d of [0, 0.06, 0.12, 0.18]) B.plane(love, 6.4, 1.6, 54.5 + d, 1.35, 7.2, -Math.PI / 2);
+      B.box(M.blackGranite, 0.9, 0.5, 6.8, 54.6, 0.3, 7.2);
+    }
     B.flush(g, '', [paint, love]);
   }
   const ghRoof = makeHipRoof(6.0, 6.0, 0.30, 0.30, 4.68, 6.85, M.brightRedRoof);
@@ -2759,6 +2817,15 @@ function remakeKompleksSukan(root, M, patch, K) {
 
   // ---------- front: two framed bays each side of the canopy ----------
   const bayW = (HW - CZ) / 2;
+  const condenser = kitPart(root, 'SITE_Condenser', { put: (mat, geo, m) => put(mat, geo.applyMatrix4(m)) },
+    { Housing: WHITE, Grille: M.steelDark }, WHITE);
+  const outdoorUnit = (z, base) => {
+    if (condenser) condenser(.148, base, z, -Math.PI / 2);
+    else {
+      box(WHITE, .05, .42, base, base + .55, z - .4, z + .4);
+      box(M.steelDark, .42, .44, base + .05, base + .5, z - .32, z + .14);
+    }
+  };
   for (const s of [-1, 1]) {
     for (let i = 0; i < 2; i++) {
       const c = s * (CZ + bayW * (i + 0.5)), h = bayW / 2 - 0.62;
@@ -2773,7 +2840,7 @@ function remakeKompleksSukan(root, M, patch, K) {
       box(WHITE, 0, 0.2, 0.82, 0.95, wz - 2.15, wz + 2.15);
     } else {                                                         // south wing: blue notice board and an outdoor unit
       box(M.steelDark, 0, 0.05, 1.2, 2.5, wz - 1.1, wz + 1.1); box(boardBlue, 0.05, 0.08, 1.26, 2.44, wz - 1.04, wz + 1.04);
-      box(WHITE, 0.05, 0.42, 2.3, 2.85, wz - 2.3, wz - 1.5); box(M.steelDark, 0.42, 0.44, 2.35, 2.8, wz - 2.2, wz - 1.75);
+      outdoorUnit(wz - 1.9, 2.3);
     }
     box(M.concrete, 2.65, 2.85, 0, 0.95, Math.min(s * 9.3, s * 13.6), Math.max(s * 9.3, s * 13.6));   // low ramp wall
     // white entrance portal next to the outer mast
@@ -2793,7 +2860,7 @@ function remakeKompleksSukan(root, M, patch, K) {
     box(winLow, 0, 0.07, 1.0, 2.75, s * 2.9 - 0.95, s * 2.9 + 0.95);
     box(posterMat, 0, 0.05, 1.45, 2.4, s * 5.4 - 0.75, s * 5.4 + 0.75);
   }
-  for (const z of [3.3, -1.5]) { box(WHITE, 0.05, 0.42, 3.0, 3.55, z - 0.42, z + 0.42); box(M.steelDark, 0.42, 0.44, 3.05, 3.5, z - 0.32, z + 0.14); }
+  for (const z of [3.3, -1.5]) outdoorUnit(z, 3.0);
   box(M.brownRail, 0.7, 1.1, 0.55, 0.62, -4.6, -1.2); for (const z of [-4.3, -1.5]) box(M.steelDark, 0.72, 1.08, 0.16, 0.55, z - 0.04, z + 0.04);
   const plane = (mat, w, h, x, y, z) => {
     const p = new THREE.PlaneGeometry(w, h);
@@ -3432,7 +3499,7 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   // 15-Photo & Satellite 8-12 Campus Landmark Remakes & Full Car Parks
   upgradeMainGateAndEntryLawn(root, M, patch, K);
   buildDewan(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, roomMat, computeOBB, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
-  buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, sitDown, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
+  buildAkademik(root, M, patch, K, { makeBatch, makeCanvasTex, tileTex, makeCafeKit, makeCeilingTroffer, sitDown, addParkedCar, addWalkwaySegment, addWalkAnchor, addGlowPool, addNightLight });
   remakeHEPandCentralHub(root, M);
   await yieldUI();
   buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool, addNightLight });
@@ -3477,7 +3544,7 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   buildQuarters(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool });
   await yieldUI();
   const hostelLook = buildHostels(root, M, patch, K, { makeBatch, makeCanvasTex, addWalkwaySegment, addGlowPool });
-  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool, addNightLight });
+  buildKamsis(root, M, patch, K, hostelLook, { makeBatch, makeCanvasTex, makeCafeKit, makeCeilingTroffer, addVisitor, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool, addNightLight });
   await yieldUI();
   buildGateCarPark(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, eachTriangle });
   buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlowPool, addWakafGazebo, eachTriangle });
@@ -3488,7 +3555,7 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   installCafeLane(root,M);
   await yieldUI();
   // the small parts of data/hep.glb have been copied to their places (kitPart): the patterns themselves must not stay in the middle of HEP
-  for (const o of root.userData.v16Hep ? [...root.userData.v16Hep.children] : []) if (/^(LAKE|POOL|SUKAN|REFUSE|GATE)_/.test(o.name)) o.removeFromParent();
+  for (const o of root.userData.v16Hep ? [...root.userData.v16Hep.children] : []) if (/^(LAKE|POOL|SUKAN|REFUSE|GATE|SITE)_/.test(o.name)) o.removeFromParent();
 
   clearOldPartsInside(root, 'V16_DewanBesar_Old', 50, 23.6, ['Life_Entrances']);
   clearOldPartsInside(root, 'V16_DewanBesar_Old', 56.5, 23.6, ['Walkways']);   // with the short one that led from its south end to the admin block

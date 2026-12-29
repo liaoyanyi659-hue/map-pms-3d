@@ -228,8 +228,8 @@ function shopFront(kit, M, shop, S, post) {
 // shutter, sloping tiled ceiling, floor pattern, painted columns with wall fans. The size of the hall, the other three walls and what stands
 // behind the hatch where the photos do not show it are estimates. u to the car park, v along the building; the counter is on the wall at v = V0.
 const WAY = [-4.05, -0.55], WAY_H = 2.75, HALL = [-8.4, 13.7, -9.1, 9.1], RIDGE = 2.65, C_LOW = 4.85, C_HIGH = 7;
-function parcelHall(kit, M, { makeCanvasTex, makeCafeKit, patch, K, visitor, light }) {
-  const [U0, U1, V0, V1] = HALL, F0 = 0.15, C = makeCafeKit(patch, K), B = kit.B, { room, std, tx } = C;
+function parcelHall(kit, M, { root, makeCanvasTex, makeCafeKit, makeCeilingTroffer, patch, K, visitor, light }) {
+  const [U0, U1, V0, V1] = HALL, F0 = 0.15, C = makeCafeKit(patch, K, false, root), B = kit.B, { room, std, tx } = C;
   const cream = room(null, { color: 0xe6caa4, day: 0.3, lit: 0.42 }), green = room(null, { color: 0x6da63c, day: 0.22, lit: 0.36 }), shut = room(makeCanvasTex(64, 256, (c, w, h) => {
     c.fillStyle = '#cfcdc6'; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) { c.fillStyle = '#8f8d87'; c.fillRect(0, y + 12, w, 4); c.fillStyle = '#e4e2db'; c.fillRect(0, y, w, 3); }
   }), { day: 0.1, lit: 0.34 });
@@ -239,7 +239,9 @@ function parcelHall(kit, M, { makeCanvasTex, makeCafeKit, patch, K, visitor, lig
   const along = (mat, v0, v1, u, du, y0 = F0, y1 = C_LOW) => kit.quad(mat, [[u, y0, v0], [u, y0, v1], [u, y1, v1], [u, y1, v0]], [du, 0, 0]);
   B.plane(C.floorMat, U1 - U0, V1 - V0, (U0 + U1) / 2, F0, 0, 0, -Math.PI / 2, (U1 - U0) / 6.2, (V1 - V0) / 6.2);
   for (const [a, b] of [[U0, RIDGE], [RIDGE, U1]]) kit.quad(C.ceilMat, [[a, top(a), V0], [b, top(b), V0], [b, top(b), V1], [a, top(a), V1]], [0, -1, 0], [[a / 1.2, V0 / 1.2], [b / 1.2, V0 / 1.2], [b / 1.2, V1 / 1.2], [a / 1.2, V1 / 1.2]]);
-  for (const u of [-4.4, 0.2, 5.4, 10]) for (const v of [-6, 0, 6]) B.box(M.lampTube, 0.55, 0.03, 1.15, u, top(u) - 0.02, v, 0, 0, (u > RIDGE ? -1 : 1) * Math.atan((C_HIGH - C_LOW) / 11.05));
+  const fixture = makeCeilingTroffer(root, B, M);
+  const slope = Math.atan((C_HIGH - C_LOW) / (RIDGE - U0));
+  for (const u of [-4.4, 0.2, 5.4, 10]) for (const v of [-6, 0, 6]) fixture(u, top(u), v, 0, u > RIDGE ? -slope : slope);
   // plain walls: car park side with the way in, back, far end
   along(cream, V0, WAY[0], U1, -1); along(cream, WAY[1], V1, U1, -1); along(cream, WAY[0], WAY[1], U1, -1, WAY_H); along(cream, V0, V1, U0, 1); across(cream, U0, U1, V1, -1);
   B.box(C.white, 0.05, 2.6, 3.5, U1 - 0.02, 1.44, 2.3); for (const e of [-1.27, -0.42, 0.42, 1.27]) B.box(M.glass, 0.05, 2.36, 0.78, U1 - 0.05, 1.4, 2.3 + e);
@@ -366,7 +368,7 @@ const addParts = (g, parts, key) => {                                           
 };
 
 const nearShedLot = (x, z) => [...SHEDLOT, FORE].some((p) => inPoly(p, x, z)) || (([u, v]) => u > -44 && u < 43 && Math.abs(v) < 4.4 && (v > 0 || (u > -1.5 && u < 13)) && Math.abs(v) > 2)(SIDE.inv(x, z));
-export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, makeCafeKit, addVisitor, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool, addNightLight }) {
+export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, makeCafeKit, makeCeilingTroffer, addVisitor, addParkedCar, addWalkwaySegment, addWalkLamp, addGlowPool, addNightLight }) {
   const S = signs(makeCanvasTex), post = new THREE.MeshStandardMaterial({ map: S.map, roughness: 0.6 });
   patch(post, { kind: K.GENERIC });
   for (const b of [...BLOCKS, BIZZ]) {
@@ -376,7 +378,7 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
     node.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) own ??= m; });
     node.clear();                                                                   // the node stays: picking and labels look it up
     const g = new THREE.Group(), visitor = (kind, u, y, v, ry) => addVisitor(g, `PROTO_student_${kind}`, u, y, v, ry);
-    const kit = b === BIZZ ? buildMall(M, W, own, S, post, makeBatch, { makeCanvasTex, makeCafeKit, patch, K, visitor, light: (x, y, z) => addNightLight(g, x, y, z, 14, 26, 0xfff0d6) }) : buildBlock(M, W, own, b.shop, S, post, makeBatch);
+    const kit = b === BIZZ ? buildMall(M, W, own, S, post, makeBatch, { root, makeCanvasTex, makeCafeKit, makeCeilingTroffer, patch, K, visitor, light: (x, y, z) => addNightLight(g, x, y, z, 14, 26, 0xfff0d6) }) : buildBlock(M, W, own, b.shop, S, post, makeBatch);
     g.name = `V16_Kamsis_${b.k.slice(4)}`;
     g.position.set(b.at[0], 0, b.at[1]); g.rotation.y = b.F.ry;
     kit.B.flush(g, b.k, [M.roofUnder, M.screed, M.concrete, M.tileFloor, M.lampTube, post, ...W.mats]);

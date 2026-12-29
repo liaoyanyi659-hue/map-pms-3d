@@ -3,6 +3,7 @@
 // Local axes: u = from the lake end towards the road, y = up, v = towards the lake, origin on the building's centre line.
 // Heights are read off the photos by eye; the prayer hall itself stays closed (curtained glass doors in the photos).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
+import { kitPart } from 'pms/v16_carpark.js';
 
 const KEY = 'BLD_roof_020_pusat_islam';
 const O = { x: 33.586, z: 87.707, c: 0.90995, s: 0.41471 };
@@ -38,8 +39,10 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   const windowMat = std({ map: T.window, roughness: 0.5, emissive: 0xffd9a0, emissiveMap: T.windowLit, emissiveIntensity: 0 }), doors = std({ map: T.doors, roughness: 0.25, emissive: 0xffd9a0, emissiveMap: T.doorsLit, emissiveIntensity: 0 });
   windowMat.userData.v16Night = doors.userData.v16Night = 'louver';
   const dark = std({ map: T.doors, roughness: 0.2 });                              // tinted middle doors of the prayer hall
-  const floorTile = std({ map: T.floor, roughness: 0.32 }), rug = std({ map: T.medallion, roughness: 0.32, polygonOffset: true, polygonOffsetFactor: -2 });
-  const porchTile = std({ map: T.porch, roughness: 0.6 }), paver = std({ map: T.paver, roughness: 0.95 });
+  const floorTile = std({ map: T.floor, roughness: 0.4 }, { tileMap: 8 }), rug = std({ map: T.medallion, roughness: 0.32, polygonOffset: true, polygonOffsetFactor: -2 });
+  const porchTile = std({ map: T.porch, roughness: 0.6 }, { tileMap: 8 });
+  const paver = new THREE.MeshStandardMaterial({ roughness: .9 });
+  patch(paver, { kind: K.PAVING, p: [1, -1, 0, 0], a: [.239, .117, .080], b: [.213, .198, .174], s: 'aggregate' });
   const B = makeBatch();
 
   // ---- drawing on a wall face: s along it, y up, o outwards. ry turns "out" to +v (0), -v (PI), +u (PI/2), -u (-PI/2)
@@ -109,9 +112,10 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
     for (const s of [-1, 1]) { fascia(face(cu, cv + s * hv, s > 0 ? 0 : Math.PI), hu * 2, y0, y1, 0); fascia(face(cu + s * hu, cv, s * Math.PI / 2), hv * 2, y0, y1, 0); }
   };
   const slab = (mat, u0, u1, v0, v1, y0, y1) => B.box(mat, u1 - u0, y1 - y0, v1 - v0, (u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2);
-  const ground = (mat, pts, y, k) => {                                             // flat sheet through [u, v] corners, textured in metres
+  const ground = (mat, pts, y, k, angle = 0) => {                                  // flat sheet through [u, v] corners, textured in metres
     const pos = [], uv = [];
-    for (let i = 1; i + 1 < pts.length; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) { pos.push(p[0], y, p[1]); uv.push(p[0] / k, p[1] / k); }
+    const c = Math.cos(angle) / k, s = Math.sin(angle) / k;
+    for (let i = 1; i + 1 < pts.length; i++) for (const [u, v] of [pts[0], pts[i], pts[i + 1]]) { pos.push(u, y, v); uv.push(c*u-s*v, s*u+c*v); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
@@ -206,6 +210,11 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
     lamp(PU, s * (HW + D / 2), top - 0.09);
     addGlowPool(g, PU, s * (HW + D / 2), 5.5, M, F_HALL + 0.03);
     const w = F.at(s > 0 ? HB + 2.9 : HB + 2.9, 0);                                // s > 0: road side of the porch; lawn side: lake side of it
+    // Photo 18. Leave the basin and taps in place, with a seat in front.
+    if (s > 0) {
+      const seat = kitPart(root, 'SITE_AblutionBench', B, { Tile: tile, Concrete: M.concreteLight }, white);
+      seat?.(PU + HB + 2.9, .105, HW + 1.72, Math.PI);
+    }
     w.box(tile, 2.1, 1.35, 0.16, 0, 0.78, 0.32);
     w.box(tile, 2.3, 0.4, 0.16, 0, 0.3, 1.2); for (const e of [-1, 1]) w.box(tile, 0.16, 0.4, 0.9, e * 1.07, 0.3, 0.76);
     w.box(M.concreteDark, 2.0, 0.06, 0.8, 0, 0.17, 0.76);
@@ -279,10 +288,19 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   for (const v of [-2, 2]) for (const u of [24, 27.5, 31]) lamp(u, v, CE - 0.04);
   for (const v of [-3.4, 3.4]) B.box(white, E1 - C1 - 0.3, 0.42, 0.3, (C1 + E1) / 2, CE - 0.2, v);
   for (const v of [-5.4, 5.4]) { B.box(white, 0.62, CE - 0.4, 0.62, 28.2, (CE + 0.4) / 2, v); B.box(tile, 0.68, 0.22, 0.68, 28.2, F_COURT + 0.11, v); }
-  for (const v of [-1, 1]) {                                                       // wall fans on the inner pillars
-    const c = [28.2 - 0.62, 3.1, v * 5.0]; B.put(M.steelDark, new THREE.TorusGeometry(0.3, 0.03, 5, 16), B.at(c[0], c[1], c[2], 0.2, -Math.PI / 2 + v * 0.4));
-    B.put(M.steelDark, new THREE.CylinderGeometry(0.09, 0.09, 0.16, 8), B.at(c[0] + 0.06, c[1], c[2], Math.PI / 2, -Math.PI / 2)); B.rod(M.steelPost, [28.2, 3.1, v * 5.1], c, 0.03);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; B.bar(M.steelPost, c, [c[0], c[1] + Math.sin(a) * 0.27, c[2] + Math.cos(a) * 0.27], 0.05); }
+  // Photo 17. Mount on the two inward faces and aim toward the entrance.
+  const fan = kitPart(root, 'SITE_WallFan', B, { Fan: M.steelDark, Blade: M.steelPost }, M.steelDark);
+  for (const side of [-1, 1]) {
+    const v = side * 5.4;
+    if (fan) {
+      B.rod(M.steelDark, [28.2, 3.13, v - side * .30], [28.2, 3.1, v - side * .63], .032);
+      fan(28.2, 3.1, v - side * .66, Math.atan2(.42, -side));
+    } else {
+      const c = [27.58, 3.1, side * 5];
+      B.put(M.steelDark, new THREE.TorusGeometry(.3, .03, 5, 16), B.at(...c, .2, -Math.PI / 2 + side * .4));
+      B.rod(M.steelPost, [28.2, 3.1, side * 5.1], c, .03);
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; B.bar(M.steelPost, c, [c[0], c[1] + Math.sin(a) * .27, c[2] + Math.cos(a) * .27], .05); }
+    }
   }
   // courtyard arcades: square piers and round columns by turns
   const cb = (C1 - C0) / 5, spring = 2.55, tip = 3.6;
@@ -321,7 +339,9 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
     G.plane(std({ map: T.gold, roughness: 0.4 }), 2.6, 0.42, 0, 3.52, 0.12); G.box(M.steelDark, 2.7, 0.5, 0.06, 0, 3.52, 0.07);
     fascia(F.at(0, 0.4), 7.4, 7.2, 8.4, 0); for (const e of [-1, 1]) fascia(F.at(e * 3.7, -1.2, e * Math.PI / 2), 3.3, 7.2, 8.4, 0);
     B.box(M.concrete, C0 - U1 + 0.4, 0.1, 7.3, (U1 + C0) / 2 + 0.2, 8.45, 0);
-    F.box(white, 0.85, 0.6, 0.3, 5.4, 3.95, 0.3); B.put(M.steelDark, new THREE.TorusGeometry(0.2, 0.025, 4, 14), B.at(C0 + 0.46, 3.95, -5.5, 0, Math.PI / 2));   // the air conditioner in the photo
+    const cooler = kitPart(root, 'SITE_Condenser', B, { Housing: white, Grille: M.steelDark }, white);
+    if (cooler) cooler(C0 + .31, 3.68, -5.5, -Math.PI / 2);
+    else { F.box(white, 0.85, 0.6, 0.3, 5.4, 3.95, 0.3); B.put(M.steelDark, new THREE.TorusGeometry(0.2, 0.025, 4, 14), B.at(C0 + 0.46, 3.95, -5.5, 0, Math.PI / 2)); }
   }
   B.box(white, 0.16, 0.5, 2 * CW, E1 - 0.2, CE - 0.2, 0);
   B.box(inner, 0.1, CE - h + 0.1, 2 * CW, E1 - 0.3, (CE + h) / 2, 0);
@@ -377,12 +397,23 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
     for (const e of [-1, 1]) railing(face(E1 - 0.9, e * 1.95, 0), 1.3, F_COURT, 0, 0, M.steelDark);
     B.box(white, 2.0, 0.05, 0.7, 38.2, 0.86, 2.5); for (const a of [-0.9, 0.9]) for (const b of [-0.28, 0.28]) B.rod(M.steelDark, [38.2 + a, F_PORCH, 2.5 + b], [38.2 + a, 0.84, 2.5 + b], 0.025, 4);
     B.box(M.brownRail, 1.8, 0.05, 0.4, 35.9, 0.58, 2.8); for (const a of [-0.8, 0.8]) B.box(M.brownRail, 0.06, 0.42, 0.36, 35.9 + a, 0.36, 2.8);
+    const pots = makeBatch(), plant = kitPart(root, 'SITE_PottedPlant', pots,
+      { Pot: M.concreteLight, Leaf: M.foliage, Soil: M.brownRail }, M.concreteLight);
     const pot = (u, v, k = 1) => {
+      if (plant) return plant(u, .10, v, v * 1.7, k);
+
       B.put(M.concreteLight, new THREE.CylinderGeometry(0.24 * k, 0.17 * k, 0.4 * k, 9), B.at(u, 0.1 + 0.2 * k, v));
       for (let i = 0; i < 4; i++) B.put(i % 2 ? M.foliage : leafRed, new THREE.DodecahedronGeometry(0.2 * k, 0), B.at(u + Math.cos(i * 1.7) * 0.14, 0.62 * k + (i % 3) * 0.1, v + Math.sin(i * 1.7) * 0.14, i, i * 2));
     };
     const leafRed = std({ color: 0xa8583a, roughness: 0.9 });
     for (const [u, v, k] of [[P1 + 0.75, 3.7, 1.1], [P1 + 0.8, 4.4, 1], [P1 + 0.7, -3.3, 1.1], [P1 + 0.2, -4.4, 1.2], [P1 - 0.9, -4.5, 1], [E1 + 0.75, -5.2, 0.9], [E1 + 0.75, -7.6, 0.8], [E1 + 0.75, 5.4, 0.9]]) pot(u, v, k);
+    if (plant) {
+      const group = new THREE.Group();
+      group.name = 'PI_PottedPlants';
+      pots.flush(group, KEY);
+      for (const mesh of group.children) mesh.userData.things = true;
+      g.add(group);
+    }
     for (const e of [-1, 1]) railing(face(P1 + 1.1, e * 1.5, 0), 1.3, 0.12, 0, 0);
     addGlowPool(g, 38, 0, 6.5, M, F_PORCH + 0.03);
     addNightLight(g, 38.4, 3.0, 0, 20, 30, 0xffd49a);
@@ -390,9 +421,14 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
 
   // ================= paving, motorcycle shed =================
   const edge = (v) => (81.95 - O.x + O.s * v) / O.c;                               // road kerb
-  ground(paver, [[E1, -9.5], [E1, 21.9], [47, 21.9], [edge(10), 10], [edge(-9.5), -9.5]], 0.105, 2.4);
-  ground(paver, rect(PU + 5, E1, AW, 21.9), 0.105, 2.4);
-  ground(paver, rect(SHED.u0 - 0.6, SHED.u1 + 0.6, 21.9, SHED.v1 + 0.2), 0.105, 2.4);
+  // Photo 18: staggered pavers run diagonally beside the hall.
+  const brickGround = (points) => ground(paver, points, .105, 3.2, Math.PI / 4);
+  brickGround([[E1, -9.5], [E1, 21.9], [47, 21.9], [edge(10), 10], [edge(-9.5), -9.5]]);
+  brickGround(rect(PU + 5, E1, AW, 21.9));
+  brickGround(rect(SHED.u0 - 0.6, SHED.u1 + 0.6, 21.9, SHED.v1 + 0.2));
+  // Photo 18: covered channel beside the lakeside washing area. Ends are estimated.
+  const grate = kitPart(root, 'SITE_Drain', B, { Grate: M.steelDark, Channel: M.concreteDark }, M.steelDark);
+  if (grate) for (let i = 0; i < 12; i++) grate(PU + 6 + i, .111, HW + 1.2);
   {
     const { u0, u1, v0, v1 } = SHED, vm = (v0 + v1) / 2, n = 7, e = 2.55, r = 3.05;
     for (let i = 0; i <= n; i++) {
@@ -427,7 +463,7 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
 
 // Steel canopy from the covered walkway over the road to the porch fascia (runs east-west, see the satellite picture)
 function buildBridgeCanopy(root, M, makeBatch, addWalkLamp) {
-  const B = makeBatch(), z = 105.75, x0 = 71.6, x1 = 91.2, e = 4.95, r = 5.8, hw = 1.75, n = 8, a = Math.atan2(r - e, hw), sl = Math.hypot(hw, r - e) + 0.25;
+  const B = makeBatch(), z = 105.75, x0 = 72.6, x1 = 91.2, e = 5.68, r = 5.91, hw = 1.75, n = 8, a = Math.atan2(r - e, hw), sl = Math.hypot(hw, r - e) + 0.25;
   for (let i = 0; i <= n; i++) {
     const x = x0 + 0.1 + (i / n) * (x1 - x0 - 0.2);
     B.bar(M.steelDark, [x, e, z - hw], [x, e, z + hw], 0.07); B.bar(M.steelDark, [x, e, z], [x, r, z], 0.05);
@@ -436,10 +472,25 @@ function buildBridgeCanopy(root, M, makeBatch, addWalkLamp) {
   for (const s of [-1, 0, 1]) B.bar(M.steelDark, [x0, s ? e : r, z + s * hw], [x1, s ? e : r, z + s * hw], 0.1);
   for (const x of [82.0, 88.95]) for (const s of [-1, 1]) B.rod(M.walkPost, [x, 0, z + s * (hw - 0.1)], [x, e, z + s * (hw - 0.1)], 0.075, 8);
   for (const s of [-1, 1]) { B.box(M.brightRedRoof, x1 - x0, 0.05, sl, (x0 + x1) / 2, (e + r) / 2 + 0.07, z + s * hw / 2 * 1.06, s * a); B.box(M.walkUnder, x1 - x0 - 0.1, 0.03, sl - 0.06, (x0 + x1) / 2, (e + r) / 2 + 0.02, z + s * hw / 2 * 1.06, s * a); }
-  for (const x of [75, 80, 85.5]) B.box(M.lampTube, 1.2, 0.07, 0.16, x, e - 0.05, z);
+  const lamps = [1, 3, 6].map(i => x0 + .1 + i / n * (x1 - x0 - .2));
+  for (const x of lamps) B.box(M.lampTube, 1.2, 0.07, 0.16, x, e - 0.062, z);
   const g = new THREE.Group();
-  g.name = 'V16_PI_BridgeCanopy'; for (const x of [75, 80, 85.5]) addWalkLamp(g, x, e - 0.09, z);
+  g.name = 'V16_PI_BridgeCanopy'; for (const x of lamps) addWalkLamp(g, x, e - 0.09, z);
   B.flush(g, '', [M.walkUnder]);
+  // Photo 16. The porch fascia is at u = 40.6 + 1.2. Trim the west
+  // ends and first truss to that oblique face, above the 4.77 m sign.
+  // Leave the eastern connection and all later trusses square to the road.
+  for (const mesh of g.children) {
+    if (!mesh.isMesh || ![M.brightRedRoof, M.walkUnder, M.steelDark].includes(mesh.material)) continue;
+    const geo = mesh.geometry, pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const offset = pos.getX(i) - x0;
+      if (offset > .2) continue;
+      const faceX = O.x + (41.8 - O.s * (pos.getZ(i) - O.z)) / O.c;
+      pos.setX(i, faceX + .006 + offset);
+    }
+    geo.computeVertexNormals();
+  }
   root.add(g);
 }
 
@@ -489,15 +540,6 @@ function textures(make) {
     g.fillStyle = '#b77f4f'; g.beginPath(); g.moveTo(w / 2, 92); g.lineTo(w - 150, h / 2); g.lineTo(w / 2, h - 92); g.lineTo(150, h / 2); g.fill();
     g.strokeStyle = '#8f8574'; g.lineWidth = 1.5; for (let i = 0; i <= 20; i++) { g.beginPath(); g.moveTo(i * w / 20, 0); g.lineTo(i * w / 20, h); g.stroke(); } for (let i = 0; i <= 14; i++) { g.beginPath(); g.moveTo(0, i * h / 14); g.lineTo(w, i * h / 14); g.stroke(); }
   });
-  out.paver = wrap(make(512, 512, (g, w, h) => {
-    const r = rnd(11), n = 24, c = w / n;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const d = Math.abs(((i + 0.5) % 24) - 12) + Math.abs(((j + 0.5) % 24) - 12), red = Math.abs(d - 10) < 1.4 || Math.abs(d - 3) < 1.1, k = r() * 16;
-      g.fillStyle = red ? `rgb(${122 + k},${88 + k * 0.7},${74 + k * 0.6})` : `rgb(${98 + k},${91 + k},${83 + k})`; g.fillRect(i * c, j * c, c, c);
-    }
-    grid(g, w, h, n, '#4c4a42', 2);
-    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(74,92,48,${r() * 0.35})`; g.fillRect(r() * w, Math.floor(r() * n) * c - 1, 5 + r() * 18, 3); }
-  }));
   // louvred head over three awning panes
   const win = (g, w, h, back, slat, bar, glass) => {
     g.fillStyle = back; g.fillRect(0, 0, w, h); g.fillStyle = slat; for (let y = 4; y < h * 0.6; y += 11) g.fillRect(0, y, w, 7);

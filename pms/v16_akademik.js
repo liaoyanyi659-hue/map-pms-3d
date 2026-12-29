@@ -69,13 +69,13 @@ export function buildAkademik(root, M, patch, K, H) {
   const g = new THREE.Group();
   g.name = 'V16_CafeAkademik';
   g.position.set(MID.x, 0, MID.z);
-  const kit = makeCafeKit(patch, K, true);
+  const kit = makeCafeKit(patch, K, true, root);
   const B = polarBatch(makeBatch());
   const hall = root.userData.v16Hep?.getObjectByName('CAFE_Hall');
   if (hall) {
     kit.pillarMat.color.set(0xc79a84); kit.pillarMat.emissive.set(0xc79a84); kit.floorMat.userData.v16Lit = 0.22; kit.ceilMat.userData.v16Lit = 0.46; kit.wallMat.userData.v16Lit = 0.32;
     placeHall(B, hall, M, kit);
-    fitHall(B, M, kit, H.makeCanvasTex);
+    fitHall(B, M, kit, H.makeCanvasTex, H.makeCeilingTroffer(root, B, M));
   } else {
     buildShell(B, M, kit);
     buildStalls(B, M, kit, H.makeCanvasTex);
@@ -181,7 +181,7 @@ function placeHall(B, hall, M, kit) {
 
 // Stall fronts, fans, lamps and tables. Order of the fronts from the video and an older photo; the boards of the east stalls
 // cannot be read there and stay blank. Widths, number of tables and lamps are estimates.
-function fitHall(B, M, kit, makeCanvasTex) {
+function fitHall(B, M, kit, makeCanvasTex, fixture) {
   const { room, shutter, door, tx, unit, redTop, blueTop } = kit, PX = 80, cream = '#e2cda6';
   const board = (c, x, y, w, label) => {
     c.fillStyle = '#d9a91f'; c.fillRect(x, y, w, 44);
@@ -216,10 +216,24 @@ function fitHall(B, M, kit, makeCanvasTex) {
   rowOf(290.65, 299.3, [doors, hatches('PENGAKAP KELANA'), single, hatches('PISPA', 'KAFE'), shop]);
   rowOf(303.5, 319.35, [wall(1.6), hatches('', ''), single, wall(1.2), kitchen, wall(2.2), hatches(null, null), wall(2.6), doors, wall(1.4)]);
 
-  LINES.forEach((a, i) => DEPTHS.forEach((r, j) => kit.fans(B, ...xz(a, r), [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]].slice(0, (i * 4 + j) % 4 === 2 ? 3 : 4), B.turn(a))));
+  LINES.forEach((a, i) => DEPTHS.forEach((r, j) => {
+    // CAFE_Dark measured in the pillar frame. The two cabinets face
+    // the passage at 301.4 degrees, between lines 298.9 and 303.9.
+    const occupied = j === 1 ? (i === 1 ? 1 : i === 2 ? -1 : 0) : 0;
+    const faces = [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]];
+    if (j === 2) faces.pop();
+    kit.fans(B, ...xz(a, r), faces.filter(([x]) => !occupied || x !== occupied), B.turn(a));
+  }));
   for (let a = 291.6; a < 319.4; a += 2.45) for (const r of [90.5, 97.2, 104.8, 112.4, 119.2]) {
     if (r < inner(a) + 5) continue;
-    B.pbox(M.lampTube, a, r, 1.2, 0.05, 0.4, ceiling(a, r) - 0.03, Math.atan(RISE / (R1 - ridge(a))) * (r < ridge(a) ? 1 : -1));
+    const [x, z] = xz(a, r);
+    // The fixture extends 0.59 m, pillars have 0.275 m half-width.
+    if (LINES.some(p => DEPTHS.some(q => {
+      const [u, v] = xz(p, q);
+      return Math.hypot(x - u, z - v) < 1.1;
+    }))) continue;
+    const pitch = Math.atan(RISE / (R1 - ridge(a))) * (r < ridge(a) ? 1 : -1);
+    fixture(x, ceiling(a, r), z, pitch, 0, true, B.turn(a));
   }
   // red tables in front of the stalls, some at the two ends; the middle of the hall is empty
   const free = (a, r) => LINES.every((p) => DEPTHS.every((q) => { const [x, z] = xz(a, r), [u, v] = xz(p, q); return Math.hypot(x - u, z - v) > 1.75; }));

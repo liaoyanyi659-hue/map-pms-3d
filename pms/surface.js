@@ -15,9 +15,9 @@ for (const kind of maps.keys()) {
 // v16 close-up surfaces for everything that used to be one flat colour. Each picture packs R,G = bump, B = tone.
 // [file, metres per tile, tone, bump, weathering]
 export const SURF = {
-  plaster: ['surf_plaster', 2.3, .145, .69, .55], render: ['surf_plaster', 2.3, .15, .78, .35],
-  facade: ['surf_plaster', 2.3, .16, .74, 0], hostel: ['surf_plaster', 2.3, .13, .6, .2],
-  concrete: ['surf_concrete', 2.6, .30, .6, .8], screed: ['surf_floor', 2.2, .30, .9, 0], paint: ['surf_plaster', 2.3, .08, .4, .2], tiles: ['surf_floor', 2.9, .12, .12, 0],
+  plaster: ['surf_plaster', 1.75, .19, .72, .58], render: ['surf_plaster', 2.1, .18, .74, .36],
+  facade: ['surf_plaster', 1.9, .20, .76, 0], hostel: ['surf_plaster', 2.1, .17, .65, .22],
+  concrete: ['surf_concrete', 2.35, .35, .75, .8], screed: ['surf_floor', 2.2, .28, .76, 0], paint: ['surf_plaster', 1.8, .09, .4, .2], tiles: ['surf_floor', 2.9, .095, .09, 0],
   metal: ['surf_metal', 1.5, .10, .35, 0], worn: ['surf_metal', 1.1, .22, .5, .4], sheet: ['surf_metal', 2.9, .17, .25, 0], aggregate: ['surf_aggregate', 1.15, .34, .5, 0],
 };
 const packs = new Map();

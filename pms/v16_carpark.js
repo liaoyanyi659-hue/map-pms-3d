@@ -53,8 +53,11 @@ export function kitPart(root, name, B, mats, other) {
     for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, n));
     list.push([mats[o.material.name.replace(/^[A-Z]+_/, '')] || other, geo]);
   });
-  return (x, y, z, ry = 0, sc = 1, sy = sc) => {
-    const m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(sc, sy, sc)).setPosition(x, y, z);
+  return (x, y, z, ry = 0, sc = 1, sy = sc, rx = 0, rz = 0, yaw = 0) => {
+    const m = new THREE.Matrix4().makeRotationY(ry);
+    if (rx || rz) m.premultiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz, 'YXZ')));
+    if (yaw) m.premultiply(new THREE.Matrix4().makeRotationY(yaw));
+    m.scale(new THREE.Vector3(sc, sy, sc)).setPosition(x, y, z);
     for (const [mat, geo] of list) B.put(mat, geo.clone(), m);
   };
 }
@@ -242,8 +245,10 @@ const LAKE_TAIL_PATH = [[54.5, 133.9], [59.5, 135.6], [65.5, 137.8], [71.5, 140.
 // Car park southeast of Pusat Islam, between its front apron, the east road and the lakeside path (bay layout estimated)
 const PI_KERB_X = (z) => 83.46 - 0.02552 * (z - 113.97);
 const PI_SE_LOT = [[55.4, 121.8], [69.5, 117.2], [PI_KERB_X(117.2), 117.2], [PI_KERB_X(141.2), 141.2], [76.2, 139.2], [55.4, 130.3]];
-const PI_WAKAF = [39.4, 123.5, 2.0];                                             // real lakeside wakaf beside Pusat Islam motorcycle shed (photos)
+// Allow 0.24 m between the new octagonal eave and the motorcycle shed.
+const PI_WAKAF = [39.21, 123.91, 2.0];                                             // real lakeside wakaf beside Pusat Islam motorcycle shed (photos)
 
+export const WAKAF_SITES = [...HUTS, PI_WAKAF];
 export function placeGardenProps(S, buf) {
   const info = S.instances.TREE_Broadleaf, at = (i) => info.offset + i * S.stride, far = (x, z, list, d) => list.every((p) => Math.hypot(p[0] - x, p[1] - z) > d);
   const move = [], stay = [];
@@ -614,7 +619,10 @@ export function buildGarden(root, M, patch, K, { makeBatch, addParkedCar, addGlo
   for (const s of [-0.85, 0.85]) B.box(M.lampTube, 0.42, 0.08, 0.18, 75.8 + s, 6.12, 139.6);
   addGlowPool(g, 74, 131, 14, M, 0.18, [75.8, 6.1, 139.6]);
 
-  for (const [x, z, r] of [...HUTS, PI_WAKAF]) addWakafGazebo(g, x, -z, M, r, r > 2.2 ? 2.55 : 2.35);
+  for (const [x, z, r] of WAKAF_SITES) {
+    if (root.userData.useWakafKit) addGlowPool(g, x, z, r * 2.2, M, .28);
+    else addWakafGazebo(g, x, -z, M, r, r > 2.2 ? 2.55 : 2.35);
+  }
   B.flush(g, '', [M.asphalt, M.canvas, M.paint, M.lampTube, M.concreteLight, M.steelDark, paving, soil]);
   root.add(g);
 }

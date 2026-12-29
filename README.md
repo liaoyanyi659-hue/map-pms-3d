@@ -1,4 +1,4 @@
-# PMS 3D Campus Map V30 (Unofficial) · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V37 (Unofficial) · 莫占沙理工学院 3D 校园地图
 
 An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
 
@@ -8,6 +8,65 @@ An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysi
 ---
 
 ## Features · 核心功能
+
+### V37 · 校园设施与手机显示优化
+
+- **伊斯兰中心**　按照片 16、17 调整雨棚西端与斜墙的接缝，抬高檐口，露出双语招牌。天井两台壁扇复用 Blender 的 SITE_WallFan。照片 18 所示净身区保留原有水池、水龙头和排水沟，加上净身座凳。接缝、坡度与风扇位置为估计。
+- **JPH 湖畔码头**　对照照片 20，删除人字棚外石板路上方的一根悬空灯管，保留棚内三根灯管。
+- **学术区食堂**　以 CAFE_Hall 模型的两只电箱为准，通道两侧有电箱的柱面不挂壁扇。参考视频 2 的灯具形式，斜顶改用已有格栅灯，手机六片、电脑十片。灯距及风扇位置为估计。
+- **主校门**　参考照片 34、35，压低校名牌前的花丛并增强第二行文字对比。花丛高度是为步行视角估算的。
+- **校园零件**　照片 07、16、18、20、25 及原地图位置用于摆放八盆绿植、净身座凳、码头椅子与桶、主食堂饮料机和入口草坪立体 WE ♥ PMS。长椅、垃圾桶和原有两处凉亭改用 Blender 模型。净身区附近的凉亭向湖侧微移约 0.45 米，避开车棚屋檐。零件尺寸与位置均为估计。远处的长椅和垃圾桶使用简模，伊斯兰中心门口的盆栽只在近处显示。
+- **模型来源**　零件包使用 Poly Haven 的 CC0 模型 potted_plant_02、SchoolChair_01、Barrel_01、modular_street_seating，经 Blender 减面、换材质。其余新增零件由 Blender 制作。净身座凳约 1.48 × 0.53 × 0.46 米，饮料机约 1.20 × 0.84 × 1.88 米，均为模型估算尺寸。
+- **手机与回退**　远景长椅和垃圾桶分别使用 84 和 60 个三角面。凉亭夜间亮起暖色灯。用 `?hep=old` 可检查没有加载场地零件时的旧版显示。
+
+### V36 · JP、JTMK 和宿舍
+
+On phones, the overhead view draws opaque roofs before the ground and batches distant parked cars above 125 m when every cell uses the far model. Metal roofing uses the phone's existing noise texture, so the pattern of weathering differs slightly. Walking retains the original draw order. Model files, route data and pixel density are unchanged from the first V36 preview.
+
+- **JP 内院**　参考 12 月 26 日视频 02:45–02:54、03:55，细化墙脚旧漆、踏步前缘和圆管扶手。扶手尺寸和磨损位置为估算。
+- **JTMK**　参考 00:49–00:58 和现有蓝楼梯模型，细化墙脚、水泥踏步、圆平台栏杆和平台外侧雨痕。雨痕分布和栏杆尺寸为估算。
+- **宿舍**　照片 14、28、29 可见粉色墙脚、白分层线及外侧楼梯开口。细化墙脚旧漆和现有楼梯的踏步边缘。照片没有拍清里面，扶手形状、尺寸和踏步磨损为估算。十栋共用一套低面数扶手，手机只在靠近时显示。
+
+### V35 · 弧顶走廊材质
+
+- **Cafe Koi 旁弧顶走廊**　参考照片 38、43。屋顶底面的波纹顺着拱面连续排列，近看可见固定件；钢件锈色斑驳，入口路沿加了磨损白漆和近地积灰，水泥地补了细接缝。锈斑、固定件及接缝的具体位置和大小是估算。细节随距离和屏幕大小淡出，沿用原有模型与贴图。
+
+### V34 · 灯具和路沿排水口
+
+- **主食堂和 Bizz Mall 包裹中心**　按照片 02、08、45 做出嵌入吊顶的格栅灯。薄边框、反光槽、双排灯管和格栅贴合原来的平顶或斜顶；入夜继续使用现有照明。手机用格栅较少的模型。灯具的尺寸、位置及哪些灯会同时亮是估算。
+- **Cafe Koi 旁走廊接宿舍道路**　按照片 38 把入口路沿的深色平块改成弧形排水口，开口向路面，后面能看见一小段暗槽。开口尺寸、位置和深度为估算。
+
+**English** · Recessed louvred lights follow photos of the main cafeteria and Bizz Mall parcel hall. The kerb at the covered-walk entrance by Cafe Koi has a recessed arched drain opening. Fitting dimensions, positions and lighting are estimates.
+
+**Bahasa Melayu** · Lampu berjeriji di ruang makan utama dan ruang bungkusan Bizz Mall mengikut foto tapak. Bukaan longkang melengkung pada bebendul di pintu masuk laluan berbumbung berhampiran Cafe Koi mempunyai ceruk. Ukuran, kedudukan dan pencahayaan ialah anggaran.
+
+### V33 · 地面材质
+
+- **有盖走廊和教学楼**　照现场照片 39 和 12 月 26 日步行视频细化旧水泥。浅色磨痕、深色潮印和局部低角度反光有不同的分布，细裂纹远看会淡出。
+- **食堂、Bizz Mall 和伊斯兰中心**　保留原有地砖排法，调整砖缝、釉面光泽和走动区域的磨痕。伊斯兰中心湖侧按照片 18 改成斜向错缝铺砖，保留红色菱形，沟盖沿用 V32 的 Blender 模型。
+- 地面颜色、砖缝宽度和磨痕位置为视觉估算。使用已有贴图和模型。
+
+**English** · Worn concrete, glazed floor tiles and diagonal interlocking pavers have distinct grout, roughness and wear. The finishes follow site photos and walk-through footage. Exact marks, joint widths and colours are estimates.
+
+**Bahasa Melayu** · Simen lama, jubin berkilat dan blok turapan serong mempunyai sambungan, kekasaran dan kesan haus yang berbeza. Kemasan berpandukan foto dan video tapak. Kesan, lebar sambungan dan warna ialah anggaran.
+
+### V32 · 全校材质与实拍零件
+
+- **共用材质**　依据宿舍、教学区、校门和体育区的近照，细化粉刷墙、水泥、沥青、金属屋面和玻璃。墙脚湿印更集中，补过的路面和磨出的粗石反光不同，金属屋面不同位置有不同的哑光程度，玻璃上能看出天空与地面的亮暗。颜色和痕迹是视觉估算，沿用已有贴图。
+- **Blender 零件**　体育馆入口、伊斯兰中心和校园原有的空调外机换成有圆形进风口、格栅和底脚的模型，依据体育馆照片 21。空调远景用同尺寸的简化模型。食堂和包裹中心的壁扇增加立体铁罩和扇叶，依据照片 45；其他食堂位置沿用原布局。伊斯兰中心湖侧铺砖旁的长排水沟加钢盖，依据照片 18。尺寸、长度、端点和没有特写的机型都是估算。
+
+**English** · Shared finishes give painted walls, concrete, asphalt, sheet roofs and glass a more varied response to light. New Blender assets add grilles to outdoor air-conditioning units, wire guards to the food hall and parcel hall fans, and steel grates to the lakeside drain at Pusat Islam. The effects follow campus photos. Fitting dimensions, locations and material wear are estimates.
+
+**Bahasa Melayu** · Kemasan dinding bercat, konkrit, asfalt, bumbung logam dan kaca kini mempunyai pantulan cahaya yang lebih pelbagai. Model Blender menambah jeriji pada unit penyaman udara, sangkar kipas di ruang makan dan ruang bungkusan, serta penutup longkang di tepi tasik Pusat Islam. Ukuran, kedudukan dan kesan haus ialah anggaran.
+
+### V31 · 按实拍修正楼梯栏杆和外墙红管
+
+- **Cafe Koi、JTMK 内院**　12 月 26 日步行视频 0:53–0:56、1:57–2:05 显示底层楼梯的斜段有透空的金属栏杆，圆平台下是实心混凝土。模型把斜段的混凝土护墙换成金属扶手和竖杆，保留楼梯、圆平台和平台下的混凝土。栏杆的尺寸和间距是估算，同样样式用于相邻的 Cafe Koi 楼梯塔。
+- **Dewan Sri Muadzam**　按现场照片 38 补上朝有盖走廊的斜墙上的红管和固定件。管道的高度、长度和端点是估算。
+
+**English** · Ground-floor stair flights in the Cafe Koi and JTMK courtyards have open metal balustrades, while the curved landings retain solid concrete fascias, following the 26 December walk-through video. A red pipe on the angled wall of Dewan Sri Muadzam follows a site photo. Railing dimensions and the position and length of the pipe are estimates.
+
+**Bahasa Melayu** · Susur logam terbuka dipasang pada tangga aras bawah di halaman Cafe Koi dan JTMK, manakala pelantar melengkung mengekalkan bahagian sisi konkrit, berdasarkan video 26 Disember. Paip merah pada dinding serong Dewan Sri Muadzam mengikut foto tapak. Ukuran susur serta kedudukan dan panjang paip ialah anggaran.
 
 ### V30 · 材质和近看的细节
 
