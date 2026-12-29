@@ -411,7 +411,7 @@ function validBuffer(url,buf){
     header.getUint32(8,true)===buf.byteLength;
 }
 async function readScene(){
-  const url=DATA+'scene.json?v=28b1',href=asset(url);
+  const url=DATA+'scene.json?v=28b2',href=asset(url);
   const bytes=await window.pmsData?.take(href);
   if(bytes)try{
     const s=JSON.parse(new TextDecoder().decode(bytes));
@@ -3238,7 +3238,7 @@ const arrivalSide={
   dewan_sri:{1003:'Dewan Sri Muadzam 西侧'},
   hep:{966:'HEP 北侧',968:'HEP 东南侧',969:'HEP 西北侧'}
 };
-const passageLabels={hepBridge:'HEP 过街高棚',crossing:'有盖过街处',bend:'宿舍走廊拐角',link:'图书馆旁连廊',stairs:'蓝色楼梯',court:'草地弯道',arch:'弧顶连廊',sign:'Cyber Library 红牌',jp:'JP 内院连廊'};
+const passageLabels={hepBridge:'HEP 过街高棚',crossing:'有盖过街处',bend:'宿舍走廊拐角',link:'图书馆旁连廊',stairs:'蓝色楼梯',court:'草地弯道',open:'楼间露天路口',sign:'Cyber Library 红牌',jp:'JP 内院连廊'};
 function accessNote(id,node){
   if(S.objects[id]?.relativeSite)return tx('建筑名称和用途待确认，接入点为估算。');
   const side=arrivalSide[id]?.[node];
@@ -3806,8 +3806,8 @@ function walkSteps(){
     const here=trip.result.path[i], next=trip.result.path[i+1];
     const crossing=(here===457&&next===458)||(here===458&&next===457);
     const hepCrossing=(here===986&&next===968)||(here===968&&next===986);
-    if(hepCrossing || crossing || (galleryHeight(89,-62)>0 && ((here===1003 && next===1127)||(here===1127 && next===1003)))){
-      const hint=hepCrossing?tx('沿有盖走廊直行，过马路时留意来车'):crossing?tx('沿高棚过马路，留意来车'):tx(here===1003?'沿图书馆旁的拱棚上坡':'沿图书馆旁的拱棚下坡');
+    if(hepCrossing || crossing || (galleryHeight(89,-62)>0 && ((here===724 && next===716)||(here===1003 && next===1004)))){
+      const hint=hepCrossing?tx('沿有盖走廊直行，过马路时留意来车'):crossing?tx('沿高棚过马路，留意来车'):tx(here===724?'沿图书馆旁的拱棚上坡':'沿图书馆旁的拱棚下坡');
       const turn=steps.find(s=>Math.abs(s.at-trip.arc[i])<2);
       if(turn)turn.name=[turn.name,hint].filter(Boolean).join(' · ');
       else steps.push({at:trip.arc[i],symbol:'↑',title:hint});
@@ -3816,7 +3816,7 @@ function walkSteps(){
     if(!i||here===986||here===458)continue;
     const key=marks[here];
     if(!key||steps.some(s=>Math.abs(s.at-trip.arc[i])<4))continue;
-    const title={bend:'经过宿舍走廊拐角',link:'经过图书馆旁连廊',stairs:'经过蓝色楼梯',court:'沿草地旁的弧形走廊走',arch:'经过弧顶连廊',sign:'经过 Cyber Library 红牌',jp:'经过 JP 内院连廊'}[key];
+    const title={bend:'经过宿舍走廊拐角',link:'经过图书馆旁连廊',stairs:'经过蓝色楼梯',court:'沿草地旁的弧形走廊走',open:'经过楼间露天路口，这一小段没有顶棚',sign:'经过 Cyber Library 红牌',jp:'经过 JP 内院连廊'}[key];
     if(title)steps.push({at:trip.arc[i],symbol:'↑',title:tx(title)});
   }
   steps.sort((a,b)=>a.at-b.at);
@@ -5153,7 +5153,7 @@ async function main() {
   required.catch(()=>{});
   // Decode preloaded models while the planner is parsing its own data.
   const optionalModels=Promise.all([
-    oldHep?null:optional('hep','hep.glb?v=28b1'),
+    oldHep?null:optional('hep','hep.glb?v=28b2'),
     oldKamsis?null:optional('kamsis','kamsis.glb?v=20base')
   ]);
   S = await planner;

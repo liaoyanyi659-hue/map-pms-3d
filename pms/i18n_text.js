@@ -16,6 +16,8 @@ const TR = {
   "宿舍走廊拐角": ["Hostel bend","Selekoh asrama"],
   "图书馆旁连廊": ["Library walkway","Laluan perpustakaan"],
   "经过宿舍走廊拐角": ["Pass the bend at the hostel","Lalui selekoh asrama"],
+  "楼间露天路口": ["Open crossing between the blocks","Persimpangan terbuka antara blok"],
+  "经过楼间露天路口，这一小段没有顶棚": ["Cross the open space between the blocks, no roof on this short stretch","Lintasi ruang terbuka antara blok, bahagian pendek ini tidak berbumbung"],
   "经过图书馆旁连廊": ["Pass the walkway by the library","Lalui laluan di sisi perpustakaan"],
   "展开漫游地点": ["Show walking shortcuts","Tunjukkan pintasan berjalan"],
   "收起漫游地点": ["Hide walking shortcuts","Sembunyikan pintasan berjalan"],
