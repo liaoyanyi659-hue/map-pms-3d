@@ -812,6 +812,8 @@ export function createTurf({ THREE, material }) {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const px = (i + rnd(i, j, 1)) * STEP, pz = (j + rnd(i, j, 2)) * STEP, d = Math.hypot(px - x, pz - z);
       if (d > R || rnd(i, j, 3) < (d - 5) / radius * 0.75 || n >= MAX) continue;     // thinner towards the edge
+      // Open bars over the refuse-house drain leave the underlying lawn visible.
+      if (Math.abs(px - 75.75) < .81 && Math.abs(pz - 3.05) < .91) continue;
       const y = world.lawnAt(px, pz);
       if (!y || !world.lawnAt(px - 0.11, pz) || !world.lawnAt(px + 0.11, pz) || !world.lawnAt(px, pz - 0.11) || !world.lawnAt(px, pz + 0.11)) continue;
       const a = rnd(i, j, 4) * 6.283, s = 0.75 + 0.6 * rnd(i, j, 5), h = y > 0.2 ? s * 0.5 : s, c = Math.cos(a) * s, e = Math.sin(a) * s, o = n++ * 16;

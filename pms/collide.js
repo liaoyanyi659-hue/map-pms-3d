@@ -39,6 +39,20 @@ export function galleryHeight(x,z){
 
 export const BODY_R = 0.3;
 const BAND_LO = 0.65, BAND_HI = 1.75;   // below: step over it; above: walk under it
+// Blender grass39.py: absolute millimetres, 13 columns by 9 rows per bank.
+export const lawnBanks = [[2,-196.35,4.15,2.2,[68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,80,107,132,144,137,114,84,68,68,68,68,69,97,149,206,253,277,270,233,173,109,69,68,68,84,136,209,282,341,372,367,326,254,168,93,68,68,90,147,221,296,355,388,386,346,275,187,105,68,68,81,124,184,247,298,327,325,291,230,155,90,68,68,69,87,123,165,200,219,217,191,147,99,69,68,68,68,68,75,90,106,115,112,97,78,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68]],[102.7,119.5,3.65,3.05,[68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,82,112,140,153,146,119,86,68,68,68,68,69,100,159,224,276,303,295,253,186,114,70,68,68,86,145,226,309,375,410,405,358,277,180,96,68,68,93,157,240,324,391,428,425,381,301,201,110,68,68,82,131,199,270,327,359,357,319,250,166,93,68,68,69,90,130,177,216,238,235,206,157,103,69,68,68,68,68,76,93,111,120,117,101,80,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68]],[132,-37.6,5.5,2.25,[68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,84,120,154,170,161,129,89,68,68,68,68,69,107,177,254,317,349,339,289,209,123,70,68,68,89,160,257,356,435,476,470,415,318,202,102,68,68,98,174,274,374,454,498,495,442,346,227,118,68,68,85,143,224,309,378,416,413,368,285,185,98,68,68,69,94,142,198,245,271,268,233,174,110,69,68,68,68,68,77,98,119,131,126,107,82,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68,68]]];
+export function bankHeight(x,z) {
+  for (const [cx,cz,w,h,y] of lawnBanks) {
+    if (Math.abs(x-cx)>=w || Math.abs(z-cz)>=h) continue;
+    const u=6+6*(x-cx)/w, v=4+4*(z-cz)/h;
+    const i=Math.min(11,Math.floor(u)), j=Math.min(7,Math.floor(v)), k=j*13+i, a=u-i, b=v-j;
+    // Interpolate on the same diagonal as the rendered triangles.
+    const mm=a+b<=1 ? y[k]*(1-a-b)+a*y[k+1]+b*y[k+13]
+                     : y[k+14]*(a+b-1)+(1-a)*y[k+13]+(1-b)*y[k+1];
+    return Math.max(0,mm*.001-.08);
+  }
+  return 0;
+}
 const FLOOR_MAX = 0.65;
 const GRID = 0.3;                       // floor / water / reachability grid (must stay below 2 * BODY_R)
 const HASH = 1;                         // obstacle lookup cell
@@ -453,12 +467,12 @@ export function* createWalkWorld({ THREE, root, cells = [], bounds, seeds = [] }
     const nx = minX + (n % gw + 0.5) * GRID, nz = minZ + (Math.floor(n / gw) + 0.5) * GRID;
     return { x: nx, z: nz, moved: Math.hypot(nx - x, nz - z) };
   }
-  const floorAt = (x, z) => { const c = cellOf(x, z); return c < 0 ? 0 : floor[c] / 255 * FLOOR_MAX + galleryHeight(x,z); };
+  const floorAt = (x, z) => { const c = cellOf(x, z); return c < 0 ? 0 : (floor[c] === LAWN ? .08 + bankHeight(x,z) : floor[c] / 255 * FLOOR_MAX) + galleryHeight(x,z); };
   const isWater = (x, z) => { const c = cellOf(x, z); return c >= 0 && (wet[c >> 3] >> (c & 7) & 1) === 1; };
   // height of the grass here, 0 = none: the campus lawn, or the field inside the running track, which lies higher
   const lawnAt = (x, z) => {
     const c = cellOf(x, z); if (c < 0 || state[c] !== 2) return 0;
-    if (floor[c] === LAWN) return 0.08 + galleryHeight(x,z);
+    if (floor[c] === LAWN) return 0.08 + galleryHeight(x,z) + bankHeight(x,z);
     const y = floor[c] / 255 * FLOOR_MAX; return Math.abs(y - 0.28) < 0.01 && Math.hypot(x + 155.8, Math.max(Math.abs(z - 225.1) - 42, 0)) < 36.6 ? 0.28 : 0;
   };
   const reachable = (x, z) => { const c = cellOf(x, z); return c >= 0 && state[c] === 2; };

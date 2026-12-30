@@ -4,7 +4,7 @@
 // Layout and roof shapes are read off the satellite picture; floor counts are estimates (from the length of the shadows).
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
-import { kerbLine } from 'pms/v16_carpark.js';
+import { kerbLine, kitPart } from 'pms/v16_carpark.js';
 
 const RAD = Math.PI / 180, EAVE = 0.85, B = 'BLD_Building_';
 export const frame = (cx, cz, t) => {
@@ -171,7 +171,8 @@ export const airUnit = (kit, F, u, v, y, du, dv) => {
 function buildBlock(kit, b) {
   const { M } = kit, F = frame(...b.at), h = FL * SH, y = h + 0.1, bars = b.split ? 0 : 1;
   // outline of the joined wings, walls stand 0.85 m inside the roof edge
-  const east = [[5.2, -10.1], [15.3, -10.1], [15.3, -14.8], [26, -14.8], [26, 14.8], [15.3, 14.8], [15.3, 10.1], [5.2, 10.1]];
+  const eastEnd = b.k === '43' ? 24.6 : 26, depth = b.k === '43' ? 13.65 : 14.8;
+  const east = [[5.2, -10.1], [15.3, -10.1], [15.3, -depth], [eastEnd, -depth], [eastEnd, depth], [15.3, depth], [15.3, 10.1], [5.2, 10.1]];
   const north = bars ? [[-20.9, -13.9], [-20.9, -43.7], [-11.8, -43.7], [-11.8, -38.7], [-5.2, -38.7], [-5.2, -43.4]] : [[-10.8, -19.1], [-10.8, -38.4], [-5.2, -38.4], [-5.2, -43.4]];
   const mid = bars ? [[-5.2, -18.5], [-11.8, -18.5], [-11.8, -13.9]] : [[-5.2, -19.1]];
   const line = [...mid, ...north, [5.2, -43.4], ...east];                        // the other half is the mirror image
@@ -179,8 +180,8 @@ function buildBlock(kit, b) {
   walls(kit, F, full, FL, SH, 'win', 0.05);
 
   hip(kit, F, [-6.05, 6.05, -44.25, 44.25], y, 'v', { gab0: 1.2, gab1: 1.2 });
-  hip(kit, F, [-6, 25.4, -10.95, 10.95], y, 'u', { rise: 4.7, i0: 6.6, i1: 4.6 });
-  hip(kit, F, [14.45, 26.85, -15.65, 15.65], y, 'v', { gab0: 1.2, gab1: 1.2 });
+  hip(kit, F, [-6, eastEnd - .6, -10.95, 10.95], y, 'u', { rise: 4.7, i0: 6.6, i1: 4.6 });
+  hip(kit, F, [14.45, eastEnd + .85, -depth - .85, depth + .85], y, 'v', { gab0: 1.2, gab1: 1.2 });
   for (const v of [-8.5, 8.5]) dormer(kit, F, -6.05, v, y);
   for (const s of [-1, 1]) {
     const V = (p, q) => (s < 0 ? [p, q] : [-q, -p]);
@@ -212,7 +213,7 @@ function buildBlock(kit, b) {
   if (!bars) for (const s of [-1, 1]) slab(kit, F, M.concrete, 7.4, 22.5, s < 0 ? -39 : 17, s < 0 ? -17 : 43);   // paved yards where the lane ends
 
   let n = b.k.charCodeAt(1);
-  for (const [u, du, list] of [[5.2, 1, [-40, -33, -26, -17, 17, 24, 31, 40]], [26, 1, [-11, -4, 4, 11]], [bars ? -20.9 : -23.45, -1, [-41, -34.5, -24, -17, 17, 24, 34.5, 41]]])
+  for (const [u, du, list] of [[5.2, 1, [-40, -33, -26, -17, 17, 24, 31, 40]], [eastEnd, 1, [-11, -4, 4, 11]], [bars ? -20.9 : -23.45, -1, [-41, -34.5, -24, -17, 17, 24, 34.5, 41]]])
     for (const v of list) for (const f of [1, 2]) { n = (n * 7 + 5) % 23; if (n % 5 > 1) airUnit(kit, F, u, v + 0.9 * (n % 3 - 1), f * SH + 0.62, du, 0); }
 }
 
@@ -499,14 +500,25 @@ function buildSouthGrounds(root, M, patch, K, { makeBatch, addParkedCar, addGlow
   B.box(M.concreteLight, 68, 0.12, 34, -56, 0.11, 505);
   B.box(courtRed, 48, 0.04, 26, -56, 0.175, 505);
   B.box(courtGreen, 40, 0.04, 20, -56, 0.195, 505);
+  const hoop = kitPart(root, 'SITE_BasketballHoop', B, {
+    Dark: M.steelDark, Metal: M.steelPost, White: M.whiteWall, Orange: std(0xd4491d, .42), Net: M.whiteWall
+  }, M.steelPost);
+  const goal = kitPart(root, 'SITE_FutsalGoal', B, { White: M.whiteWall, Dark: M.steelDark, Net: M.canvas }, M.whiteWall);
   for (const s of [-1, 1]) {
     B.put(courtBlue, new THREE.CylinderGeometry(4.2, 4.2, 0.03, 18, 1, false, s < 0 ? 0 : Math.PI, Math.PI), B.at(-56 + s * 20, 0.21, 505));
     // Basketball hoop + futsal goal at each end
     const gx = -56 + s * 20.6;
-    B.rod(M.steelPost, [gx + s * 0.8, 0.16, 505], [gx + s * 0.8, 3.3, 505], 0.06, 6);
-    B.box(M.whiteWall, 0.08, 1.05, 1.8, gx, 3.25, 505);
-    B.rod(M.whiteWall, [gx, 0.18, 503.5], [gx, 2.2, 503.5], 0.04, 6); B.rod(M.whiteWall, [gx, 0.18, 506.5], [gx, 2.2, 506.5], 0.04, 6);
-    B.rod(M.whiteWall, [gx, 2.2, 503.5], [gx, 2.2, 506.5], 0.04, 6);
+    // Court finish y=.195. Allow for the full 36 cm plinth, not just the pole.
+    // 0.99 m to the post centre leaves 0.108 m behind the 0.702 m goal.
+    const turn = -s * Math.PI / 2;
+    if (hoop) hoop(gx + s * .8, .195, 505, turn); else {
+      B.rod(M.steelPost, [gx + s * 0.8, 0.16, 505], [gx + s * 0.8, 3.3, 505], 0.06, 6);
+      B.box(M.whiteWall, 0.08, 1.05, 1.8, gx, 3.25, 505);
+    }
+    if (goal) goal(gx - s * .19, .195, 505, turn); else {
+      B.rod(M.whiteWall, [gx, 0.18, 503.5], [gx, 2.2, 503.5], 0.04, 6); B.rod(M.whiteWall, [gx, 0.18, 506.5], [gx, 2.2, 506.5], 0.04, 6);
+      B.rod(M.whiteWall, [gx, 2.2, 503.5], [gx, 2.2, 506.5], 0.04, 6);
+    }
   }
   rectLines(-56, 505, 40, 20, 0.22, 0.14);
   B.box(M.paint, 0.14, 0.02, 20, -56, 0.22, 505);

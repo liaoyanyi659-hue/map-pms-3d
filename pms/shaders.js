@@ -39,6 +39,10 @@ export const VERT_BODY = /* glsl */`
   pUv = uv; pL = transformed;
   vec4 pmsW = vec4(transformed, 1.0);
   vec3 pmsNo = objectNormal;
+  #ifdef USE_BATCHING
+    pmsW = batchingMatrix * pmsW;
+    pmsNo = mat3(batchingMatrix) * pmsNo;
+  #endif
   #ifdef USE_INSTANCING
     pmsW = instanceMatrix * pmsW;
     pmsNo = mat3(instanceMatrix) * pmsNo;
@@ -65,8 +69,13 @@ export const FRAG_DECL = /* glsl */`
 varying vec2 pUv; varying vec3 pW; varying vec3 pN; varying vec3 pL;
 uniform float uTime, uWet, uWindows, uLamp, uMist, uHazeStart, uHazeScale;
 uniform vec3 uFogCol;
+uniform vec4 uCanopySun;
 #if PMS_KIND == 14
-uniform sampler2D uBankMap;
+uniform sampler2D uBankMap, uGlow, uShade;
+uniform vec4 uShadeBox;
+float pBank = 0., pCapillary = 0.;
+#elif PMS_KIND == 5 || PMS_KIND == 19
+uniform sampler2D uGlow;
 #endif
 #if PMS_KIND == 3 || PMS_KIND == 5 || PMS_KIND == 9
 uniform sampler2D uDetail, uBump;
@@ -117,6 +126,9 @@ float pRough = -1.0;
 vec2 pDeck = vec2(1., 0.);   // v16: down-slope direction of a metal roof sheet
 float pSmooth = 0.;        // v16: 1 on glass and frames, where the wall texture stops
 #if PMS_KIND == 1
+#ifdef USE_CLEARCOAT
+float pPaneCoat = 0.;
+#endif
 float pDir = 1., pWinW = 0.; vec3 pWinN = vec3(0., 1., 0.);   // v16 windows with depth: sun that reaches this point of the recess, and the face seen there
 #endif
 float pH = 0.;
@@ -250,16 +262,33 @@ if (vMapUv.x > .869 && vMapUv.y > .5) {   // trunks and branches: scanned bark o
   vec3 strip = mix(textureLod(map, vMapUv, 4.).rgb, vec3(.17, .145, .118), .45);
   diffuseColor.rgb *= strip / max(sampledDiffuseColor.rgb, vec3(.004)) * (1. + (mix(bk.r, bk.g, palm) - .5) * 1.9);
 }
+#ifdef PMS_CANOPY
+else {
+  diffuseColor.rgb *= 1.-vCrown.x;
+  pEmit += diffuseColor.rgb * vec3(1.25,1.,.39) * vCrown.y;
+}
+#endif
 #endif`;
-export const FRAG_LEAF_DECL = `\nuniform sampler2D uBark; varying vec3 vGlow; varying float vFoot; uniform float uGlowK;\n`;
+export const FRAG_LEAF_DECL = `\n#ifdef PMS_CANOPY\nvarying vec2 vCrown;\n#endif\nuniform sampler2D uBark; varying vec3 vGlow; varying float vFoot; uniform float uGlowK;\n`;
 // cars, motorcycles and shrubs at night: the same picture of light as for the students (surface.js bakeGlow), read at every corner, because a car is
 // longer than one patch of light. uGlowK = 0 leaves a material out; a lamp's light on the ground does not reach above 4.5 m. By day nothing is read.
 // Trees and coconut palms (uGlowK = 2): vGlow is the light itself, pointing to where it comes from: the ground's light for the lowest metres and the nearest
 // lamp at its true place (surface.js bakeLamps). After the owner's night photo of the gate: only leaves a few metres from a lamp are bright, the tops stay dark
 export const VERT_GLOW_DECL = /* glsl */`
+#ifdef PMS_CANOPY
+uniform vec4 uCanopySun;
+varying vec2 vCrown;
+#endif
 varying vec3 vGlow; varying float vFoot; uniform sampler2D uGlow, uLampAt; uniform vec4 uShadeBox; uniform float uLamp, uGlowK;`;
 export const VERT_GLOW = /* glsl */`
 vGlow = vec3(0.); vFoot = 0.;
+#ifdef PMS_CANOPY
+  // Interpolate broad volumes per vertex, using the rounded crown normals.
+  float rim = clamp(dot(pL.xz,pL.xz)*.085,0.,1.);
+  float openSky = clamp(.36 + .40*pN.y + .29*rim + .055*(pL.y-5.),0.,1.);
+  float through = max(0.,dot(normalize(pW-cameraPosition),uCanopySun.xyz));
+  vCrown = uCanopySun.w * vec2(.22*(1.-openSky), through*through*through*(.22+.46*openSky));
+#endif
 if (uLamp * uGlowK > .01) {
   vec2 gq = (pW.xz - uShadeBox.xy) / uShadeBox.zw, gs = 3. / uShadeBox.zw; float g0 = texture2D(uGlow, gq).r;
   vGlow = vec3(2. * (texture2D(uGlow, gq + vec2(gs.x, 0.)).r - g0), 2. * (texture2D(uGlow, gq + vec2(0., gs.y)).r - g0), g0 * (1. - smoothstep(2., 4.5, pW.y)));
@@ -587,6 +616,9 @@ const surfaceColors = {
     float skyShare=pow(1.-clamp(dot(normalize(cameraPosition-pW),pN),0.,1.),3.);
     glass *= 1. - sill;
     panes = glass * aa;
+    #ifdef USE_CLEARCOAT
+      pPaneCoat = clamp(panes * (.45+.55*blade),0.,1.);
+    #endif
     pEmit+=uFogCol*mix(vec3(.47,.74,.98), vec3(.62,.74,.84), .55+.2*real)*glass*aa*(.045+.15*skyShare)*(1.-.6*real)*mix(1., mix(.2, 1.1, blade), n3);
     // A horizontal sky band slides on the tilted panes as the eye moves. Reuse
     // the existing view direction and louvre mask, without another scene render.
@@ -939,6 +971,7 @@ const surfaceColors = {
     vec2 bankUV=vec2(.5+pW.x/700.,.5-pW.z/1400.);
     float body=textureLod(uBankMap,bankUV,3.6).b;
     float shallows=1.-smoothstep(.39,.96,body);
+    pBank=shallows;
     vec3 deep=mix(vec3(.012,.042,.041),vec3(.039,.094,.089),patchTone);
     float shelf=4.*shallows*(1.-shallows);
     float bankShade=shallows*(.06+.1*patchTone);
@@ -1184,6 +1217,45 @@ const surfaceColors = {
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.50, .47, .42), joint);
     pRough = mix(.40 + .07*pmsH(floor(q)+9.), .82, joint);
   }
+#ifdef PMS_WOOD
+  // These pieces are all on the ground floor. Skip even derivatives above them.
+  if (cameraPosition.y < 34.) {
+    float d = distance(pW,cameraPosition);
+    vec3 dx = dFdx(pL), dy = dFdy(pL);
+    if (d < 28.) {
+      vec3 face = abs(cross(dx,dy));
+      bool top = face.y > max(face.x,face.z);
+      vec2 grain = top ? pL.xz : (face.x > face.z ? pL.zy : pL.xy);
+      vec3 pixel = abs(dx)+abs(dy);
+      float width = top ? pixel.z : pixel.y;
+      float fade = (1.-smoothstep(14.,28.,d))*(1.-smoothstep(.009,.044,width));
+      float warp = pmsN(grain*vec2(1.7,6.))-.5;
+      float t = grain.y + .016*warp;
+      float fiber = pmsN(vec2(grain.x*4.,t*110.))-.5;
+      float band = pmsN(vec2(grain.x*1.2,t*32.))-.5;
+      float tone = (.62*band + .38*fiber*(1.-smoothstep(.002,.012,width)))*fade;
+      diffuseColor.rgb *= 1.+vec3(.30,.38,.43)*tone;
+      pRough = clamp(.62-.30*tone,.48,.74);
+    }
+  }
+#endif
+#ifdef PMS_PARQUET
+  {
+    // Same 90 x 16 px, 7 px per row stagger as buildInterior's existing 512 px map.
+    vec2 pixel = fract(pUv)*512.;
+    float y = floor((512.-pixel.y)/16.);
+    float x = floor((pixel.x+mod(y*16.*7.,90.))/90.);
+    float board = (pmsH(vec2(x,y))-.5)*(1.-smoothstep(.008,.035,fwidth(pUv.y)));
+    pRough = .30+.085*board;
+    float rim = 1.-clamp(dot(normalize(cameraPosition-pW),pN),0.,1.);
+    pEmit += mix(uFogCol*vec3(.99,.84,.68),vec3(.16,.115,.07),uLamp)
+#ifdef USE_CLEARCOAT
+           * (.061-.028*board)*rim*rim;
+#else
+           * (.108-.048*board)*rim*rim;
+#endif
+  }
+#endif
 #ifdef PMS_TILE_MAP
   {
     vec2 tile = pUv * float(PMS_TILE_MAP);
@@ -1192,11 +1264,16 @@ const surfaceColors = {
     float nearTile = 1. - smoothstep(.12, .58, max(footprint.x, footprint.y));
     float polish = .52;
     if (nearTile > .01) {
-      polish = mix(.52, pmsN(pW.xz * 1.37 + 13.), nearTile);
+      // Per-tile scatter fades before individual tiles become subpixel.
+      polish = mix(.52, .38*pmsH(floor(tile)+7.) + .62*pmsN(pW.xz*1.37+13.), nearTile);
       diffuseColor.rgb *= 1. + (.52 - polish) * .105;
     }
-    pRough = mix(mix(.53, .34, polish), .81, joint);
-    if (pN.y > .8) pEmit += pmsSheen((.17 + .27 * polish) * (1. - joint), pN);
+    pRough = mix(mix(.49, .265, polish), .86, joint);
+    if (pN.y > .8) {
+      float grazing = 1.-clamp(dot(normalize(cameraPosition-pW), pN),0.,1.);
+      vec3 glaze = mix(uFogCol*vec3(.98,.96,.93),vec3(.15,.123,.09),uLamp);
+      pEmit += glaze * ((.082+.136*polish)*grazing*grazing*(1.-joint));
+    }
   }
 #endif
   // Local porch lighting reuses the sampled albedo, including grout and vertex colours.
@@ -1527,10 +1604,17 @@ const COLOR_FINISH = /* glsl */`
   vec2 suv = vec2(dot(pW, sT), dot(pW, sB)) / uSP.x;
   // Preserve the same fades, skip texture work once the detail is invisible.
   // Derivatives must be computed outside the distance branches on tile GPUs.
+  #ifdef PMS_BRUSHED
+  // Stretch the existing metal grain along the horizontal tangent.
+  suv *= vec2(.42,3.7);
+  sNear = 1.-smoothstep(12.,28.,pd);
+  #endif
   vec2 sx=dFdx(suv),sy=dFdy(suv);
   if(sNear>0.) sPk=textureGrad(uSurf,suv,sx,sy).rgb;
   float big=0.;
+  #ifndef PMS_BRUSHED
   if(pd<320.) big=textureGrad(uSurf,suv.yx*.23+.37,sx.yx*.23,sy.yx*.23).b-.5;
+  #endif
   float broad = big * (1. - smoothstep(90., 320., pd));
   float tone = (sPk.b - .5) * 2. * sNear + broad * 1.6;
   diffuseColor.rgb *= 1. + clamp(tone * uSP.y, -.45, .35) * (1. - pSmooth);
@@ -1564,6 +1648,25 @@ const COLOR_FINISH = /* glsl */`
 #ifdef PMS_SHADE
   pOcclusion = pmsShade();
   #if PMS_KIND == 0
+    #ifdef PMS_BASE_SHADE
+    // Ground-floor plinths and furniture. Measure above the local slab,
+    // leaving glazed horizontal faces alone. The roof mask excludes open yards.
+    if (pW.y < .90 && abs(pN.y)<.86 && pShelter>.01) {
+      float base = .15;
+      if ((abs(pW.x-122.6)<25. && abs(pW.z-89.3)<21.) ||
+          (pW.x>110. && pW.x<191. && pW.z< -217. && pW.z> -286.)) base=.28;
+      else if (abs(pW.x-87.2)<20. && abs(pW.z+274.)<38.) base=.42;
+      else if (abs(pW.x-33.6)<38. && abs(pW.z-87.7)<36.) {
+        float u=dot(pW.xz-vec2(33.586,87.707),vec2(.90995,.41471));
+        float v=dot(pW.xz-vec2(33.586,87.707),vec2(-.41471,.90995));
+        // The raised prayer hall is 22 cm above the court.
+        base=(u>=-34.5 && u<2.5 && abs(v)<18.5) ? .62 : (u>34. ? .16 : .40);
+      }
+      float contact = pShelter * (1.-smoothstep(.0,.28,max(0.,pW.y-base)));
+      diffuseColor.rgb *= 1.-.22*contact;
+      pOcclusion += (1.-pOcclusion)*.26*contact;
+    }
+    #endif
     // Open-sided JP corridors get daylight reflected off the opposite wall.
     if (uLit > 2.5 || (uLit > .5 && uLit < 1.5 && pmsCourt(pW.xz) > .5)) pOcclusion *= .64 + .21*uLamp;
     #if defined(PMS_COURT)
@@ -1589,8 +1692,17 @@ const COLOR_FINISH = /* glsl */`
         pEmit+=uFogCol*((ring*.19+inner*.09*(1.-age))*dropFade*pPud);
         pRough=mix(pRough<0. ? .5:pRough,.13,dropFade*pPud);
       }
-      float skim = 1. - clamp(dot(pN,normalize(cameraPosition-pW)),0.,1.);
-      pEmit += uFogCol*vec3(.75,.87,.94)*pPud*(.059+.44*skim*skim);
+      vec3 eye = normalize(cameraPosition-pW);
+      float skim = 1.-clamp(dot(pN,eye),0.,1.);
+      pEmit += uFogCol*vec3(.79,.88,.94)*pPud*(.064+.53*skim*skim);
+      // Sample the existing warm pools along the reflected sight line.
+      // Clamp the reach to keep highlights local to a lamp on wet ground.
+      if (uLamp>.01 && skim>.08) {
+        vec2 q = (pW.xz-uShadeBox.xy)/uShadeBox.zw;
+        vec2 stepUV = eye.xz*(4.6*skim)/uShadeBox.zw;
+        float glow = .58*texture2D(uGlow,q-stepUV).r + .42*texture2D(uGlow,q-2.*stepUV).r;
+        pEmit += vec3(.024,.014,.006)*uLamp*pPud*skim*skim*glow*glow*glow;
+      }
     }
   #endif
   #if PMS_KIND == 9 || PMS_KIND == 5 || PMS_KIND == 6 || PMS_KIND == 20
@@ -1625,6 +1737,13 @@ roughnessFactor = mix(roughnessFactor, .105, pPud);
 
 // after #include <normal_fragment_maps>: wind ripples on water (uP.x = strength)
 export const FRAG_NORMAL = /* glsl */`
+#if defined(PMS_BRUSHED) && defined(USE_ANISOTROPY) && PMS_SURF > 0
+  // Blender fittings often share a constant UV. Use the existing projected
+  // grain axis, orthogonalised against the face normal, for the specular lobe.
+  vec3 brushAxis = mat3(viewMatrix)*sT;
+  vec3 brushB = normalize(cross(normal,brushAxis));
+  tbn = mat3(cross(brushB,normal),brushB,normal);
+#endif
 #if PMS_KIND == 0 || PMS_KIND == 19
 if (uP.z + uP.x > 0. || PMS_KIND == 19) normal = normalize(normal + mat3(viewMatrix) * pLeafN);
 #endif
@@ -1678,6 +1797,13 @@ if (pWinW > 0.) normal = normalize(mix(normal, mat3(viewMatrix) * pWinN, pWinW))
              - smoothstep(.28, .35, ribP) * (1. - smoothstep(.35, .42, ribP));
   vec3 tEave = vec3(pp.x, 0., pp.y);
   normal = normalize(normal + mat3(viewMatrix) * (tEave * dRib * .42 * ribAA));
+  if (ribAA>.01 && uP.w<2.5 && pN.y>.05 && uCanopySun.w>.05) {
+    vec3 sunV = mat3(viewMatrix)*uCanopySun.xyz;
+    vec3 halfV = normalize(sunV+normalize(vViewPosition));
+    float sheen = smoothstep(.79,1.,dot(normal,halfV))*max(dot(normal,sunV),0.);
+    float crown = smoothstep(.08,.19,ribP)*(1.-smoothstep(.28,.42,ribP));
+    pEmit += vec3(.094,.085,.072)*(sheen*sheen*crown*ribAA*uCanopySun.w);
+  }
 }
 #endif
 #if PMS_KIND == 14
@@ -1697,17 +1823,30 @@ if (pN.y > .5) {
     slope+=vec2(-.24,.42)*ripple*(.87+.62*chop);
     float riffle=sin(dot(wind,vec2(1.7,6.1))+t*1.86+4.*swell);
     slope+=vec2(.046,-.071)*riffle*(1.-smoothstep(.035,.24,span));
-    // One short rain wave per cell, only where it still covers several pixels.
-    if(uWet>.02 && span<.105){
-      vec2 cell=b*1.58;
-      float seed=pmsH(floor(cell));
-      vec2 delta=fract(cell)-vec2(.37+.26*seed,.37+.26*fract(seed*13.));
-      float age=fract(t*1.65+seed*23.);
-      float ring=(length(delta)-.34*age)*22.;
-      slope+=delta*ring*max(0.,1.-abs(ring))*(1.-age)*uWet*4.2*(1.-smoothstep(.03,.105,span));
+    // Short crosswind creases break highlights without displacing the surface.
+    // The footprint fades them out before a wave can shrink to a pixel.
+    if (span<.085) {
+      // Crosswind ripples come and go in small patches. Break up long parallel crests.
+      float cap = sin(dot(wind,vec2(6.,40.))+4.2*t+9.*ripple+8.*chop+3.*riffle);
+      float crossWave = sin(dot(wind,vec2(-12.,27.))+3.1*t+8.*swell+4.*riffle-4.*ripple);
+      pCapillary=(.62*cap+.38*crossWave)*(.73+.52*chop)*(1.-smoothstep(.014,.085,span))*(1.-.62*uWet);
+      slope+=vec2(-.042,.132)*pCapillary;
     }
   }
-  slope *= (uP.x < .5 ? .165 : .46) * (1. + .55*uWet);
+  slope *= (uP.x < .5 ? .127 : .46) * (1. + .55*uWet);
+  // A crest and a trailing ring share one cell, seed and radial distance.
+  // Both lake and pool use metre coordinates. Filter away subpixel rings.
+  if(uWet>.05 && span<.095){
+    vec2 cell=b*1.48;
+    float seed=pmsH(floor(cell));
+    vec2 delta=fract(cell)-vec2(.38+.24*seed,.38+.24*fract(seed*13.));
+    float age=fract(t*1.42+seed*23.);
+    float radius=length(delta);
+    vec2 wave=(radius-.35*age+vec2(0.,.079))*vec2(20.,24.);
+    wave *= max(vec2(0.),1.-abs(wave));
+    float strength=smoothstep(.05,.8,uWet)*(1.-smoothstep(.018,.095,span));
+    slope+=delta/max(radius,.035)*dot(wave,vec2(.39,.19))*strength*(1.-age);
+  }
   vec3 nw = normalize(vec3(slope.x, 1., slope.y));
   pWaterN = nw;
   normal = normalize((viewMatrix * vec4(nw, 0.)).xyz);
@@ -1761,6 +1900,15 @@ export const FRAG_DIRECT = /* glsl */`
 #if PMS_KIND == 1
 reflectedLight.directDiffuse *= pDir; reflectedLight.directSpecular *= pDir;
 #endif
+#if defined(PMS_BRUSHED) && defined(USE_ANISOTROPY)
+  // Neutral ceiling bounce on the horizontal steel shelves inside the dining hall.
+  if (abs(pW.x-135.)<24. && abs(pW.z-88.)<23. && pN.y>.65) {
+    vec3 env = reflectedLight.indirectSpecular;
+    float light = dot(env,vec3(.21,.72,.07));
+    vec3 ceiling = vec3(1.,.987,.96)*(1.24*light+.06*(1.-uLamp));
+    reflectedLight.indirectSpecular = mix(env,ceiling,.84);
+  }
+#endif
 `;
 
 export const FRAG_EMIT = /* glsl */`
@@ -1779,19 +1927,106 @@ export const FRAG_MIRROR = /* glsl */`
 #ifdef PMS_MIRROR
 if (pN.y > .5) {
   // Sky at grazing angles. Keep the real mirror on desktop, fade to the sky on mobile.
-  float grazing = 1. - clamp(dot(normalize(cameraPosition - pW), pWaterN), 0., 1.);
+  vec3 eye = normalize(cameraPosition-pW);
+  float grazing = 1. - clamp(dot(eye, pWaterN), 0., 1.);
   outgoingLight = mix(outgoingLight, uFogCol * vec3(.51,.74,.91),
     (.039 + (.63-.12*uWet) * grazing * grazing) * (1. - uMirrorOn));
+  if (uMirrorOn < .5 && uP.x < .5) {
+    // Project toward the opposite bank using the same blue lake mask as the shallows.
+    float bank = pBank;
+    if (cameraPosition.y<55.) {
+      vec2 shore = pW.xz-eye.xz*(3.+6.*grazing)+pWaterN.xz*18.;
+      vec2 uvBank = vec2(.5)+shore*vec2(1./700.,-1./1400.);
+      float beyond = 1.-smoothstep(.08,.98,textureLod(uBankMap,uvBank,3.8).b);
+      bank = max(bank,beyond*grazing*(1.-smoothstep(24.,55.,cameraPosition.y)));
+    }
+    vec3 shade = outgoingLight*vec3(.17,.30,.20)+uFogCol*vec3(.019,.042,.023);
+    outgoingLight = mix(outgoingLight,shade,bank*(.32+.54*grazing)*(1.-uMirrorOn));
+    // Single-pass shoreline silhouette for phones. Sample the original
+    // baked roof heights along the reflected sightline, never the main image.
+    if(cameraPosition.y<44. && grazing>.38) {
+      vec3 bounced = mix(vec3(-eye.x,eye.y,-eye.z),reflect(-eye,pWaterN),.53);
+      vec2 uv = (pW.xz-uShadeBox.xy)/uShadeBox.zw;
+      uv.y=1.-uv.y;
+      vec2 dir = bounced.xz*vec2(1.,-1.)/uShadeBox.zw;
+      float hit=0., column=0.;
+      for(int i=0;i<5;i++){
+        float d=7.+float(i)*(8.+1.45*float(i));
+        vec2 h=textureLod(uShade,uv+dir*d,0.).rg*25.5;
+        float roof=dot(h,vec2(.32,.68));
+        float above=roof-(pW.y+d*max(.016,bounced.y));
+        float mask=smoothstep(1.,4.,roof)*smoothstep(-1.25,1.75,above);
+        column=max(column,mask*smoothstep(.12,.82,above/max(roof,1.)));
+        hit=max(hit,mask);
+      }
+      float amount=hit*smoothstep(.38,.85,grazing)*(1.-smoothstep(16.,44.,cameraPosition.y));
+      vec3 shoreTint=mix(vec3(.23,.148,.117),vec3(.088,.103,.098),column);
+      outgoingLight=mix(outgoingLight,shoreTint*uFogCol,amount*.81);
+      // Lake facade of Pusat Islam. Intersect the reflected ray with the
+      // actual west wall in v16_pi.js local coordinates (5 bays either side).
+      vec2 axis = vec2(.90995,.41471);
+      float du=dot(axis,bounced.xz);
+      vec2 delta=pW.xz-vec2(33.586,87.707);
+      float reach=(-34.5-dot(axis,delta))/max(du,.001);
+      if(du>.15 && reach>0. && reach<102.) {
+        float side=abs(dot(delta+bounced.xz*reach,vec2(-axis.y,axis.x)));
+        float y=pW.y+reach*bounced.y;
+        float wall=(1.-smoothstep(18.3,18.8,side))*smoothstep(.22,.77,y)*(1.-smoothstep(9.,9.6,y));
+        float off=abs(mod(side-2.5,3.2)-1.6);
+        float tip=6.7-1.7*off*off;
+        float window=smoothstep(2.45,2.65,side)*(1.-smoothstep(.87,1.15,off))
+                    *smoothstep(.75,1.,y)*(1.-smoothstep(tip-.24,tip+.24,y));
+        vec3 stone=mix(vec3(.34,.267,.202),vec3(.14,.07,.044),smoothstep(7.,7.5,y));
+        vec3 front=mix(stone,vec3(.045,.052,.053),window)*uFogCol;
+        front+=vec3(.37,.22,.105)*window*uLamp;
+        float weight=wall*smoothstep(.4,.88,grazing)*(1.-smoothstep(66.,102.,reach));
+        outgoingLight=mix(outgoingLight,front,.86*weight);
+      }
+    }
+  }
 }
 if (uMirrorOn > .001 && pN.y > .5) {
   vec4 rc = uMirrorMat * vec4(pW, 1.);
   vec2 ruv=rc.xy/rc.w;
   float rim=2.*max(abs(ruv.x-.5),abs(ruv.y-.5));
-  ruv+=pWaterN.xz*vec2(.057,.115)*(1.-smoothstep(.90,1.,rim));
+  // Project the ripple into camera right / forward. A change of heading
+  // rotates the reflection with the shore, not with the screen.
+  vec2 right = vec2(viewMatrix[0][0],viewMatrix[2][0]);
+  vec2 tilt = vec2(dot(right,pWaterN.xz),dot(vec2(-right.y,right.x),pWaterN.xz));
+  float rippleScale = .65+min(1.,8./max(length(cameraPosition-pW),.1));
+  ruv+=tilt*vec2(.051,.166)*rippleScale*(1.-smoothstep(.89,1.,rim));
   vec3 refl = texture2D(uMirror, ruv).rgb;
   float cosT = clamp(dot(normalize(cameraPosition - pW), pWaterN), 0., 1.);
   float fr = .02 + .98 * pow(1. - cosT, 5.);
-  outgoingLight = mix(outgoingLight, refl * vec3(.81,.92,.95), clamp(fr * 1.09 + .052, 0., .96) * uMirrorOn);
+  outgoingLight = mix(outgoingLight, refl * vec3(.83,.89,.92), clamp(fr * 1.07 + .105, 0., .965) * uMirrorOn);
+}
+if (uP.x < .5 && pN.y > .5) {
+  vec3 ray = pW-cameraPosition;
+  float dist = length(ray);
+  ray /= max(dist,.001);
+  // Quiet water, with finer texture close to the eye. Keep the pool unchanged.
+  float nearWater = 1.-smoothstep(28.,110.,dist);
+  outgoingLight *= mix(vec3(1.),vec3(.77,.85,.83),nearWater*(1.-.65*uMirrorOn));
+  outgoingLight *= 1.+.049*pCapillary;
+  if (uCanopySun.w > .05) {
+    float spec = max(dot(reflect(ray,pWaterN),uCanopySun.xyz),0.);
+    float glitter = .042*smoothstep(.972,1.,spec)+.38*smoothstep(.998,1.,spec);
+    outgoingLight += vec3(1.,.91,.72)*glitter*uCanopySun.w*(1.-.94*uWet)
+                   * (1.-smoothstep(45.,230.,dist));
+  }
+  if (uLamp > .01 && dist < 160.) {
+    // Trace back towards the bank on the existing lamp footprint, not a second view.
+    vec2 axis = ray.xz + pWaterN.xz*.54;
+    vec2 start = (pW.xz+pWaterN.xz*3.-uShadeBox.xy)/uShadeBox.zw;
+    vec2 stepUV = axis/uShadeBox.zw;
+    float gold = texture2D(uGlow,start+stepUV*4.).r*.40
+               + texture2D(uGlow,start+stepUV*11.).r*.32
+               + texture2D(uGlow,start+stepUV*19.).r*.19
+               + texture2D(uGlow,start+stepUV*28.).r*.09;
+    float ripple = smoothstep(-.068,.108,dot(ray.xz,pWaterN.xz)+.055*pCapillary);
+    outgoingLight += vec3(.92,.467,.136)*gold*(.26+.74*gold)*(.12+1.65*ripple)*uLamp
+                   * (1.-smoothstep(.32,.90,abs(ray.y)))*(1.-smoothstep(85.,160.,dist));
+  }
 }
 #endif
 `;
@@ -1803,21 +2038,114 @@ export const FRAG_HAZE = /* glsl */`
   float beyond=max(pd-max(196.,cameraPosition.y*1.24),0.);
   float hz = min(1.-exp(-beyond*(.00013 + beyond*.00000030)),.96);
   float mi = uMist * (1. - exp(-pd / 650.));
-  outgoingLight = mix(outgoingLight, uFogCol * vec3(.84,.95,1.05), max(hz, mi));
+  vec3 mist = uFogCol * vec3(.84,.95,1.05);
+  #ifdef PMS_SUN_HAZE
+    if (beyond>0. && uCanopySun.w>.01) {
+      float toward = smoothstep(.24,.995,dot(pW-cameraPosition,uCanopySun.xyz)/pd);
+      float low = 1.-smoothstep(.1,.76,uCanopySun.y);
+      mist += vec3(.31,.132,.022)*(toward*toward*(.08+.92*low)*uCanopySun.w*smoothstep(0.,120.,beyond));
+    }
+  #endif
+  outgoingLight = mix(outgoingLight, mist, max(hz, mi));
 }
 `;
 
 // ---------------------------------------------------------------- sky (camera-facing and for the environment map)
+/* Adapted from Three.js r187 examples/jsm/objects/Sky.js (Preetham sky).
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+*/
 export const SKY_VERT = /* glsl */`
+uniform vec3 uSunDir;
+varying vec3 vDaySky;
+// Integrate the broad daylight lobe on the existing dome. Keep the solar disc per pixel.
+const float e = 2.71828182845904523536028747135266249775724709369995957;
+const float pi = 3.141592653589793238462643383279502884197169;
+const vec3 totalRayleigh = vec3( 5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5 );
+const vec3 MieConst = vec3( 1.8399918514433978E14, 2.7798023919660528E14, 4.0790479543861094E14 );
+const float cutoffAngle = 1.6110731556870734;
+const float steepness = 1.5;
+const float EE = 1000.0;
+
+float sunIntensity( float zenithAngleCos ) {
+zenithAngleCos = clamp( zenithAngleCos, -1.0, 1.0 );
+return EE * max( 0.0, 1.0 - pow( e, -( ( cutoffAngle - acos( zenithAngleCos ) ) / steepness ) ) );
+}
+
+vec3 totalMie( float T ) {
+float c = ( 0.2 * T ) * 10E-18;
+return 0.434 * c * MieConst;
+}
+const float rayleighZenithLength = 8.4E3;
+const float mieZenithLength = 1.25E3;
+const float THREE_OVER_SIXTEENPI = 0.05968310365946075;
+// 1.0 / ( 4.0 * pi )
+const float ONE_OVER_FOURPI = 0.07957747154594767;
+
+float rayleighPhase( float cosTheta ) {
+return THREE_OVER_SIXTEENPI * ( 1.0 + pow( cosTheta, 2.0 ) );
+}
+
+float hgPhase( float cosTheta, float g ) {
+float g2 = pow( g, 2.0 );
+float inverse = 1.0 / pow( 1.0 - 2.0 * g * cosTheta + g2, 1.5 );
+return ONE_OVER_FOURPI * ( ( 1.0 - g2 ) * inverse );
+}
+vec3 daylightSky(vec3 direction) {
+  vec3 vSunDirection = normalize(uSunDir);
+  float vSunE = sunIntensity(vSunDirection.y);
+  vec3 vBetaR = totalRayleigh * 1.65;
+  vec3 vBetaM = totalMie(6.) * .0045;
+  float mieDirectionalG = .76;
+  // optical length
+  // cutoff angle at 90 to avoid singularity in next formula.
+  float zenithAngle = acos( max( 0.0, direction.y ) );
+  float inverse = 1.0 / ( cos( zenithAngle ) + 0.15 * pow( 93.885 - ( ( zenithAngle * 180.0 ) / pi ), -1.253 ) );
+  float sR = rayleighZenithLength * inverse;
+  float sM = mieZenithLength * inverse;
+  // combined extinction factor
+  vec3 Fex = exp( -( vBetaR * sR + vBetaM * sM ) );
+  // in scattering
+  float cosTheta = dot( direction, vSunDirection );
+  float rPhase = rayleighPhase( cosTheta * 0.5 + 0.5 );
+  vec3 betaRTheta = vBetaR * rPhase;
+  float mPhase = hgPhase( cosTheta, mieDirectionalG );
+  vec3 betaMTheta = vBetaM * mPhase;
+  vec3 Lin = pow( vSunE * ( ( betaRTheta + betaMTheta ) / ( vBetaR + vBetaM ) ) * ( 1.0 - Fex ), vec3( 1.5 ) );
+  Lin *= mix( vec3( 1.0 ), pow( vSunE * ( ( betaRTheta + betaMTheta ) / ( vBetaR + vBetaM ) ) * Fex, vec3( 1.0 / 2.0 ) ), clamp( pow( 1.0 - vSunDirection.y, 5.0 ), 0.0, 1.0 ) );
+  return .04*Lin + .004*Fex;
+}
 varying vec3 vDir;
 void main() {
   vDir = position;
+  vDaySky = daylightSky(normalize(position));
   vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   gl_Position = vec4(p.xy, p.w * 0.99999, p.w);
 }
 `;
 
 export const SKY_FRAG = /* glsl */`
+uniform vec4 uCanopySun;
+varying vec3 vDaySky;
 uniform vec3 uHor, uMid, uZen, uGround, uSunDir, uSunCol, uCloudLit, uCloudShade, uTint;
 uniform float uCover, uTime, uStars, uEnv, uEnvK, uNoiseK;
 varying vec3 vDir;
@@ -1833,6 +2161,8 @@ void main() {
   vec3 col = h < .18 ? mix(uHor, uMid, smoothstep(0., .18, h)) : mix(uMid, uZen, smoothstep(.18, .78, h));
   if (h < 0.) col = mix(uHor, uGround, smoothstep(0., .06, -h));
   float cs = dot(d, uSunDir);
+  vec3 scatter = vDaySky/(1.+.65*vDaySky);
+  col = mix(col, scatter, smoothstep(.01,.18,h)*(.29-.12*uEnv)*uCanopySun.w);
   float amt = 0.;
   if (h > .004) {
     // same projection as the Blender world (PMS_CloudProj / Map / Noise): sky plane at height 1

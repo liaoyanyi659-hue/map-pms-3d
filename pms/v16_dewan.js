@@ -6,6 +6,7 @@
 // that follows the roof, stage with maroon curtains at the north end. Heights, the east side and the north end are estimates.
 // Axes: u along the hall (+ = entrance, south), v across it (+ = west, the car park side); metres.
 import * as THREE from 'pms/vendor/three/build/three.module.js';
+import { kitPart } from 'pms/v16_carpark.js';
 
 const CX = 87.2, CZ = -274, RY = -1.5365, KEY = 'BLD_Building_05';
 const C = Math.cos(RY), S = Math.sin(RY);
@@ -87,7 +88,7 @@ export function buildDewan(root, M, patch, K, H) {
   buildLoop(B, M);
   B.flush(lane, '', [M.asphalt, M.screed, M.canvas, M.paint]);
   root.add(lane);
-  buildInterior(g, M, patch, K, H, tileTex);
+  buildInterior(root, g, M, patch, K, H, tileTex);
   g.traverse((o) => { if (o.isMesh) o.userData.key = KEY; });
   b5.add(g);
 
@@ -95,8 +96,8 @@ export function buildDewan(root, M, patch, K, H) {
   addNightLight(g, HL + 6, 4.4, 0, 28, 46, 0xffd288);
 
   // covered way from the porch over the lane to the admin block, and from the side door to Cafe Akademik
-  const a = toWorld(PORCH.u1 - 0.1, 0), b = toWorld(HL + 25, 0);
-  addWalkwaySegment(root, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, arched: true, posts: [0.25, 2.15] });
+  const a = toWorld(PORCH.u1 + 0.625, 0), b = toWorld(HL + 25, 0);
+  addWalkwaySegment(root, a[0], -a[1], b[0], -b[1], M, { bright: true, overhead: true, arched: true, rise: .54, posts: [0.25, 2.15] });
   const s = toWorld(SIDE_DOOR.u, -HW - 0.75);
   addWalkwaySegment(root, s[0], -s[1], 116.2, 249, M, { bright: true, width: 2.4, pads: [null, [1.1, 0.35]] });       // the hall floor runs at a slant there
 }
@@ -263,7 +264,7 @@ function buildLoop(B, M) {
   for (const [p, q] of [[o0 + 0.5, i0], [i1, o1]]) for (let u = p + 0.35; u < q - 0.2; u += 0.95) B.box(M.paint, 0.5, 0.02, 3, u, TAR + 0.006, 0);
 }
 
-function buildInterior(g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkAnchor }, tileTex) {
+function buildInterior(root, g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addWalkAnchor }, tileTex) {
   const B = makeBatch(), hw = HW - 0.52, uc = (U_DOOR + U_STAGE) / 2, len = U_DOOR - U_STAGE, ORA = 9.3, TOP = 10.9;
   const ceil = (u) => TOP + 3.2 * (1 - ((u - uc) / (len / 2)) ** 2), slope = (u) => Math.atan(-6.4 * (u - uc) / (len / 2) ** 2);
   const room = (map, o) => roomMat(patch, K, map, o);
@@ -277,7 +278,7 @@ function buildInterior(g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addW
       c.fillStyle = `hsl(${20 + r() * 8},${30 + r() * 12}%,${24 + r() * 11}%)`; c.fillRect(x + 1, y + 1, 88, 14);
     }
   }));
-  const floorMat = room(parquet, { rough: 0.4, day: 0.16, lit: 0.4 });
+  const floorMat = room(parquet, { parquet: true, rough: .30, day: 0.16, lit: 0.4 });
   const quilt = tileTex(makeCanvasTex(128, 256, (c, w, h) => {
     const gr = c.createLinearGradient(0, 0, w, 0);
     gr.addColorStop(0, '#a7a6a4'); gr.addColorStop(0.45, '#dddcd9'); gr.addColorStop(1, '#a7a6a4');
@@ -323,6 +324,8 @@ function buildInterior(g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addW
   const net = std({ side: THREE.DoubleSide, alphaTest: 0.4, map: tileTex(makeCanvasTex(32, 32, (c, w) => { c.strokeStyle = '#d9d9d4'; c.lineWidth = 5; c.strokeRect(0, 0, w, w); })) });
   const bx = (mat, u0, u1, y0, y1, z0, z1) => B.box(mat, u1 - u0, y1 - y0, z1 - z0, (u0 + u1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   const TO_DOOR = Math.PI / 2, TO_STAGE = -Math.PI / 2;                           // which way a plane faces
+  const speaker = kitPart(root, 'SITE_StageSpeaker', B, { Metal: M.steelPost, Dark: dark, Grille: grey }, dark);
+  const spot = kitPart(root, 'SITE_StageSpot', B, { Metal: M.steelPost, Dark: dark, Grille: grey, Lens: lamp }, dark);
 
   // floor, side walls, pilasters
   B.box(M.concreteLight, len + 0.4, F - 0.03, 2 * hw, uc, (F - 0.03) / 2, 0);
@@ -353,7 +356,11 @@ function buildInterior(g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addW
       const u = U_STAGE + i * BAY;
       bx(orange, u - 0.3, u + 0.3, 3.6, ORA + 0.2, s * hw - 0.22, s * hw + 0.22);
       bx(brick, u - 0.3, u + 0.3, F, 3.6, s * hw - 0.22, s * hw + 0.22);
-      if (i % 2) bx(dark, u - 0.2, u + 0.2, 4.6, 5.3, s * (hw - 0.45) - 0.18, s * (hw - 0.45) + 0.18);
+      if (i % 2) {
+        // Orange pilasters project 22 cm from the wall. Seat the bracket on the inner face.
+        if (speaker) speaker(u, 4.95, s * (hw - .22), s > 0 ? Math.PI : 0, .72);
+        else bx(dark, u - 0.2, u + 0.2, 4.6, 5.3, s * (hw - 0.45) - 0.18, s * (hw - 0.45) + 0.18);
+      }
     }
   }
   // quilted ceiling: level across the hall, curved along it like the roof
@@ -396,7 +403,8 @@ function buildInterior(g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addW
     B.plane(curtain, 10, sTop - deck + 1.4, U_STAGE - 5, (sTop + deck + 1.4) / 2, s * (op + 0.6), 0, 0, 8, 1);
     bx(grey, U_BACK + 0.9, U_BACK + 1, deck, 5.6, s > 0 ? 2.8 : -7.4, s > 0 ? 7.4 : -2.8);
     B.plane(screen, 3.9, 2.7, U_STAGE + 0.06, 4.7, s * 13.6, TO_DOOR);                       // side projection screens
-    bx(dark, U_STAGE + 0.02, U_STAGE + 0.5, 4.4, 5.6, s * 10.7 - 0.4, s * 10.7 + 0.4);       // loudspeakers
+    if (speaker) speaker(U_STAGE, 5, s * 10.7, TO_DOOR, 1.15);
+    else bx(dark, U_STAGE + 0.02, U_STAGE + 0.5, 4.4, 5.6, s * 10.7 - 0.4, s * 10.7 + 0.4);
     for (let i = 0; i < 4; i++) bx(M.brownRail, U_STAGE + i * 0.32, U_STAGE + (i + 1) * 0.32, F, F + 0.84 - i * 0.21, s * 8.6 - 0.8, s * 8.6 + 0.8);
   }
   bx(orange, U_STAGE - 0.3, U_STAGE, sTop, ORA, -hw, hw);
@@ -409,7 +417,11 @@ function buildInterior(g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addW
   // lighting bar in front of the stage
   const ub = U_STAGE + 2.6;
   for (const y of [8.75, 9.15]) B.rod(dark, [ub, y, -7.5], [ub, y, 7.5], 0.04);
-  for (let z = -7; z <= 7.01; z += 1.4) { bx(dark, ub - 0.15, ub + 0.15, 8.35, 8.7, z - 0.12, z + 0.12); bx(dark, ub - 0.02, ub + 0.02, 8.7, ceil(ub) - 0.05, z - 0.02, z + 0.02); }
+  for (let z = -7; z <= 7.01; z += 1.4) {
+    if (spot) spot(ub, 8.75, z, TO_STAGE);
+    else bx(dark, ub - 0.15, ub + 0.15, 8.35, 8.7, z - 0.12, z + 0.12);
+    bx(dark, ub - 0.02, ub + 0.02, 8.7, ceil(ub) - 0.05, z - 0.02, z + 0.02);
+  }
 
   // badminton courts 13.4 x 6.1 m, long side along the hall (3 rows of 3) + yellow outlines of the older markings
   const y0 = F + 0.004, y1 = F + 0.014, lw = 0.045;
@@ -422,11 +434,18 @@ function buildInterior(g, M, patch, K, { makeBatch, makeCanvasTex, roomMat, addW
   };
   for (const d of [11.5, 26.6, 41.7]) for (const z of [-11, 0, 11]) court(U_STAGE + d, z);
   for (const d of [0, 0.35]) { lnU(yellow, U_STAGE + 4 + d, U_DOOR - 4 - d, -7 + d); lnU(yellow, U_STAGE + 4 + d, U_DOOR - 4 - d, 7 - d); lnZ(yellow, U_STAGE + 4 + d, -7 + d, 7 - d); lnZ(yellow, U_DOOR - 4 - d, -7 + d, 7 - d); }
+  const netPost = kitPart(root, 'SITE_BadmintonPost', B, { Dark: dark, Rubber: dark, Metal: M.hardware }, dark);
   for (const [d, z] of [[11.5, -11], [11.5, 0], [26.6, 11]]) {
     const u = U_STAGE + d;
     B.plane(net, 6.1, 0.76, u, F + 1.17, z, Math.PI / 2, 0, 60, 8);
     bx(line, u - 0.02, u + 0.02, F + 1.52, F + 1.57, z - 3.05, z + 3.05);
-    for (const s of [-1, 1]) { B.rod(M.steelPost, [u, F, z + s * 3.1], [u, F + 1.57, z + s * 3.1], 0.03); bx(dark, u - 0.25, u + 0.25, F, F + 0.1, z + s * 3.1 - 0.12, z + s * 3.1 + 0.12); }
+    for (const s of [-1, 1]) {
+      if (netPost) netPost(u, F, z + s * 3.1, s < 0 ? 0 : Math.PI);
+      else {
+        B.rod(M.steelPost, [u, F, z + s * 3.1], [u, F + 1.57, z + s * 3.1], 0.03);
+        bx(dark, u - 0.25, u + 0.25, F, F + 0.1, z + s * 3.1 - 0.12, z + s * 3.1 + 0.12);
+      }
+    }
   }
   B.flush(g, '', [M.concreteLight, M.tileFloor, dark, net]);
   addWalkAnchor('hall', g, U_DOOR - 4, 4.5, U_STAGE, 0, F);

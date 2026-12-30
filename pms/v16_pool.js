@@ -53,7 +53,7 @@ export function buildPool(root, M, patch, K, { makeBatch, makeCanvasTex, addGlow
   };
   part(pool, 'PLACE_Swimming_Pool', 'V16_Pool_Complex', (t, kit, g) => {
     basinAndDeck(t, M, own);
-    longWing(t, M, own);
+    longWing(t, M, own, root);
     canopy(t, M);
     fence(t, M, own, kitPart(root, 'POOL_Baluster', kit.B, { Cream: M.concreteLight }));
     const palm = kitPart(root, 'POOL_FanPalm', kit.B, { Leaf: own.leaf, LeafY: own.leafY, Trunk: own.trunk });      // thick round heads, as on the site photo
@@ -124,6 +124,7 @@ function materials(patch, K, makeCanvasTex) {
   });
   return {
     deck: mk(deck, 0xffffff, 0.75), floor: mk(floor, 0xffffff, 0.35), mosaic: mk(mosaic, 0xffffff, 0.4), grate: mk(grate, 0xffffff, 0.7),
+    boardBlue: mk(null, 0x2f62a8, .75), pinRed: mk(null, 0xb02d28, .6),
     sheet: mk(sheet, 0xffffff, 0.6), signs: mk(signs, 0xffffff, 0.75), mural: mk(mural, 0xffffff, 0.78),
     pier: mk(null, 0xb27a63, 0.85), panel: mk(null, 0xd9c8a4, 0.86), vent: mk(null, 0x54302a, 0.6, [0.11, 0, 0, 0]),
     leaf: mk(null, 0x72882f, 0.8, [0, 0, 0.055, 0], { side: THREE.DoubleSide }), leafY: mk(null, 0xb09a3a, 0.8, [0, 0, 0.055, 0], { side: THREE.DoubleSide }), letter: mk(null, 0x8fe3ea, 0.35), trunk: mk(null, 0x6d5a45, 0.95),
@@ -193,7 +194,7 @@ function forecourt({ kit, pt, box }, M) {
   }
 }
 
-function longWing(t, M, own) {
+function longWing(t, M, own, root) {
   const { face, box, wall } = t, top = roofY((IN[1] - WALL.v) / (IN[1] - OUT[1])) - 0.08, { v, rv, u, ru, eu } = WALL;
   curvedRoof(t, M, (s) => lerp(IN[0], OUT[0], s), END[0], 'u');
   // road side: plain wall, dark louvres high up, mural and notice board
@@ -202,7 +203,16 @@ function longWing(t, M, own) {
   for (const [c, w] of [[16.1, 3.4], [6, 2.4], [-3, 2.6], [-8, 3], [-13, 3], [-18, 2.8]]) { box(M.whiteWall, w + 0.16, 0.66, 0.1, c, 2.85, v - 0.12); box(own.vent, w, 0.5, 0.12, c, 2.85, v - 0.15); }
   box(M.whiteWall, 2.9, 2.3, 0.08, 11.1, 1.75, v - 0.13);
   face(own.mural, [12.4, v - 0.18], [9.8, v - 0.18], 0.75, 2.75, 0, -1);
-  box(M.steelDark, 1.3, 0.9, 0.06, 6, 1.65, v - 0.13); box(M.whiteWall, 1.18, 0.78, 0.08, 6, 1.65, v - 0.14);
+  const B = t.B;
+  const board = kitPart(root, 'SITE_NoticeBoard', B, {
+    Dark: M.steelDark, BoardBlue: own.boardBlue, Metal: M.hardware, AccentRed: own.pinRed, Paper: M.whiteWall
+  }, M.steelDark);
+  if (board) {
+    const [x, z] = F.P(6, v - .101);
+    board(x, 1.65, z, F.ry + Math.PI);
+  } else {
+    box(M.steelDark, 1.3, 0.9, 0.06, 6, 1.65, v - 0.13); box(M.whiteWall, 1.18, 0.78, 0.08, 6, 1.65, v - 0.14);
+  }
   // end wall to the south-east: rendered foot, corrugated sheet up to the curve of the roof
   wall(M.creamWall, [eu, v - 0.1], [eu, IN[1] - 0.4], 0, 1.1);
   endWall(t, own.sheet, (s) => [eu, lerp(IN[1], OUT[1], s)], [1, 0], 0.055, 0.905);
@@ -213,7 +223,17 @@ function longWing(t, M, own) {
   for (const c of PASS) wall(M.creamWall, [c, v], [c, rv], 0, top + 0.35);
   for (const c of [-15, -10, -5, 6, 12, 16.5]) doorLeaf(t, M, c, rv + 0.12);
   for (const c of [-12.5, -7.5, 9, 14.3]) { box(M.whiteWall, 1.9, 0.75, 0.1, c, 2.75, rv + 0.12); box(own.vent, 1.75, 0.6, 0.12, c, 2.75, rv + 0.15); }
-  box(M.tanTrim, 2, 0.45, 0.6, -2.4, DECK + 0.23, rv + 0.5); box(M.tanTrim, 2.6, 0.45, 0.6, 4.6, DECK + 0.23, rv + 0.5);          // benches
+  const bench = kitPart(root, 'SITE_SlattedBench', B, {
+    Wood: M.brownRail, Metal: M.steelPost, Dark: M.steelDark, Rubber: M.steelDark
+  }, M.brownRail);
+  if (bench) {
+    for (const [c, scale] of [[-2.4, 1.25], [4.45, 1.35]]) {
+      const [x, z] = F.P(c, rv + .5);
+      bench(x, DECK, z, F.ry, scale, 1);
+    }
+  } else {
+    box(M.tanTrim, 2, 0.45, 0.6, -2.4, DECK + 0.23, rv + 0.5); box(M.tanTrim, 2.6, 0.45, 0.6, 4.6, DECK + 0.23, rv + 0.5);          // benches
+  }
   // brown grille gates, folded back against the walls of the passage
   for (const [c, s] of [[PASS[0], 1], [PASS[1], -1]]) for (let i = 0; i < 6; i++) box(M.brownRail, 0.05, 2.1, 0.05, c + s * 0.16, DECK + 1.1, v + 0.2 + i * 0.26);
   for (const [c, s] of [[PASS[0], 1], [PASS[1], -1]]) for (const y of [0.15, 1.1, 2.1]) box(M.brownRail, 0.06, 0.07, 1.4, c + s * 0.16, DECK + y, v + 0.85);

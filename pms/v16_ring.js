@@ -259,7 +259,8 @@ export function buildTeachingRing(root, M, patch, K, { makeBatch, makeCanvasTex,
   // no plinth where one walk runs into another or a route passes between two posts
   const near = (x, z, [p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - p[0] - t * dx, z - p[1] - t * dz); };
   const ways = [[[50.5, -198.44], [54.27, -201.64]], [[35.3, -183.2], [29.2, -173.8]], [[42.5, -193.6], [35.3, -183.2]], [[161.8, -220.6], [157, -211.3]]];
-  for (const w of WALKS) { const [p, q, o = {}] = w, lift = passage && o.lift || 0; const part = seg(p, q, { ...o, floor: !(passage && o.ground), base: passage && o.stepped ? (x, z) => laneFloor(x, z) - lift : null, free: (x, z) => WALKS.every((k) => k === w || near(x, z, k) > 0.9) && ways.every((k) => near(x, z, k) > 0.7) && Math.hypot(x - 43.1, z + 71.05) > 2.45 });
+  for (const w of WALKS) { const [p, q, o = {}] = w, lift = passage && o.lift || 0; const radial = Math.hypot(p[0]-HUB.x,p[1]-HUB.z);
+    const part = seg(p, q, { ...(radial > 13 && radial < 14 ? { trim: 14.32-radial, inset: [1.45, 0] } : {}), ...o, floor: !(passage && o.ground), base: passage && o.stepped ? (x, z) => laneFloor(x, z) - lift : null, free: (x, z) => WALKS.every((k) => k === w || near(x, z, k) > 0.9) && ways.every((k) => near(x, z, k) > 0.7) && Math.hypot(x - 43.1, z + 71.05) > 2.45 });
     if (!part || !passage || !o.ground) continue;
     part.position.y = lift; part.userData.level = !o.grade; part.userData.grade = !!o.grade;      // app.js lays the sloping piece on the ground
     part.traverse((q) => { if (q.isMesh) q.userData.galleryGrade = true; });
@@ -665,7 +666,7 @@ function buildWing(kit, w, jpCourt = false, levels = false, passage = false) {
     if (w.s1) kit.band(M.creamWall, I[I.length - 1], O[O.length - 1], [-Math.sin(w.a1 * RAD), 0, Math.cos(w.a1 * RAD)], h - 0.1, h + 0.95, 0.06, 0.18);
     return;
   }
-  kit.roof(w, H, { oi: w.inn ? w.inn === 'win' ? 1.5 : 1.0 : 0, oo: w.out ? 1.35 : 0, oe: w.s0 && w.s1 ? 0.6 : 0.1, lift: w.inn && w.out ? 0.1 : 0.04 });
+  kit.roof(w, H, w.tower && w.k === LIB ? { oi: .45, oo: .45, oe: .76, lift: .04 } : { oi: w.inn ? w.inn === 'win' ? 1.5 : 1.0 : 0, oo: w.out ? 1.35 : 0, oe: w.s0 && w.s1 ? 0.6 : 0.1, lift: w.inn && w.out ? 0.1 : 0.04 });
 
   for (const [side, edge, back, dir] of [['inn', w.r0, ri, -1], ['out', w.r1, ro, 1]]) {
     if (w[side] === 'gal') {                                                      // open corridors one above the other, facing the courtyard
@@ -690,19 +691,21 @@ function buildWing(kit, w, jpCourt = false, levels = false, passage = false) {
       for (let i = 0; i < E.length; i++) {
         const a = w.a0 + (w.a1 - w.a0) * i / (E.length - 1) + (i ? i === E.length - 1 ? -0.2 : 0 : 0.2), [x, z] = at(a, edge - dir * 0.24);
         if (w.free || jpCourt || storefront) { const [bx, bz] = at(a, edge - dir * GAL / 2); for (let f = 1; f < w.fl; f++) B.box(M.galleryBeam, GAL, 0.34, 0.3, bx, f * w.sh - 0.38, bz, 0, -a * RAD); }     // galleries on beams, no posts (owner's video)
-        else kit.column(x, z, -a * RAD, 0, top(x, z));
+        else {
+          kit.column(x, z, -a * RAD, 0, top(x, z));
+          // Same angle and end offsets as the supporting column.
+          if (w.roof !== 'gable') {
+            const [fx, fz] = at(a, edge - dir * 0.10), foot = [fx, H(a, edge) - 1.05, fz];
+            for (const t of [1, 0.42]) {
+              const r = edge + dir * (dir > 0 ? 1.2 : 0.85) * t, [tx, tz] = at(a, r);
+              B.bar(M.steelDark, foot, [tx, H(a, r) + 0.02, tz], t === 1 ? 0.06 : 0.05);
+            }
+          }
+        }
       }
       for (const [a, s] of [[w.a0, -1], [w.a1, 1]]) if (!passage || !w.ends || w.ends[s < 0 ? 0 : 1]) for (let f = 1; f < w.fl; f++) kit.parapet(at(a, back), at(a, edge), [-s * Math.sin(a * RAD), 0, s * Math.cos(a * RAD)], f * w.sh);
     }
-    if (w[side] && w.roof !== 'gable') {                                          // steel struts under the eaves
-      const n = Math.max(2, Math.round((w.a1 - w.a0) * RAD * edge / 3.2)), over = dir > 0 ? 1.2 : w.inn === 'win' ? 1.35 : 0.85;   // one V of thin bars above every upright
-      for (let i = 0; i <= n; i++) {
-        const a = w.a0 + (w.a1 - w.a0) * Math.min(0.995, Math.max(0.005, i / n)), [x0, z0] = at(a, edge), [x1, z1] = at(a, edge + dir * over);
-        const [xm, zm] = at(a, edge + dir * over * 0.42), foot = [x0, H(a, edge) - 1.05, z0];
-        B.bar(M.steelDark, foot, [x1, H(a, edge + dir * over) + 0.02, z1], 0.06);
-        B.bar(M.steelDark, foot, [xm, H(a, edge + dir * over * 0.42) + 0.02, zm], 0.05);
-      }
-    }
+
   }
 }
 

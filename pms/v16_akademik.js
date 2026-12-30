@@ -10,6 +10,7 @@
 // gets its materials, the stall fronts, fans, lamps and tables. buildShell / buildStalls / furnish are the older hall, only
 // drawn when that file is missing (?hep=old).
 // Axes: a = degrees clockwise from east on the map, r = metres, both from MID.
+import { kitPart } from 'pms/v16_carpark.js';
 import * as THREE from 'pms/vendor/three/build/three.module.js';
 
 const KEY = 'BLD_roof_053_cafe_akademik', RAD = Math.PI / 180;
@@ -69,11 +70,21 @@ export function buildAkademik(root, M, patch, K, H) {
   const g = new THREE.Group();
   g.name = 'V16_CafeAkademik';
   g.position.set(MID.x, 0, MID.z);
-  const kit = makeCafeKit(patch, K, true, root);
+  const kit = makeCafeKit(patch, K, true, root, M);
   const B = polarBatch(makeBatch());
   const hall = root.userData.v16Hep?.getObjectByName('CAFE_Hall');
   if (hall) {
     kit.pillarMat.color.set(0xc79a84); kit.pillarMat.emissive.set(0xc79a84); kit.floorMat.userData.v16Lit = 0.22; kit.ceilMat.userData.v16Lit = 0.46; kit.wallMat.userData.v16Lit = 0.32;
+    // Video 2, 02:00. Estimated position on the passage side of the
+    // first row, below the fan and one bay away from the cabinet row.
+    const reel = kitPart(root, 'SITE_FireHoseReel', B, {
+      RedMetal: kit.redTop, Brass: kit.std({color: 0xb68a4e, metalness: .45}),
+      HoseBlack: kit.frame, Metal: kit.steel, ConeBand: kit.white
+    }, M.steelDark);
+    if (reel) {
+      const a = LINES[2], [x, z] = xz(a, DEPTHS[0]), yaw = B.turn(a) - Math.PI / 2;
+      reel(x + .276 * Math.sin(yaw), FY + 1.15, z + .276 * Math.cos(yaw), yaw);
+    }
     placeHall(B, hall, M, kit);
     fitHall(B, M, kit, H.makeCanvasTex, H.makeCeilingTroffer(root, B, M));
   } else {

@@ -6,7 +6,7 @@ import * as THREE from 'pms/vendor/three/build/three.module.js';
 import { makeKit } from 'pms/v16_ring.js';
 import { frame, hip, eachTriangle } from 'pms/v16_quarters.js';
 import { facade } from 'pms/v16_hostels.js';
-import { kerbLine } from 'pms/v16_carpark.js';
+import { kerbLine, kitPart } from 'pms/v16_carpark.js';
 
 const BLOCKS = [{ k: 'BLD_roof_021_coop_mart', at: [183, 73, -20], shop: true }, { k: 'BLD_Building_28', at: [215, 53.5, -41] }];
 const BIZZ = { k: 'BLD_roof_023_parcel', at: [263.3, -6.7, 37] };
@@ -156,10 +156,10 @@ const WINDOWS = [
   [-15.1, 3.9, -1, 0, 'l'], [-15.1, 7.6, -1, 0, 'a'], [-12.2, 10.4, 0, 1, 'a'], [-8, 10.4, 0, 1, 'w'], [1.7, 9.4, 0, 1, 'a'],
   [6, 10.4, 0, 1, 'a'], [9.35, 10.4, 0, 1, 'l'], [12.7, 10.4, 0, 1, 'a'], [15.1, 7.6, 1, 0, 'a'], [15.1, 3.9, 1, 0, 'l'],
 ];
-function buildBlock(M, W, wall, shop, S, post, makeBatch) {
+function buildBlock(root, M, W, wall, shop, S, post, makeBatch) {
   const kit = makeKit(makeBatch(), M, wall, M.brightRedRoof);
   if (!W.coop) blockInCode(kit, M, W, wall);                                        // only when data/kamsis.glb is missing
-  shopFront(kit, M, shop, S, post);
+  shopFront(root, kit, M, shop, S, post);
   return kit;
 }
 function blockInCode(kit, M, W, wall) {
@@ -207,7 +207,7 @@ function blockInCode(kit, M, W, wall) {
 }
 
 // doors and shop signs in the passage
-function shopFront(kit, M, shop, S, post) {
+function shopFront(root, kit, M, shop, S, post) {
   const B = kit.B, white = M.whiteWall;
   const doorIn = (u, v, du) => {                                                    // glass door in the wall of the passage
     B.box(white, 0.06, 2.42, 2.3, u + du * 0.03, 1.32, v);
@@ -220,7 +220,12 @@ function shopFront(kit, M, shop, S, post) {
     P('mini', u - 0.62, -6.5, 0, -1, 0.95, 0.42, 2.25); P('mini', u - 0.62, -6.46, 0, 1, 0.95, 0.42, 2.25);
     B.box(M.canvas, 0.46, 1.9, 0.74, u - 0.25, 1.1, -2.4); P('kiosk', u - 0.49, -2.4, -1, 0, 0.7, 1.86, 0.16);
     doorIn(PASS[0], 3.6, 1);
-    B.box(M.brownRail, 0.42, 0.06, 2.2, PASS[0] + 0.4, 0.58, -2.4); for (const v of [-3.3, -1.5]) B.box(M.steelDark, 0.34, 0.42, 0.06, PASS[0] + 0.4, 0.35, v);
+    const bench = kitPart(root, 'SITE_SlattedBench', B, {
+      Wood: M.brownRail, Metal: M.steelPost, Dark: M.steelDark, Rubber: M.steelDark
+    }, M.brownRail);
+    if (bench) bench(PASS[0] + .4, .14, -2.4, Math.PI / 2, 1.35, 1); else {
+      B.box(M.brownRail, 0.42, 0.06, 2.2, PASS[0] + 0.4, 0.58, -2.4); for (const v of [-3.3, -1.5]) B.box(M.steelDark, 0.34, 0.42, 0.06, PASS[0] + 0.4, 0.35, v);
+    }
   } else { doorIn(PASS[1], -4.6, -1); doorIn(PASS[0], 4.4, 1); }
 }
 
@@ -272,7 +277,13 @@ function parcelHall(kit, M, { root, makeCanvasTex, makeCafeKit, makeCeilingTroff
   B.box(C.pillarMat, H1 - H0, 0.06, 0.8, (H0 + H1) / 2, sill, V0 - 0.3); for (let i = 0; i < 5; i++) B.box(C.steel, H1 - H0 + 0.1, 0.03, 0.045, (H0 + H1) / 2, sill + 0.01, V0 + 0.14 + i * 0.068);
   for (const u of [H0 + 0.25, (H0 + H1) / 2, H1 - 0.25]) { B.box(C.frame, 0.04, 0.05, 0.4, u, sill - 0.05, V0 + 0.2); B.bar(C.frame, [u, sill - 0.08, V0 + 0.36], [u, sill - 0.36, V0 + 0.02], 0.035); }
   roll((H0 + H1) / 2, V0, 1, H1 - H0, lid - 0.22, lid + 0.04);
-  B.box(C.frame, 0.5, 0.32, 0.04, 3.55, sill + 0.28, V0 - 0.35, 0, 0.3); B.box(C.frame, 0.3, 0.3, 0.2, 4.1, sill + 0.18, V0 - 0.4); for (const u of [2, 2.35, 2.7]) B.box(C.white, 0.21, 0.012, 0.29, u, sill + 0.04, V0 - 0.1, 0, u);
+  const pc = kitPart(root, 'SITE_CounterPC', B, {
+    Dark: C.frame, Screen: std({ color: 0x11151b, roughness: .15 }), Metal: C.steel,
+    Rubber: C.frame, LED: M.lampTube, BoardBlue: std({ color: 0x2c5c9e }), Paper: C.white
+  }, C.frame);
+  if (pc) pc(3.78, sill + .03, V0 - .36, Math.PI + .18); else {
+    B.box(C.frame, 0.5, 0.32, 0.04, 3.55, sill + 0.28, V0 - 0.35, 0, 0.3); B.box(C.frame, 0.3, 0.3, 0.2, 4.1, sill + 0.18, V0 - 0.4); for (const u of [2, 2.35, 2.7]) B.box(C.white, 0.21, 0.012, 0.29, u, sill + 0.04, V0 - 0.1, 0, u);
+  }
   // signs
   const sign = room(makeCanvasTex(768, 480, (c, w, h) => {
     const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#8f8f8f'); g.addColorStop(0.45, '#d5d5d3'); g.addColorStop(1, '#a9a9a8'); c.fillStyle = g; c.fillRect(0, 0, w, h);
@@ -294,7 +305,10 @@ function parcelHall(kit, M, { root, makeCanvasTex, makeCafeKit, makeCeilingTroff
   for (const v of [V0 + 0.2, V1 - 0.2]) for (const u of [-4.4, 8.6]) B.box(C.pillarMat, 0.46, top(u) - F0, 0.3, u, (top(u) + F0) / 2, v);
   // wooden tables with parcels
   const card = std({ color: 0xa98457 }), tape = std({ color: 0xd9c8a2 });
+  const parcelTable = kitPart(root, 'SITE_ParcelTable', B,
+    { Wood: C.wood, Cardboard: card, Tape: tape, White: C.white }, C.wood);
   for (const [u, v, ry] of [[-2.9, -6.4, 0.06], [-5.9, -5.4, 1.5]]) {
+    if (parcelTable) { parcelTable(u, F0, v, ry); continue; }
     const at = (a, b) => [u + a * Math.cos(ry) + b * Math.sin(ry), v - a * Math.sin(ry) + b * Math.cos(ry)];
     B.box(C.wood, 1.9, 0.05, 0.75, u, 0.9, v, 0, ry); for (const [a, b] of [[-0.85, -0.3], [0.85, -0.3], [-0.85, 0.3], [0.85, 0.3]]) { const [x, z] = at(a, b); B.box(C.wood, 0.08, 0.74, 0.08, x, 0.52, z, 0, ry); }
     for (const [a, b, w, h, d] of [[-0.6, 0, 0.42, 0.3, 0.34], [-0.1, 0.1, 0.34, 0.2, 0.26], [0.55, -0.08, 0.46, 0.34, 0.38]]) { const [x, z] = at(a, b); B.box(card, w, h, d, x, 0.925 + h / 2, z, 0, ry + a); B.box(tape, w + 0.01, h + 0.01, 0.05, x, 0.925 + h / 2, z, 0, ry + a); }
@@ -378,7 +392,7 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
     node.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.name?.startsWith('MAT_BLD_')) own ??= m; });
     node.clear();                                                                   // the node stays: picking and labels look it up
     const g = new THREE.Group(), visitor = (kind, u, y, v, ry) => addVisitor(g, `PROTO_student_${kind}`, u, y, v, ry);
-    const kit = b === BIZZ ? buildMall(M, W, own, S, post, makeBatch, { root, makeCanvasTex, makeCafeKit, makeCeilingTroffer, patch, K, visitor, light: (x, y, z) => addNightLight(g, x, y, z, 14, 26, 0xfff0d6) }) : buildBlock(M, W, own, b.shop, S, post, makeBatch);
+    const kit = b === BIZZ ? buildMall(M, W, own, S, post, makeBatch, { root, makeCanvasTex, makeCafeKit, makeCeilingTroffer, patch, K, visitor, light: (x, y, z) => addNightLight(g, x, y, z, 14, 26, 0xfff0d6) }) : buildBlock(root, M, W, own, b.shop, S, post, makeBatch);
     g.name = `V16_Kamsis_${b.k.slice(4)}`;
     g.position.set(b.at[0], 0, b.at[1]); g.rotation.y = b.F.ry;
     kit.B.flush(g, b.k, [M.roofUnder, M.screed, M.concrete, M.tileFloor, M.lampTube, post, ...W.mats]);
@@ -477,6 +491,14 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
   BLOK1.slice(1).forEach(([x, z], i) => { const [a, b] = BLOK1[i], L = Math.hypot(x - a, z - b); B.box(M.concreteLight, L + 0.5, 0.12, 1.5, (a + x) / 2, 0.06, (b + z) / 2, 0, Math.atan2(b - z, x - a)); });
   if (!W.men) row([103, 189.9], [168, 189.9], 4.7, 3);
   row(MALL.P(22.6, 19), MALL.P(22.6, -9), 4.8, 6);
+  // Estimated aisle locations. Sink the pad into the asphalt, leaving its top 8 mm proud.
+  const manhole = kitPart(root, 'SITE_Manhole', B,
+    { Concrete: M.concreteLight, Dark: M.steelDark, Grille: M.concreteDark }, M.concreteLight);
+  if (manhole) {
+    manhole(132.5, TOP - .012, 191.4, .1);
+    manhole(281.5, TOP - .012, 14.5, .65);
+    manhole(114.5, TOP - .012, -10.6, -.2);
+  }
   for (const [x, z, s] of [[148.7, 79.5, 31], [149.9, 88.6, 44]]) addParkedCar(temp, x, -z, Math.atan2(0.125, 0.992) - Math.PI / 2, s);
 
   const kit = makeKit(B, M, M.creamWall, M.brightRedRoof), P = poster(kit, post, S);
@@ -529,10 +551,26 @@ export function buildKamsis(root, M, patch, K, W, { makeBatch, makeCanvasTex, ma
     boxD(greyScreen, 1.12, H0 - F0 - 0.1, 0.1, 2.88, (H0 + F0) / 2, -0.15);
     for (let i = 0; i < 14; i++) boxD(M.concreteLight, 1.06, 0.03, 0.13, 2.88, F0 + 0.2 + i * 0.2, -0.15);
     // Wooden slatted waiting bench & small folding table on the left front apron
-    boxD(M.brownRail, 1.25, 0.06, 0.44, 2.86, F0 + 0.46, -1.25);
-    for (const du of [-0.54, 0.54]) for (const dv of [-0.16, 0.16]) boxD(M.steelDark, 0.05, 0.45, 0.05, 2.86 + du, F0 + 0.23, -1.25 + dv);
-    boxD(M.concreteLight, 0.82, 0.04, 0.52, 2.88, F0 + 0.72, -0.62);
-    for (const du of [-0.35, 0.35]) for (const dv of [-0.21, 0.21]) boxD(M.steelDark, 0.035, 0.72, 0.035, 2.88 + du, F0 + 0.36, -0.62 + dv);
+    const bench = kitPart(root, 'SITE_SlattedBench', B, {
+      Wood: M.brownRail, Metal: M.steelPost, Dark: M.steelDark, Rubber: M.steelDark
+    }, M.brownRail);
+    if (bench) {
+      // Keep the seat inside the apron, beyond the screen at u=2.38.
+      const [x, z] = FD.P(2.91, -1.25);
+      bench(x, F0, z, FD.ry, .67, 1);
+    } else {
+      boxD(M.brownRail, 1.25, 0.06, 0.44, 2.86, F0 + 0.46, -1.25);
+      for (const du of [-0.54, 0.54]) for (const dv of [-0.16, 0.16]) boxD(M.steelDark, 0.05, 0.45, 0.05, 2.86 + du, F0 + 0.23, -1.25 + dv);
+    }
+    const foldTable = kitPart(root, 'SITE_PlasticTable', B,
+      { Plastic: M.concreteLight, Dark: M.steelDark, Rubber: M.steelDark }, M.concreteLight);
+    if (foldTable) {
+      const [x, z] = FD.P(2.88, -.62);
+      foldTable(x, F0, z, FD.ry);
+    } else {
+      boxD(M.concreteLight, 0.82, 0.04, 0.52, 2.88, F0 + 0.72, -0.62);
+      for (const du of [-0.35, 0.35]) for (const dv of [-0.21, 0.21]) boxD(M.steelDark, 0.035, 0.72, 0.035, 2.88 + du, F0 + 0.36, -0.62 + dv);
+    }
     // Front fascia signboard (COOP DOBI) & steel support posts + sloping corrugated metal canopy roof + interior light
     boxD(M.concreteLight, 4.74, 0.68, 0.08, -0.05, 3.02, -1.60);
     postD('dobi', -0.05, -1.65, 0, -1, 4.7, 0.66, 2.69);

@@ -49,6 +49,7 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   const face = (u, v, ry) => {
     const c = Math.cos(ry), n = Math.sin(ry), P = (s, y, o) => [u + c * s + n * o, y, v - n * s + c * o];
     return {
+      put: (fn, s, y, o, turn = 0) => fn(...P(s, y, o), ry + turn),
       box: (mat, w, h, d, s, y, o, rz = 0) => { const p = P(s, y, o); B.box(mat, w, h, d, p[0], p[1], p[2], 0, ry, rz); },
       rod: (mat, a, b, r, k = 5) => B.rod(mat, P(...a), P(...b), r, k),
       cut: (mat, shape, d, s, o) => { const p = P(s, 0, o); B.put(mat, new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 7 }), B.at(p[0], 0, p[2], 0, ry)); },
@@ -193,6 +194,7 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   B.rod(M.tanTrim, [RC, 17.6, 0], [RC, 19.0, 0], 0.07, 7);
 
   // side porches on the lawn and the lake side, with three steps round them, and the foot-washing taps beside them
+  const tap = kitPart(root, 'SITE_WallTap', B, { Metal: M.hardware, Dark: M.steelDark }, M.hardware);
   for (const s of [-1, 1]) {
     const F = face(PU, s * HW, s > 0 ? 0 : Math.PI), D = 4.0, top = 6.2;
     for (const [i, y] of [[2, 0.18], [1, 0.33], [0, 0.48]]) F.box(tile, 8.6 + i * 0.66 + 0.66, y - 0.02, D + 0.95 + i * 0.33, 0, y / 2, (D + 0.95 + i * 0.33) / 2);
@@ -218,7 +220,14 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
     w.box(tile, 2.1, 1.35, 0.16, 0, 0.78, 0.32);
     w.box(tile, 2.3, 0.4, 0.16, 0, 0.3, 1.2); for (const e of [-1, 1]) w.box(tile, 0.16, 0.4, 0.9, e * 1.07, 0.3, 0.76);
     w.box(M.concreteDark, 2.0, 0.06, 0.8, 0, 0.17, 0.76);
-    for (let i = 0; i < 4; i++) { const x = -0.72 + i * 0.48; w.rod(M.steelPost, [x, 0.95, 0.4], [x, 0.95, 0.56], 0.022); w.rod(M.steelPost, [x, 0.96, 0.55], [x, 0.86, 0.57], 0.018); }
+    for (let i = 0; i < 4; i++) {
+      const x = -.72 + i * .48;
+      if (tap) w.put(tap, x, .95, .4);
+      else {
+        w.rod(M.steelPost, [x, .95, .4], [x, .95, .56], .022);
+        w.rod(M.steelPost, [x, .96, .55], [x, .86, .57], .018);
+      }
+    }
   }
 
   // ================= annex =================
@@ -267,6 +276,10 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   B.plane(rug, 6, 4.2, C1 + 3.5, F_COURT + 0.006, 0, Math.PI / 2, -Math.PI / 2);
 
   // rooms behind the corridors, foyer walls and ceilings
+  const board = kitPart(root, 'SITE_NoticeBoard', B, {
+    Dark: M.steelDark, BoardBlue: std({ color: 0x2f62a8 }), Metal: M.hardware,
+    AccentRed: std({ color: 0xb02d28 }), Paper: white
+  }, M.steelDark);
   for (const s of [-1, 1]) {
     const F = face((C0 + C1 + 2.6) / 2, s * RW, s > 0 ? Math.PI : 0), L = C1 + 2.6 - C0;
     F.box(inner, L, CE - 0.55, 0.2, 0, (CE + 0.55) / 2, -0.1);
@@ -275,7 +288,10 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
       if (i % 2) { F.box(M.steelDark, 1.15, 2.1, 0.06, x, F_HALL + 1.05, 0.03); for (let j = 0; j < 7; j++) F.box(M.steelPost, 0.025, 2.05, 0.03, x - 0.5 + j / 6, F_HALL + 1.05, 0.08); for (const y of [0.5, 1.05, 1.6]) F.box(M.steelPost, 1.1, 0.025, 0.03, x, F_HALL + y, 0.08); F.box(trim, 1.35, 0.1, 0.1, x, F_HALL + 2.16, 0.04); }
       else F.box(M.glass, 1.4, 1.0, 0.05, x, 2.2, 0.03);
     }
-    F.box(std({ color: 0x2f62a8 }), 1.3, 0.9, 0.04, s * 1.5, 2.25, 0.05);           // notice board
+    // Solid pier between window and door. Their centres are at +/-1.6 m.
+    if (board) F.put(board, 0, 2.25, .002); else {
+      F.box(std({ color: 0x2f62a8 }), 1.3, 0.9, 0.04, s * 1.5, 2.25, 0.05);           // notice board
+    }
     B.box(inner, E1 - C1 - 2.6, CE - 0.35, 0.2, (C1 + 2.6 + E1) / 2, (CE + 0.35) / 2, s * (CW + 0.1));
     B.box(inner, 0.2, CE - 0.55, RW - CW, C1 + 2.7, (CE + 0.55) / 2, s * (CW + RW) / 2);
     B.plane(ceiling, L, RW - CW + 0.4, (C0 + C1 + 2.6) / 2, CE, s * (CW + RW) / 2, 0, Math.PI / 2, L / 1.2, 2.5);
@@ -322,7 +338,15 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
       F.box(white, 0.6, CE - 0.4, 0.6, e * 3.2, (CE + 0.4) / 2, 0); F.box(tile, 0.66, 0.22, 0.66, e * 3.2, F_COURT + 0.11, 0);
     }
     F.box(wall, 2 * CW, 0.85, 0.3, 0, CE + 0.5, 0.02); F.box(white, 2 * CW, 0.12, 0.42, 0, CE + 0.98, 0.02);
-    F.box(M.steelDark, 0.7, 0.2, 0.08, 0, 4.12, -0.2);
+    // Reverse the courtyard normal to face the foyer. Wall depth is .28 m.
+    const clock = kitPart(root, 'SITE_PrayerClock', B, {
+      Dark: M.steelDark, Metal: M.steelPost, Gold: std({ color: 0xcaa24a, roughness: .35 }),
+      Screen: std({ color: 0x11151b, roughness: .16 }),
+      LED: std({ color: 0xff5533, emissive: 0xff4422, emissiveIntensity: .85 })
+    }, M.steelDark);
+    if (clock) F.put(clock, 0, 4.12, -.142, Math.PI); else {
+      F.box(M.steelDark, 0.7, 0.2, 0.08, 0, 4.12, -0.2);
+    }
   }
   {
     const F = face(C0, 0, Math.PI / 2), G = face(U1, 0, Math.PI / 2);              // hall side: tall centre bay, two smaller arches each side
@@ -396,7 +420,12 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
     // dark gates folded back beside the inner arch, tables, potted plants
     for (const e of [-1, 1]) railing(face(E1 - 0.9, e * 1.95, 0), 1.3, F_COURT, 0, 0, M.steelDark);
     B.box(white, 2.0, 0.05, 0.7, 38.2, 0.86, 2.5); for (const a of [-0.9, 0.9]) for (const b of [-0.28, 0.28]) B.rod(M.steelDark, [38.2 + a, F_PORCH, 2.5 + b], [38.2 + a, 0.84, 2.5 + b], 0.025, 4);
-    B.box(M.brownRail, 1.8, 0.05, 0.4, 35.9, 0.58, 2.8); for (const a of [-0.8, 0.8]) B.box(M.brownRail, 0.06, 0.42, 0.36, 35.9 + a, 0.36, 2.8);
+    const bench = kitPart(root, 'SITE_SlattedBench', B, {
+      Wood: M.brownRail, Metal: M.steelPost, Dark: M.steelDark, Rubber: M.steelDark
+    }, M.brownRail);
+    if (bench) bench(35.9, F_PORCH, 2.8, 0, 1.15, 1); else {
+      B.box(M.brownRail, 1.8, 0.05, 0.4, 35.9, 0.58, 2.8); for (const a of [-0.8, 0.8]) B.box(M.brownRail, 0.06, 0.42, 0.36, 35.9 + a, 0.36, 2.8);
+    }
     const pots = makeBatch(), plant = kitPart(root, 'SITE_PottedPlant', pots,
       { Pot: M.concreteLight, Leaf: M.foliage, Soil: M.brownRail }, M.concreteLight);
     const pot = (u, v, k = 1) => {

@@ -253,9 +253,9 @@ export function upgradeAllCampusPrototypes(protoRoot) {
   };
 
   replaceProto('P_PROTO_bus', buildBus({ ...mats, body: mats.busBody }));
-  replaceProto('P_SM_StreetLamp', buildStreetLamp(mats));
   // Preserve Blender geometry when present, including single-mesh roots.
   const needsFallback = name => !protoRoot.getObjectByName(name)?.getObjectByProperty('isMesh', true);
+  if (needsFallback('P_SM_StreetLamp')) replaceProto('P_SM_StreetLamp', buildStreetLamp(mats));
   if (needsFallback('P_PROTO_bench')) replaceProto('P_PROTO_bench', buildParkBench(mats));
   if (needsFallback('P_PROTO_wakaf_gazebo')) replaceProto('P_PROTO_wakaf_gazebo', buildWakafGazebo(mats));
   replaceProto('P_PROTO_bus_shelter', buildBusShelter(mats));

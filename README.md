@@ -1,13 +1,174 @@
-# PMS 3D Campus Map V37 (Unofficial) · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V44c · 莫占沙理工学院 3D 校园地图
 
-An interactive 3D campus map of **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** built with Three.js and WebGL — featuring real-site architectural reconstructions, sheltered walking route planning, realistic day/dusk/night atmosphere, photo tour comparisons, and a first-person ground walk mode.
+**[打开地图 · Open map](https://liaoyanyi659-hue.github.io/map-pms-3d/)**　[校门漫游](https://liaoyanyi659-hue.github.io/map-pms-3d/#walk=gate) · [校园俯视](https://liaoyanyi659-hue.github.io/map-pms-3d/#cam=88,3,-90,220,0.7,0,10) · [白天湖畔](https://liaoyanyi659-hue.github.io/map-pms-3d/#cam=-22,0,57,23,1.425,-1.19,10) · [夜晚湖畔](https://liaoyanyi659-hue.github.io/map-pms-3d/#cam=-22,0,57,23,1.425,-1.19,20)
 
-> **Live Demo (GitHub Pages):** https://liaoyanyi659-hue.github.io/map-pms-3d/  
-> **Disclaimer:** This is a community-made **unofficial** schematic 3D campus map for orientation and visualization, not an official Politeknik Muadzam Shah survey.
+Explore **Politeknik Muadzam Shah (PMS), Pahang, Malaysia** in English, Malay or Chinese. Search for a building, plan a sheltered walk or explore at ground level. V44c adds more natural skies and lake reflections, refines campus buildings and reduces drawing work in stationary mobile views.
 
----
+这是非官方校园导览。可搜索地点、比较普通路线和有盖路线，或切换到第一人称漫游。模型尺寸、坡度、灯光、天气和部分设施位置为视觉估算。实际通行请遵循现场标识。
 
-## Features · 核心功能
+> This unofficial map is for orientation. Building dimensions, terrain and lighting are approximate. Follow campus signs and current access restrictions.
+
+[操作指南 · Controls](#controls--操作指南) · [本地运行 · Run locally](#run-locally--本地运行) · [来源与说明 · Credits](#credits--disclaimer--致谢与免责声明)
+
+## V44c · 这次更新了什么
+
+本次发布汇总 V37 之后的 V38 至 V44c 改动。
+
+- **湖面与天空**　晨昏的薄雾随太阳方向变化。晴天可见细小波光，雨天有水滴涟漪，夜间湖边灯光随波纹拉长。手机用近似的岸景倒影节省绘制时间，电脑在开启镜面反射时显示更完整的岸景。
+- **建筑与设施**　修整教学环斜撑、宿舍雨棚与排水管、屋顶接缝及南区路沿。更新校门、两间食堂、体育场馆、伊斯兰中心与 Bizz Mall 的近景设施。玻璃、木地板、瓷砖和金属各有不同的反光。
+- **手机俯视**　高画质下，镜头高于 125 米并停稳后，跳过完全被遮住的静态物件。移动镜头或更新阴影时重新判断。天空、水面、建筑细节和阴影分辨率保持不变。
+
+### 手机模拟测试
+
+在同一台电脑用 Chrome 模拟 428 × 926 手机，画布为 856 × 1852。固定晴天 10 时、相机高 171.3 米，预热后连续绘制 6 秒。各版本轮换顺序测四轮，下表为四轮中位数。
+
+| 版本 | 帧率（FPS） | 95% 的帧用时不超过 | 每帧绘制次数 | 估算显存分配 |
+| --- | ---: | ---: | ---: | ---: |
+| V43 | 135.9 | 8.80 ms | 482 | 143.92 MiB |
+| V44b | 143.25 | 8.00 ms | 468 | 144.69 MiB |
+| V44c | 142.9 | 7.45 ms | 332 | 144.69 MiB |
+
+V44c 与 V44b 的帧率接近，每帧绘制次数减少约 29%。八个视角在同一帧开关优化后，画面像素颜色一致。四轮中仍有 3 帧超过 16.67 毫秒，最长 39.6 毫秒。这些数据来自电脑模拟，尚未做手机真机测试。实际手机表现还取决于设备、温度和浏览器。
+
+### 兼容性与已知限制
+
+- 509 条界面文本均有翻译。全图检查 2,518 段路线，其中 108 段位于校外漫游边界之外。宿舍区 870 段全部通过。
+- 网站共 107 个文件，五批道具合入后 `data/hep.glb` 为 2,343,288 字节，包含 66 个独立节点。可分别打开 [HEP 简化模型](https://liaoyanyi659-hue.github.io/map-pms-3d/?hep=old) 和 [宿舍简化模型](https://liaoyanyi659-hue.github.io/map-pms-3d/?kamsis=old)。两间食堂通常合计显示 104 名就座学生，HEP 简化模式显示 106 名。
+- 草地仅在三处非通行边缘增加浅坡。全校起伏和女生宿舍一带约 2 米的高差尚未完整建模。
+
+## Version history · 各版改动与估算依据
+
+### V44c · 手机高画质固定镜头
+
+手机高画质、相机高于 125 米并且停稳至少 300 毫秒后，利用 WebGL 2 的 `ANY_SAMPLES_PASSED` 对原有不透明静态绘制作遮挡检查。最多复用 32 个查询对象，在后续帧读取已就绪的结果。仅跳过没有像素通过深度测试的静态物件。切换视角、画质、阴影更新、路线导航或活动行人等情况会退出或重建遮挡结果。保留原绘制顺序、拾取、碰撞、阴影、地面和所有动态效果，不增加渲染通道或图片贴图。油棕和车辆实例不参与查询。设备上首次检查有一定开销，未做真机测试。
+
+### V44b · 手机高画质静止俯视
+
+手机使用 2048 阴影档且相机高于 125 米时，镜头稳定 160 毫秒后将画面外预留范围从 6 米收紧至 0.25 米。拖动、缩放、旋转或切换画质时重新判断。相机矩阵的极小数值波动不再反复触发停车区重算。对跨度较大的静态物件，只缓存视野内各段的三角形索引，顺序与原件一致，索引缓存上限 1 MiB。阴影更新使用原几何，绘制后恢复原对象，保留碰撞、拾取和原有闲置省电策略。
+
+### V44 · 天空、建筑与室内材质 44a
+
+基于 V43，保留 V42b 材质、V43 湖岸反射和 40f 手机高空绘制。网站 107 个文件，未新增图片贴图、模型文件或渲染通道。建筑形状、树木、油棕、车辆、候车亭、路线与碰撞保持原样。
+
+- **天空与环境反射**。将 [Three.js r187 Sky](https://github.com/mrdoob/three.js/blob/r187/examples/jsm/objects/Sky.js) 中的瑞利与米氏散射计算移到原有天空球顶点，保留原云、太阳、星空、雨雾和暖夜。MIT 许可在 `pms/shaders.js`。散射强度、空气浑浊度、环境色均为视觉模拟，未实测当地气象。
+- **建筑与道具**。电脑端的 [MeshPhysicalMaterial](https://threejs.org/docs/pages/MeshPhysicalMaterial.html) 用于共享玻璃、宿舍窗玻璃、教学楼等程序化立面的窗格，保留哑光灰泥、窗框、磨砂百叶和原有夜间室内灯光。大礼堂木地板和有釉砖地坪使用不同清漆强度。备餐台和亮金属配件的拉丝高光沿表面方向，主食堂台面模拟中性顶棚反光。清漆厚薄、金属拉丝与反光颜色均为估算。手机沿用轻量标准材质。电脑高空打开时提前准备泳池材质，避免首次向西平移时临时编译。
+- **手机合批实验**。支持 WEBGL_multi_draw 的手机可用 `?batch=on` 测试 [BatchedMesh](https://threejs.org/docs/pages/BatchedMesh.html)。高于 125 米才替换部分静态、同材质的建筑构件，原物件继续负责拾取、碰撞、阴影。测试机上 90 件分成 6 组。合批会使用内部矩阵和索引数据纹理。两次模拟高画质平移的平均绘制次数由 512 降到 497，帧率均值由 123.8 降到 116.4，因此默认关闭。删除参数或用 `?batch=old` 可回到原绘制方式。
+
+### V43 · 湖岸倒影 43a
+
+网站 107 个文件，不增加美术贴图、光源或渲染通道。保留原有校园几何体、路线与碰撞。
+
+对照实拍 05、09，参考 [Three.js Water](https://github.com/mrdoob/three.js/blob/dev/examples/jsm/objects/Water.js) 的视角反射和扰动思路。V42 的电脑镜面等待大量材质准备，实测进入湖边约 30 秒才就绪。V43 在原有镜面通道中复用模型和贴图，用简化的明暗和自发光绘制岸景。较远和很小的物件不进入倒影，避免在水中重复叠加灯的光晕。水面波纹方向跟随相机投影，随距离衰减。
+
+手机和省电模式继续关闭镜面。使用已有遮蔽高度图估算岸边建筑的轮廓。伊斯兰中心西墙按现有模型的局部位置、37 米面宽和中央两侧各 5 个 3.2 米窗格近似投影。窗形、颜色、倒影长度、风速与波幅均为视觉估算，不逐一反射树木和人物。
+
+### V42 · 材质与光影 42b
+
+保留 40f 手机高空优化、五批道具和 66 个 HEP 节点。网站共 107 个文件。未增加贴图文件、光源、渲染通道，模型、实例、路线与碰撞数据沿用 V41。
+
+以下均为视觉模拟。照片 03、17 用于判断礼堂木地板和伊斯兰中心柱脚的明暗关系，照片 05、09 用于对照近水风纹和远岸倒影。材质参数、色调、光泽、纹理尺度、阴影范围及水面和空气散射强度均为估算，未做现场光度测量。
+
+- 木条长凳、食堂和包裹中心木桌面、体育馆木桌采用局部坐标估算顺纹。木纤维和粗糙度变化在 14 至 28 米间淡出。备餐台、水龙头、公告框和网柱复用金属纹理模拟细拉丝与天空反射，浅色钢柱保留漆面亮度。
+- 大礼堂地板沿原有 90 × 16 像素拼板和错缝计算清漆光。墙脚和柱脚使用已有遮蔽图，向上约 28 厘米淡出。礼堂采用 0.42 米地坪，伊斯兰中心按院落 0.40 米、前廊 0.16 米、较高祈祷厅 0.62 米分区近似。只影响明暗，不改变步行高度。
+- Tasik PMS 的近水增加两组交错细风纹，随着波纹在画面中变小而淡出。利用水面法线估算太阳碎光，雨天减弱。手机和关闭镜面时，沿视线采样原有湖岸遮罩，估算岸边深绿渐变，不逐栋反射建筑。电脑保留原有镜面。夜间沿视线复用既有灯光图模拟断续的暖金倒影，方向和长度是近似值。泳池不叠加岸影及湖灯。清晨和黄昏迎光雾、彩钢屋面波峰亮边复用同一太阳方向与晴朗度。
+- 电脑高画质曾试 4096 和 3072，两次都出现平移帧率下降。最终采用原有 2048，在高画质下将 PCF 阴影滤波半径缩至原来的 78%（下限 0.85），保留天气影响。手机高、标准、省电仍为 2048、1024、0。手机帧率由电脑 Chrome 模拟，不能代表真机。
+
+### V41 · 第五批近景道具 41a
+
+原有 HEP 模型库合入 10 个 Draco 压缩零件，增加 70,688 字节，未新增贴图。加上 `?hep=old` 可检查原有几何体回退。
+
+以下按实拍 03、16–19、21、22、45 与原有场景布置。所有未实测的尺寸、位置、颜色、器材样式、纸张与电子钟显示均为视觉估算。钟面为静态示意，不提供实时祈祷时间。
+
+- 大礼堂三片有球网的羽毛球场共用六根约 1.58 米高的带轮网柱。滑轮朝球网。
+- 南区球场的两座篮球架和两座五人制球门落在红色场地面。篮球架基座约 36 厘米宽，球门后网深约 70 厘米。球门向场内收约 19 厘米，后网与底座保留约 11 厘米间隙。
+- 伊斯兰中心两侧净身处各四个水龙头。两块蓝色公告栏安装在门窗之间，门厅侧拱顶装电子钟，前廊换为木条长凳。
+- 泳池建筑路侧一块公告栏，池边走廊两条长凳。Bizz Mall 柜台电脑和文件朝工作人员一侧。Coop Mart 过道与 Coop Dobi 等候区更换木条凳。洗衣店折衣桌按模型原尺寸 0.82 × 0.56 × 0.74 米放置，旁边长凳收短至约 1 米，避让隔板。
+- Kompleks Sukan 正门南侧加蓝公告栏，壁画下两条木凳。后方五组 A 字器材架和垫子沿仓库排列，备用球门朝院内，后网朝墙。四脚在约 0.14 米高的水泥地面上，避开排水沟。
+
+### V40 · 手机俯视平移和阴影优化 40f
+
+- 平移时先读取小地图是否可见，再移动建筑标签。标签在屏幕上的整像素位置未变时，跳过重复样式写入。标签筛选、避让和定位仍跟随镜头。
+- 手机相机高于 125 米且需要刷新阴影时，部分同一父节点、变换和投影面一致的小型不透明静态零件可以一起投影。只在内存中复制原有三角形的位置，额外占用少量缓冲。组内物件隐藏或超出投影范围时回到逐件处理。主画面、碰撞、拾取、阴影刷新条件及分辨率不变。
+- 固定高画质、相机高 171.3 米、左右各平移 36 米。浏览器的手机尺寸模拟用于同机对照，无法确定历史慢帧中每一项浏览器内部耗时，实际设备帧率会随负载变化。
+
+### V40 · 手机高画质平移复测 40e
+
+在手机上方俯视、相机高度超过 125 米时，远景停车批次改为逐车检查可见范围。主画面保留 6 米平移余量，投影仍走原有停车批次。刷新太阳阴影时，跳过完全位于投影范围外的静态网格，沿用已有的 2 米包围盒余量。临时修改在绘制后恢复。
+
+- 保持 40d 的阴影刷新频率、分辨率、光照、模型及材质，沿用第 4 批道具。低空和步行保持原样，校外油棕、校巴与巴士亭未改动。
+
+### V40 · 手机俯视平移优化 40d
+
+- 当手机相机高于 125 米，平移触发阴影更新时也使用主镜头的可见范围。镜头外的投影物仍可参与太阳阴影计算。长模型先按原范围投影，再按镜头范围绘制。渲染结束后恢复临时设置。
+- 校内阔叶树、椰树与灌木共用原有模型和材质。仅在阴影更新帧，按太阳阴影相机的范围另选投影实例，并给枝叶运动留出 2 米余量。手机端多使用少量实例缓冲。校外油棕、巴士与巴士亭保持原状。
+- 没有调整阴影覆盖范围、刷新条件、贴图分辨率和画质倍率。低空、步行及电脑端保留原渲染路径。此项优化降低渲染高峰，真机帧率仍取决于设备和当时的系统负载。
+
+### V40 · 手机高空俯视优化 40c
+
+- 手机相机高于 125 米时，沿用 38b 的可见范围筛选。对横跨大范围的静态模型，把原有三角面按连续 128 面分段记录范围，只跳过两端整体在镜头外的段，保留原有绘制顺序。校内灌木按单株检查。未改变校外油棕、巴士或巴士亭。
+- 沿用原有移动余量，保留投影边缘的物件。仅在主画面绘制时临时调整范围，绘制结束后恢复。阴影重绘、低空、步行及电脑端仍使用原分组。所有画质档位、阴影贴图尺寸和光照参数不变。
+
+### V40 · 第四批近景道具 40b
+
+沿用 40a 的光影、39b 的座位和冷柜布置、38b 的手机俯视优化。网站共 107 个文件。新的 9 种 Blender 道具共摆放 36 件，已并入 `data/hep.glb`（2,272,600 字节，增加 62,792 字节）。沿用已有光源和贴图。预加载与实际资源版本保持一致，旧模型模式不预取相应的模型包。
+
+参考现场照片 03、11、12、21、26、34。**下列尺寸、颜色、安装高度、朝向及精确摆位均为视觉估算，坐标以米计。** 桌面、墙面、柱面和灯架按地图现有几何对齐。
+
+- 主食堂采用 5 张 2.00 × 0.74 米的不锈钢备餐台，台面离地 0.86 米。Renjis 的 9 个餐盘留在原位。壁挂电视宽约 1.04 米，背架贴档口墙。两只约 0.48 米高的饮料桶分别靠第一档和 Renjis 桌边。冷柜和冰柜仍在有洗手台时一起移开 1.16 米。主食堂两种模式均为 65 人就座，学术区食堂默认 39 人、旧版 41 人，合计分别为 104 人和 106 人。
+- 正门太阳能灯高约 4.34 米，底座在绿化岛局部坐标 (−15.1, 0.2, 5.5)，沿用暖色灯管和地面光晕。体育中心双旗杆基座约 2.08 × 3.28 米，两只套环间距 1.8 米，旗杆位置不变。
+- 大礼堂在舞台两侧装 2 只音箱，侧墙另装 8 只。侧墙背架贴到凸出墙面 0.22 米的柱面。灯架下沿高程 8.75 米，11 盏射灯朝向舞台，沿用室内灯材质。
+- Bizz Mall 快递厅放置两张 1.90 × 0.75 米的木桌，每张有 4 件包裹。男宿舍、Bizz Mall、女宿舍停车场各放一个 0.80 米见方的井盖底座。世界坐标 (x, z) 分别为 (132.5, 191.4)、(281.5, 14.5)、(114.5, −10.6)。底座嵌入沥青 1.2 厘米，最高处高出路面约 3.3 厘米。未改道路和路线数据。
+- `?hep=old` 使用简化备餐台、电视、灯杆、旗座、音箱、射灯和快递桌，省略新增饮料桶及井盖。旧版校门绿化岛较窄，简化灯杆移至岛内 (−15.1, 0.33, 4.4)，光晕随灯位调整。
+
+### V40 · 日照、雨景与夜间灯光 40a
+
+**以下均为视觉模拟，颜色、反光强度与遮蔽程度未经实地测量。**
+
+- 标准和高画质下，步行时太阳阴影的正交投影半径由 80 米收至 44 米。分辨率不变，阴影每米采样约为原来的 1.82 倍。高画质每个阴影像素约覆盖 4.3 厘米，标准约 8.6 厘米。中心前移 5 米，在光源投影平面按整像素对齐。步行转向时复用阴影，移动超出跟随范围后更新。远处阴影覆盖范围相应变小。省电档仍关闭实时阴影，俯视继续按原距离缩放。
+- 校内阔叶树和椰树根据阳光方向、观察方向、枝叶朝向及离树心的距离模拟透光和内层遮蔽。透光随日照减弱，夜间沿用原灯色。树干、灌木和校外油棕不采用新透光效果。
+- 参考照片 10、25，主食堂、学术区食堂、伊斯兰中心和 Bizz Mall 使用瓷砖材质的区域在低角度有柔和釉面反光，砖面粗糙度逐块变化，砖缝保持粗糙。室内低位立面利用已有屋顶遮蔽图和估计地坪高度，在地坪以上约 28 厘米范围渐暗。这是接触阴影近似，无法逐件还原物体投到地面的阴影。
+- 雨天湖面和泳池用同一落点生成内外两圈扩散波，远处按像素大小淡出。晴天保留原有风浪。湿路参考照片 01、07，沿视线复用原灯光图模拟暖色反光，未新增光源、屏幕空间反射或额外渲染通道。
+
+### V39 · 39b
+
+**食堂与主校门 · 第三批零件**　参照照片 01、02、07、08、10、11、12、25、34、44。下列尺寸（宽 × 深 × 高，米）、材质、颜色、朝向与摆放位置均为视觉估计，未实测。坐标以各自食堂或主校门的局部坐标系为准。零件打包进 `data/hep.glb`，共 2,209,808 字节，无新增贴图或网站文件。`?hep=old` 保留旧布局和简化零件。
+
+| 零件 | 估计尺寸 | 估计摆放 |
+| --- | --- | --- |
+| 红蓝双拼餐桌和八个圆凳 | 2.49 × 1.76 × 0.78 | 主食堂和学术区食堂沿用原桌位、朝向与配色。凳中心沿长边 ±0.94、±0.33，横向 ±0.71，凳面距地 0.475 米。 |
+| 冰淇淋冰柜 | 1.70 × 0.72 × 0.89 | 主食堂档口前，局部 (x,z) 为 (12.59,13.65)，面向餐区。 |
+| 饮料冷柜 | 0.64 × 0.69 × 1.90 | (13.775,13.625)，两柜一起沿摊位排向内移动 1.16 米，避开第三个台盆及其使用空间。玻璃沿用贩卖机材质，顶部灯箱随夜灯亮起。 |
+| 木条柜台 | 1.38 × 0.76 × 1.05 | (-1.45,15.025)，面向餐区。 |
+| 四个壁挂洗手盆 | 各 0.56 × 0.44 × 0.54 | 沿 x=15.485 的墙面，按四面镜子中心对齐，中心间距约 1.63 米，含龙头及排水弯管，离地约 0.46 至 1 米。 |
+| 两台道闸 | 各 0.45 × 0.40 × 1.14 | 主校门 (-3.2,15.35)、(-3.2,-11)，机箱底高 0.155，原白杆从车道一侧转轴接出。 |
+| TNB 配电箱 | 1.48 × 0.86 × 1.86 | 入口草坪 (26.8,-21)，底高 0.05，双门朝道路（局部 -X）。 |
+| 折叠桌 | 1.50 × 0.70 × 0.74 | 保安亭门廊 (-1.75,0.9)，长边沿 Z。 |
+| 两把蓝色塑料椅 | 各 0.47 × 0.49 × 0.83 | (-0.95,1.2) 与 (-2.6,1.1)，相向摆放。桌椅下方地面高度 0.56。 |
+
+两间食堂沿用各自原有的座位选择。常规模式共有 104 名就坐学生（主食堂 65、学术区 39），旧模型模式为 106 名（65、41），人数与实际在校人数无关。
+
+### V39 · 39a 的建筑修整和草坡
+
+以下尺寸、接缝和位置为实拍与模型对照后的视觉估计，未经测绘。
+
+- 教学环的 V 形支撑只装在有柱的走廊，底脚与柱共用角度并收进柱面。无外柱的悬挑段取消斜杆。图书馆旁楼梯塔两侧屋檐各外伸约 0.45 米，端头约 0.76 米。HEP 北侧三段拱廊在距环心约 14 米处收边，原步道标高不变。
+- 十栋学生宿舍共用修整后的转角。短雨棚宽约 0.90 米、出挑约 0.67 米，另一侧缩约 0.22 米，首层长棚两端一并收短。两组落水管沿墙移动约 0.62 和 0.66 米。用 Blender 5.3 从 V38 现有宿舍网格导出，沿用其余配件并合回 V36 栏杆。
+- 教职工宿舍区在 39、41、43 栋附近补七个路沿开口。43 栋东翼端墙内退约 1.4 米，两侧各收约 1.15 米，屋面和空调同步内收。保留原道路、路网与地面高度。照片 38 附近 Cafe Koi 路灯移至平缓路缘，约 (100.5, -20.85)。
+- JRKV 中庭靠楼翼一侧的檐口半径约 19.7 米，邻楼减小挑檐。Dewan Besar 过街廊止于门廊外檐，拱高约 0.54 米。JPH 两个天窗基座按约 1:5 屋坡收边，附金属压边，中部改用薄斜盖板。
+- 仅在纯草地增加三处浅坡。照片 07 入口草坪 (2, -196.35)、19 伊斯兰中心后缘 (102.7, 119.5)、27 JTMK 路边 (132, -37.6)，范围分别约 8.3 × 4.4、7.3 × 6.1、11 × 4.5 米，最高比平草面高约 31、35、42 厘米。三处共 576 个三角面，沿用校园草地材质。脚下高度和草叶按同一三角面插值。全校大坡度及女生宿舍停车场附近约 2 米的真实高差仍未模拟。
+
+### V38 · 校园灯具、路边设施和手机俯视优化
+
+**38b 手机俯视优化**　镜头高于 125 米时，按屏幕范围筛选校内阔叶树和椰树，同一模型和精度的可见树木合并绘制。长条建筑构件再用外框检查一次，完全在画面外才跳过。镜头短距离平移时复用可见列表，并预留 6 米余量。转动、缩放或切换模型精度时重新检查。更新阴影时仍使用完整场景。高画质保留原来的分辨率、纹理和树叶密度，漫游及低空继续沿用原有模型。校外油棕不变。
+
+第二批 Blender 零件参考现场照片 01、04、05、07、42 和视频 2 的 01:48–02:04。以下尺寸与摆放位置均为目测估计，未经实地测量。
+
+- 校园弯臂路灯约高 7.95 米，湖边庭院灯约高 4 米。沿用原有灯位和夜间灯光，远处每盏灯分别从 776 和 384 个三角面降到 76 和 60 个。
+- 主校门平台放置三只约高 0.73 米、底座约 0.36 米见方的路锥。入口草坪的红白水马各约长 1.41 米、宽 0.51 米、高 0.84 米。
+- 伊斯兰中心与 JPH 之间的垃圾房路口，排水箅连框约 1.50 × 1.70 米，高 0.24 米。路牌柱脚与箅框分开，格栅下不生成草叶。
+- Cafe Akademik 走廊外柱的消防卷盘约宽 0.57 米、深 0.33 米、高 0.77 米。安装在 303.9°、半径 93.5 米处的走廊侧，底边距地板约 1.15 米，低于壁扇，避开半径 101 米处的两只电箱。
+- 护岸石原型约 0.50 × 0.49 × 0.41 米。地图沿用原有湖岸石堆，旧版隐藏的石块点位仍然隐藏。皮划艇和浮码头仅存于零件包内，未在地图摆放。
+- 两个模型文件合计增加 68,792 字节，未新增贴图。使用 `?hep=old` 可查看旧版路锥、水马、排水箅和未安装消防卷盘的旧食堂。
 
 ### V37 · 校园设施与手机显示优化
 
@@ -330,13 +491,15 @@ On phones, the overhead view draws opaque roofs before the ground and batches di
 
 ## Run Locally · 本地运行
 
-Serve this folder with any static HTTP server (required for ES Modules & WebGL assets):
+在仓库根目录启动静态服务器，无需安装前端依赖或运行 Blender。请使用支持 WebGL 2 的浏览器。
+
+Run a static HTTP server from the repository root. No build step is required.
 
 ```bash
-python -m http.server 8000 --bind 127.0.0.1
+python -m http.server 8744 --bind 127.0.0.1
 ```
 
-Then open `http://127.0.0.1:8000/` in Chrome, Edge, or Safari.
+Then open `http://127.0.0.1:8744/` in Chrome, Edge, or Safari.
 
 ---
 
@@ -352,7 +515,7 @@ Then open `http://127.0.0.1:8000/` in Chrome, Edge, or Safari.
 
 - Campus footprint base data derived from OpenStreetMap & campus reference guides; key buildings, covered walkways, car parks, and exterior details refined from on-site reference photographs.
 - Soft shade: when the map opens, the campus is drawn once from above as a height picture (`bakeShade` in `pms/surface.js`); corners, courtyards and the space under roofs then get less light from the sky. Small parts of one group that share a material are joined into one mesh (`mergeParts` in `pms/app.js`).
-- Phones: all quality settings share one set of shaders, the lake mirrors only the sky, and if the browser drops the graphics memory the page starts again at the same place, one quality step lower if the map was in use (`prepareShaders`, `watchContext` in `pms/app.js`). The quality panel shows how often that happened.
+- Phones: all quality settings share one set of shaders, the lake combines sky reflections with an approximate shoreline and warm lamp reflections, and if the browser drops the graphics memory the page starts again at the same place, one quality step lower if the map was in use (`prepareShaders`, `watchContext` in `pms/app.js`). The quality panel shows how often that happened.
 - Students: ten figures made in Blender (standing, walking, sitting; `blender/scripts/people_build.py` on the author's computer), general figures, not real persons. Three levels of detail: the nearest three (phone) or six (computer) have a modelled face, hands and clothing folds and come from `data/people.glb`, which is only loaded when the visitor first comes near somebody; the others use lighter shapes in `data/protos.glb`. Skin tone, scarf, shirt pattern, printed flowers, trousers and bag vary from person to person. Where they stand, what they wear and carry, and all colours and patterns are estimates.
 - Students sitting in the canteen and in Cafe Akademik, and students walking along the walkways and paths, were also made in Blender. How many there are, where they sit and which way they walk are estimates. The walking ones stop when the map has not been touched for a while, or when the device asks for less movement.
 - After dark the students, cars, motorcycles and shrubs are lit by the lamps near them (porch and canteen lights, covered walks, street lamps): `bakeGlow` in `pms/surface.js` makes one small picture of where light falls (about 280 KB of memory, no download) when the map starts. How bright and how warm that light is, is an estimate.
@@ -375,5 +538,5 @@ Then open `http://127.0.0.1:8000/` in Chrome, Edge, or Safari.
 ## Phase 2 第二批
 
 按 3-teaching-jp-jpa、6-behind-male-hostels、v16-cafeteria-hall 补充细节。JP 雨棚、支撑和门口铺地尺寸估算。宿舍窗夹及楼牌参照 B 座，十栋共用。档口菜单只示意布局，餐盘、瓶罐和饮料桶数量及位置为估计。未改变路线或碰撞范围。
-用 Blender 运行 blender/scripts/porch_details.py 后运行 batch2_details.py，生成工作目录 batch2.json，替换 pms/v16_ring.js 中 porchColors 和 porchMeshes 的联合赋值数据。网站不依赖原始照片或 Blender 文件。
+门廊和雨棚依据现场照片在 Blender 中制作，轮廓与颜色数据保存在 `pms/v16_ring.js`。网站运行时无需原始照片或 Blender 源文件。
 高画质保留阴影分辨率，小幅平移复用阴影贴图，俯视时更新距离随阴影范围调整，最多 8 米。漫游时阴影范围跟着人走，转头不重画，约走 17 米才重画一次。小地图静止时跳过重复绘制。餐盘和饮料桶在约 44 米外隐藏，雨棚约 145 米。

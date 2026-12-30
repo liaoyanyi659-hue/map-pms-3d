@@ -143,10 +143,15 @@ function body(kit, M, deck) {
   // two glazed lanterns and the flat top where the vault of the porch meets the ridge
   for (const [a, r, w] of [[126.3, 166.6, 4.6], [112.9 + 0.8, 166.6, 4.6]]) {
     const [x, z] = onArc(a, r), y = midRoof(r), ry = Math.PI / 2 - a * RAD;
-    B.box(M.whiteWall, w, 1.5, w, x, y + 0.1, z, 0, ry);
-    B.put(pane, new THREE.ConeGeometry(w * 0.72, 1.5, 4, 1).rotateY(Math.PI / 4), B.at(x, y + 1.6, z, 0, ry));
+    // Scribe the lower edge to the 1:5 roof pitch.
+    const curb = new THREE.BoxGeometry(w, 1, w), pos = curb.attributes.position;
+    for (let k = 0; k < pos.count; k++) pos.setY(k, pos.getY(k) > 0 ? .56 : .2 * pos.getZ(k) - .09);
+    curb.computeVertexNormals();
+    B.put(M.whiteWall, curb, B.at(x, y, z, 0, ry));
+    B.box(M.steelDark, w+.14, .09, w+.14, x, y+.60, z, 0, ry);
+    B.put(pane, new THREE.ConeGeometry(w * 0.72, 1.5, 4, 1).rotateY(Math.PI / 4), B.at(x, y + 1.39, z, 0, ry));
   }
-  { const [x, z] = P(0, -7.2); B.box(M.concreteLight, 5, 1.1, 4, x, 8.85, z, 0, RY); }
+  { const [x, z] = P(0, -7.2); B.box(M.brightRedRoof, 5, .13, 4.08, x, midRoof(167.2)+.09, z, -Math.atan(.2), RY); }
   // doors towards the lake, outdoor units beside the porch (photo)
   kit.door(onArc(ARC.jetty, r1), radial(ARC.jetty));
   kit.door(onArc(109.8, end1), radial(109.8));

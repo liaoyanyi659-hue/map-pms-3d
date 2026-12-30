@@ -240,6 +240,14 @@ function blenderParts(model, M, patch, K, makeCanvasTex) {
     if (n === 'Roof') return tiles;
     if (n === 'Lamp') return M.lampTube;
     if (n.startsWith('Glass')) {
+      if (M.glass?.isMeshPhysicalMaterial && n !== 'GlassWash') {
+        const coated = new THREE.MeshPhysicalMaterial();
+        THREE.MeshStandardMaterial.prototype.copy.call(coated,m);
+        coated.defines = {STANDARD:'', PHYSICAL:''};
+        coated.clearcoat = .16;
+        coated.clearcoatRoughness = .24;
+        m = coated;
+      }
       m.color.set({ Glass: 0xffffff, GlassDark: 0xb4bcc0, GlassCurtain: 0xe6c6c4, GlassWash: 0xffffff }[n]); m.map = map; if (n === 'GlassWash') m.color.setRGB(2.1, 2.2, 2.1);      // the washrooms have pale frosted blades (photo of block A)
       m.roughness = 0.4; m.metalness = 0.05;
       if (n !== 'GlassDark') { m.emissive.set(0xffd9a0); m.emissiveMap = glow; m.emissiveIntensity = 0; m.userData.v16Night = 'glass'; }

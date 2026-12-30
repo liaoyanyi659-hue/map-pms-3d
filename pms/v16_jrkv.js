@@ -22,7 +22,7 @@ const YARD = { x: 209, z: -128.5, w: 28, d: 14 };
 const HALL = [
   [172.6, -193.1, 'blank', 0], [183, -200.8, 'blank', 0.3], [184.6, -197.4, 'win', 1.1], [212.5, -198.1, 'win', 1.1], [213.7, -191.4, 'win', 1.1], [214.8, -184.7, 'win', 1.1],
   [193.5, -172.2, 'win', 1.1], [192.7, -167.6, 'blank', 0], [181, -167.3, 'blank', 0.3],
-  ...Array.from({ length: 15 }, (_, i) => [...round(21.5 - i * 5.96, 19.8), i < 14 ? 'court' : 'blank', 0.4]),
+  ...Array.from({ length: 15 }, (_, i) => [...round(21.5 - i * 5.96, 19.8), i < 14 ? 'court' : 'blank', 0.1]),
 ];
 const RIDGE = [[180.5, -181.7], [213.7, -191.4]];
 const hallTop = (x, z) => {
@@ -207,7 +207,17 @@ export function placeCourt(court, M, patch, K, makeCanvasTex, at = COURT, name =
           riserBase=flat && Math.abs(top-y0-rise)<.005 ? y0 : null;
         }
       }
-      v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld); b.P.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
+      // Return the two skins of the JRKV court roof to the hall fascia.
+      if (at === COURT && (name === 'Roof' || name === 'RoofUnder' || name === 'Fascia')) {
+        const r = Math.hypot(v.x, v.z), deg = Math.atan2(v.z, v.x)/RAD;
+        if (r > 19.7 && deg >= -63 && deg <= 24) {
+          v.x *= 19.7/r; v.z *= 19.7/r;
+          if (name === 'Fascia') v.y -= .05;
+          else v.y = hallTop(at.x+v.x, at.z+v.z) + (name === 'Roof' ? .10 : .015);
+        }
+      }
+      b.P.push(v.x, v.y, v.z);
       if (light && mat === pane) b.T.push(jpCourt ? -1 : 0, room);
       else if (light && mat === paint) {
         const l = light(v.x, v.y, v.z, false);
@@ -328,7 +338,7 @@ export function buildJRKV(root, M, patch, K, { makeBatch, makeCanvasTex, addGlow
   wing(kit, n(0, NORTH.step, NORTH.d), n(0, NORTH.step, 0), partN, { ends: ['win', 0], over: [0.9, 0] });
   kit.wall([inNorth(NORTH.step, NORTH.d - GAL), inNorth(NORTH.step, NORTH.d)], -1, (x, z) => TOP + 2.4 * partN(x, z), FL, SH, 'blank');   // end of the gallery
   wing(kit, n(NORTH.step, NORTH.L, NORTH.d), n(NORTH.step, NORTH.L, 0), partN, { inn: 'blank', ends: [0, 'win'], over: [0, 0.9], oi: 0.05 });
-  wing(kit, n(NORTH.step, NORTH.end, NORTH.d2), n(NORTH.step, NORTH.end, NORTH.d), (x, z) => (1 - partN(x, z) - NORTH.d2 / NORTH.d) / (1 - NORTH.d2 / NORTH.d), { sh: 3.45, rise: 0.4, out: 0, ends: ['win', 'win'], over: [0.6, 0.6], oo: 0 });
+  wing(kit, n(NORTH.step, NORTH.end, NORTH.d2), n(NORTH.step, NORTH.end, NORTH.d), (x, z) => (1 - partN(x, z) - NORTH.d2 / NORTH.d) / (1 - NORTH.d2 / NORTH.d), { sh: 3.45, rise: 0.4, out: 0, ends: ['win', 'win'], over: [0.6, 0.6], oi: .12, oo: 0 });
 
   const m = 13, A = (r) => Array.from({ length: m + 1 }, (_, i) => onArc(ARC.a0 + (ARC.a1 - ARC.a0) * i / m, r));
   wing(kit, A(ARC.r0), A(ARC.r1), (x, z) => (Math.hypot(x - ARC.x, z - ARC.z) - ARC.r0) / (ARC.r1 - ARC.r0), { ends: ['win', 'blank'], over: [0.8, 0], roof: arcRoof });

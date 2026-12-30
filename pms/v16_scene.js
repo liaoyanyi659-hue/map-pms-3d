@@ -20,6 +20,12 @@ import { buildPusatIslam, insidePusatIslam, worldToPi, piToWorld } from 'pms/v16
 const b2t = (bx, by, h = 0) => new THREE.Vector3(bx, h, -by);
 
 // Bizz Mall (#02) transform: pulls east corner (298.2) back to ~284.3, leaving ~5m setback off road kerb (289.4)
+// Keep the inexpensive standard path on touch devices. No transmission capture.
+const physicalFinish = !matchMedia('(pointer: coarse)').matches && Math.min(innerWidth,innerHeight) >= 600;
+function finishMaterial(base, finish) {
+  return physicalFinish && finish ? new THREE.MeshPhysicalMaterial({...base,...finish}) : new THREE.MeshStandardMaterial(base);
+}
+
 export function transformBizzPt(bx, by) {
   return [260 + (bx - 260) * 0.78 - 5.5, 41 + (by - 41) * 0.84];
 }
@@ -106,9 +112,9 @@ function makePalette(root, patch, K) {
     }
   });
   // s = close-up surface (surface.js SURF), tile = tile size in metres, kind = shader pattern
-  const mk = (color, rough = 0.85, metal = 0, { s, tile = 0, kind = K.GENERIC, p = [0, tile, 0, 0], a, b, lit, ...extra } = {}) => {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
-    patch(m, { kind, p, s, a, b, lit });
+  const mk = (color, rough = 0.85, metal = 0, { s, wood, brushed, tile = 0, kind = K.GENERIC, p = [0, tile, 0, 0], a, b, lit, ...extra } = {}) => {
+    const m = finishMaterial({ color, roughness: rough, metalness: metal, ...extra }, brushed && {anisotropy:.28});
+    patch(m, { kind, p, s, a, b, lit, wood, brushed });
     return m;
   };
   // Unified realistic sunlit Malaysian Colorbond / Spandek corrugated metal roof palette (slope-aligned ribs + specular sheen in shaders.js!)
@@ -142,10 +148,10 @@ function makePalette(root, patch, K) {
   hallGlow.userData.v16Night = 'hall';
   patch(hallGlow, { kind: K.GENERIC });
 
-  const glass = new THREE.MeshStandardMaterial({
+  const glass = finishMaterial({
     color: 0x1d2b33, roughness: 0.14, metalness: 0.1,
     emissive: new THREE.Color(0xffcf87), emissiveIntensity: 0.0,
-  });
+  }, {clearcoat:.19, clearcoatRoughness:.19});
   glass.userData.v16Night = 'glass';
   patch(glass, { kind: K.GENERIC });
 
@@ -209,7 +215,8 @@ function makePalette(root, patch, K) {
     brightRedRoof,
     redFascia: mk(0x962c1f, 0.52, 0.05),
     steelDark: mk(0x3a4146, 0.55, 0.25, { p: [0, 0, 0, 2] }),
-    steelPost: mk(0xd2d5d0, 0.56, 0.16, { s: 'metal' }),
+    steelPost: mk(0xd2d5d0, .38, .38, { s: 'metal' }),
+    hardware: mk(0xd6d9d9, .27, .73, { s: 'metal', brushed: true }),
     walkPost, edgeWall: mk(0x8d7f6d, 0.95, 0, { s: 'concrete' }),
     roofUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, s: 'sheet', emissive: 0x767f7a, emissiveIntensity: 0.14 }),
     walkUnder: mk(0x767f7a, 0.6, 0.1, { kind: K.METAL_DECK, s: 'sheet', emissive: 0x767f7a, emissiveIntensity: 0.14, userData: { v16Night: 'room', v16Day: 0.14, v16Lit: 0.02 } }),   // the same sheets over the covered walks: at night only their own lamps light them (FRAG_LAMPS in shaders.js)
@@ -235,7 +242,7 @@ function makePalette(root, patch, K) {
     terracottaWall: mk(0xbf8a71, 0.84, 0, { p: [-0.030, 0, 0, 0] }),   // see whiteWall
     peachWall: mk(0xd8a88e, 0.85, 0, { p: [-0.030, 0, 0, 0] }),
     tanTrim: mk(0xb89674, 0.82),
-    brownRail: mk(0x4a2f22, 0.65, 0.12),
+    brownRail: mk(0x4a2f22, .62, 0, { wood: true }),
     whiteWall: mk(0xedeae2, 0.82, 0, { p: [-0.030, 0, 0, 0] }),   // the first number: a little warm light at night, like the walls beside it (shaders.js); without it white trims turn blue
     galleryFloor: mk(0x9f8872, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed', emissive: new THREE.Color(0x9a7d55), emissiveIntensity: 0, userData: { v16Night: 'room', v16Day: 0, v16Lit: 0.1 } }),   // screed that the gallery lamps shine on
     galleryPale: mk(0xd2b094, 0.62, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed', emissive: new THREE.Color(0x9c8a76), emissiveIntensity: 0.13, userData: { v16Night: 'room', v16Day: 0.13, v16Lit: 0.1 } }),   // polished cement of the JTMK gallery (video), as pale as the gallery to JP
@@ -447,15 +454,16 @@ function makeBatch() {
 
 // Materials for places you can walk into. There is no bounced light in the scene, so ceilings and inner walls carry a
 // little light of their own: `day` in daytime, `lit` once the lamps are on (see 'room' in setV16Night).
-function roomMat(patch, K, map, { color = 0xffffff, day = 0.3, lit = 0.6, rough = 0.85, tint = 0xfff3e0, tileMap, ...extra } = {}) {
-  const m = new THREE.MeshStandardMaterial({ map, color, roughness: rough, metalness: 0, ...extra });
+function roomMat(patch, K, map, { color = 0xffffff, day = 0.3, lit = 0.6, rough = 0.85, tint = 0xfff3e0, tileMap, parquet, ...extra } = {}) {
+  const m = finishMaterial({ map, color, roughness: rough, metalness: 0, ...extra },
+    (parquet || tileMap) && {clearcoat:parquet ? .24 : .12, clearcoatRoughness:parquet ? .23 : .31});
   m.emissive = new THREE.Color(tint);
   if (map) m.emissiveMap = map; else m.emissive.multiply(new THREE.Color(color));
   m.emissiveIntensity = day;
   m.userData.v16Night = 'room';
   m.userData.v16Day = day;
   m.userData.v16Lit = lit;
-  patch(m, { kind: K.GENERIC, tileMap });
+  patch(m, { kind: K.GENERIC, tileMap, parquet });
   return m;
 }
 const tileTex = (t, aniso = 8) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; return t; };
@@ -600,23 +608,32 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
       }
     }
   }
-  for (const s of [-1, 1]) B.box(steel, L + 0.35, 0.11, 0.09, L * 0.5, eaveH, s * zP);
-  B.box(steel, L + 0.35, 0.10, 0.09, L * 0.5, ridgeH - 0.10, 0);
+  // Cut back only the roof and longitudinal steel at the HEP eave.
+  const trim = opts.trim || 0, span = L - trim, mid = (L + trim) / 2;
+  for (const s of [-1, 1]) B.box(steel, span + 0.35, 0.11, 0.09, mid, eaveH, s * zP);
+  B.box(steel, span + 0.35, 0.10, 0.09, mid, ridgeH - 0.10, 0);
 
   if (arched) {
     const up = opts.rise || (overhead ? 1.05 : 0.88);
-    const roof = makeArchedRoof(L + 0.55, roofW, up, roofMat, false, 16);
-    roof.position.set(L * 0.5, eaveH, 0);
+    const roof = makeArchedRoof(span + 0.55, roofW, up, roofMat, false, 16);
+    roof.position.set(mid, eaveH, 0);
     g.add(roof);
+    if (trim) {
+      const edge = new THREE.Shape();
+      edge.moveTo(-half, 0);
+      for (let k = 1; k <= 16; k++) edge.lineTo(half*(k/8-1), up*Math.sin(k*Math.PI/16));
+      edge.closePath();
+      B.put(M.redFascia, new THREE.ShapeGeometry(edge).rotateY(-Math.PI/2), B.at(trim-.275, eaveH, 0));
+    }
     if (opts.plinth) {                                    // as in the owner's video: grey-green sheets underneath, curved ribs
-      const under = makeArchedRoof(L + 0.5, roofW - 0.04, up, M.archUnder, false, 10);
-      under.position.set(L * 0.5, eaveH - 0.04, 0); under.castShadow = false;
+      const under = makeArchedRoof(span + 0.5, roofW - 0.04, up, M.archUnder, false, 10);
+      under.position.set(mid, eaveH - 0.04, 0); under.castShadow = false;
       g.add(under);
       const rib = [-0.94, -0.55, 0, 0.55, 0.94].map((t) => [eaveH - 0.08 + Math.cos(t * Math.PI * 0.5) * up, t * half]);
       for (let i = 0; i <= bays; i++) for (let k = 0; k < 4; k++) B.bar(steel, [at(i), ...rib[k]], [at(i), ...rib[k + 1]], 0.06);
       // site photos: purlins run the whole length under the sheets, and every rib has a second, lower curve tied to it by short struts
       const on = (t, d) => [eaveH - d + Math.cos(t * Math.PI * 0.5) * up, t * half];
-      for (const t of [-0.8, -0.58, -0.36, -0.13, 0.13, 0.36, 0.58, 0.8]) { const [y, z] = on(t, 0.07); B.box(steel, L + 0.4, 0.045, 0.045, L * 0.5, y, z); }
+      for (const t of [-0.8, -0.58, -0.36, -0.13, 0.13, 0.36, 0.58, 0.8]) { const [y, z] = on(t, 0.07); B.box(steel, span + 0.4, 0.045, 0.045, mid, y, z); }
       for (let i = 0; i <= bays; i++) {
         const x = at(i), low = [-0.86, -0.43, 0, 0.43, 0.86].map((t) => on(t, 0.27)), high = [-0.65, -0.22, 0.22, 0.65].map((t) => on(t, 0.09));
         for (let k = 0; k < 4; k++) { B.bar(steel, [x, ...low[k]], [x, ...low[k + 1]], 0.04); B.bar(steel, [x, ...low[k]], [x, ...high[k]], 0.028); B.bar(steel, [x, ...high[k]], [x, ...low[k + 1]], 0.028); }
@@ -1184,9 +1201,9 @@ function placeList(S, buf, kind, list) {
 }
 
 // Materials, stall-front painters, wall fans and the table unit that the cafeteria and Cafe Akademik have in common
-function makeCafeKit(patch, K, atas = false, root) {
+function makeCafeKit(patch, K, atas = false, root, M) {
   const room = (map, o) => roomMat(patch, K, map, o);
-  const std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0, ...o }); patch(m, { kind: K.GENERIC }); return m; };
+  const std = (o, spec) => { const m = finishMaterial({ roughness: 0.7, metalness: 0, ...o }, spec?.brushed && {anisotropy:.34}); patch(m, { kind: K.GENERIC, ...spec }); return m; };
   const P = 32;                                       // one floor tile
   const floorTex = tileTex(makeCanvasTex(20 * P, 20 * P, (c, w, h) => {
     let k = 5;
@@ -1245,8 +1262,8 @@ function makeCafeKit(patch, K, atas = false, root) {
     }),
   });
   const redTop = std({ color: 0xa3201f, roughness: 0.3 }), blueTop = std({ color: 0x2f6fae, roughness: 0.3 });
-  const plastic = std({ color: 0x27418f, roughness: 0.5 }), steel = std({ color: 0xa9adaf, roughness: 0.32, metalness: 0.5 });
-  const frame = std({ color: 0x2b2a2a, roughness: 0.6 }), wood = std({ color: 0xa9713a }), white = std({ color: 0xe2e3e2, roughness: 0.4 });
+  const plastic = std({ color: 0x27418f, roughness: 0.5 }), steel = std({ color: 0xa9adaf, roughness: .24, metalness: .72 }, { s: 'metal', brushed: true });
+  const frame = std({ color: 0x2b2a2a, roughness: 0.6 }), wood = std({ color: 0xa9713a, roughness: .62 }, { wood: true }), white = std({ color: 0xe2e3e2, roughness: 0.4 });
   const shutter = (c, x, y, w, h) => {
     c.fillStyle = '#a5a49d'; c.fillRect(x, y, w, h);
     for (let k = y; k < y + h; k += 9) { c.fillStyle = '#7e7d78'; c.fillRect(x, k + 6, w, 3); }
@@ -1300,19 +1317,29 @@ function makeCafeKit(patch, K, atas = false, root) {
   };
   // two joined tops, eight round stools on one steel frame; `ry` turns its long side
   const seats = [];                                   // x, floor, z, turn, table: see sitDown
+  const tableKits = new WeakMap();
   const unit = (B, x, floorY, z, ry, mat) => {
+    // Decode once per batch and colour. Both paths use the same seating plan.
+    if (!tableKits.has(B)) tableKits.set(B, new Map());
+    const colours = tableKits.get(B);
+    if (!colours.has(mat)) colours.set(mat, kitPart(root, 'SITE_CanteenTable', B,
+      { TableTop: mat, SteelFrame: frame, Dark: M?.steelDark || frame }, frame));
+    const tableKit = colours.get(mat);
     const group = seats.length;
     const co = Math.cos(ry), si = Math.sin(ry), at = (u, v) => [x + u * co + v * si, z - u * si + v * co];
     const bx = (m, lu, h, lv, u, y, v) => { const [a, b] = at(u, v); B.box(m, lu, h, lv, a, floorY + y, b, 0, ry); };
-    for (const u of [-0.63, 0.63]) {
+    if (tableKit) tableKit(x, floorY, z, ry);
+    else for (const u of [-0.63, 0.63]) {
       bx(mat, 1.24, 0.05, 0.76, u, 0.75, 0);
       bx(frame, 0.05, 0.05, 1.42, u, 0.2, 0);
       for (const s of [-1, 1]) { const [a, b] = at(u, s * 0.34), [c, d] = at(u, s * 0.1); B.bar(frame, [a, floorY, b], [c, floorY + 0.72, d], 0.05); }
     }
     for (const u of [-0.94, -0.33, 0.33, 0.94]) for (const s of [-1, 1]) {
       const [a, b] = at(u, s * 0.71);
-      B.put(mat, new THREE.CylinderGeometry(0.17, 0.16, 0.05, 9), B.at(a, floorY + 0.45, b));
-      bx(frame, 0.05, 0.43, 0.05, u, 0.215, s * 0.71);
+      if (!tableKit) {
+        B.put(mat, new THREE.CylinderGeometry(0.17, 0.16, 0.05, 9), B.at(a, floorY + 0.45, b));
+        bx(frame, 0.05, 0.43, 0.05, u, 0.215, s * 0.71);
+      }
       seats.push([a, floorY, b, ry + (s > 0 ? Math.PI : 0), group]);
     }
   };
@@ -1337,7 +1364,7 @@ const CAFE = { x: 122.6, z: 89.3, ry: 97 * Math.PI / 180 };
 const cafePt = (x, z) => { const c = Math.cos(CAFE.ry), s = Math.sin(CAFE.ry); return [CAFE.x + x * c + z * s, CAFE.z - x * s + z * c]; };
 function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
   const B = makeBatch(), stall = 1;
-  const { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats } = makeCafeKit(patch, K, false, root);
+  const { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats } = makeCafeKit(patch, K, false, root, M);
   const eaveH = 4.05, floorY = 0.28;
   const EX = 17.8, EZ = 22.35, HX = 16.4, HZ = 20.95;   // eaves, floor
   const ax = 7.2, z0 = -10.1, z1 = 12.8;              // walls of the raised middle part
@@ -1554,18 +1581,50 @@ function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
     for (const u of [a + 0.06, a + w - 0.06]) for (const v of [d + 0.06, d + dp - 0.06]) blk(u - 0.02, u + 0.02, v - 0.02, v + 0.02, floorY, h - 0.05, mat);
     blk(a + 0.05, a + w - 0.05, d + 0.05, d + dp - 0.05, floorY + 0.24, 0.03, mat);
   };
-  table(4.2, zf - 2.3, 2.0, 0.75); table(6.4, zf - 2.3, 2.0, 0.75);              // steel tables of the first stall
-  for (const a of [21.8, 24.0, 26.2]) table(a, zf - 0.95, 2.1, 0.72);            // food trays of Renjis
+  const prep = kitPart(root, 'SITE_PrepTable', B, { Metal: steel, Dark: M.steelDark }, steel);
+  if (prep) {
+    // Unit scale keeps the surface exactly at the tray bases, 0.86 m above the slab.
+    for (const t of [5.2, 7.4]) prep(X(t), floorY, Z(zf - 1.925), face, 1);
+    for (const a of [21.8, 24.0, 26.2]) prep(X(a + 1.05), floorY, Z(zf - .59), face, 1);
+  } else {
+    table(4.2, zf - 2.3, 2.0, 0.75); table(6.4, zf - 2.3, 2.0, 0.75);              // steel tables of the first stall
+    for (const a of [21.8, 24.0, 26.2]) table(a, zf - 0.95, 2.1, 0.72);            // food trays of Renjis
+  }
+  // Estimated positions beside the two serving runs, outside the dining rows.
+  const drinkDrum = kitPart(root, 'SITE_DrinkDrum', B,
+    { White: white, DrumBody: std({ color: 0x6e283b, roughness: .42 }) }, white);
+  if (drinkDrum) {
+    drinkDrum(X(8.95), floorY, Z(zf - 1.92), face + .25);
+    drinkDrum(X(20.95), floorY, Z(zf - .65), face - .3);
+  }
   const serving = [];
   for (const a of [21.8,24,26.2]) for (const offset of [.36,1.05,1.74])
     serving.push(['Tray',X(a+offset),-Z(zf-.59),floorY+.86]);
   for (const a of [8.42,9.08]) serving.push(['Cooler',X(a),-Z(zf-.29),floorY+.94]);
   porchDetails(g,'BLD_roof_019_cafeteria',(u,v)=>[u,-v],serving,44);
-  blk(16.4, 17.7, zf - 1.5, zf - 0.85, floorY, 1.0, wood);                       // pine counter
-  blk(16.34, 17.76, zf - 1.56, zf - 0.79, floorY + 1.0, 0.04, wood);
-  blk(1.0, 2.7, zf - 2.9, zf - 2.2, floorY, 0.86, white);                        // ice-cream freezer + drinks fridge
-  blk(0.35, 0.98, zf - 2.9, zf - 2.25, floorY, 1.9, white);
-  blk(17.1, 18.1, zf - 0.35, zf - 0.26, floorY + 2.35, 0.6, frame);              // TV
+  const vendGlass = std({ color: 0x9fc8dc, roughness: .18, transparent: true, opacity: .16, depthWrite: false });
+  const canGreen = std({ color: 0x40864a });
+  const appliances = { White: white, Dark: M.steelDark, Metal: steel, Glass: vendGlass,
+    CanRed: redTop, CanBlue: blueTop, CanGreen: canGreen, ChillerGlow: M.lampTube };
+  const counter = kitPart(root, 'SITE_WoodCounter', B, { Wood: wood, Dark: frame }, wood);
+  if (counter) counter(X(17.05), floorY, Z(zf - 1.175), face);
+  else {
+    blk(16.4, 17.7, zf - 1.5, zf - 0.85, floorY, 1.0, wood);
+    blk(16.34, 17.76, zf - 1.56, zf - 0.79, floorY + 1.0, 0.04, wood);
+  }
+  const freezer = kitPart(root, 'SITE_IceCreamFreezer', B, appliances, white);
+  const chiller = kitPart(root, 'SITE_DrinksChiller', B, appliances, white);
+  const wash = kitPart(root, 'SITE_WashBasin', B, appliances, white);
+  // Leave room to stand at the third basin, clear of the steel table at t=4.2.
+  const shift = wash ? 1.16 : 0;
+  if (freezer) freezer(X(1.85 + shift), floorY, Z(zf - 2.55), face);
+  else blk(1.0 + shift, 2.7 + shift, zf - 2.9, zf - 2.2, floorY, 0.86, white);
+  if (chiller) chiller(X(.665 + shift), floorY, Z(zf - 2.575), face);
+  else blk(.35 + shift, .98 + shift, zf - 2.9, zf - 2.25, floorY, 1.9, white);
+  const tv = kitPart(root, 'SITE_WallTV', B, { Metal: steel, Dark: frame, Grille: M.steelDark,
+    Screen: std({ color: 0x161a20, roughness: .18, metalness: .15 }) }, frame);
+  if (tv) tv(X(17.6), floorY + 2.65, Z(zf - .012), face);
+  else blk(17.1, 18.1, zf - 0.35, zf - 0.26, floorY + 2.35, 0.6, frame);
   // hand-wash wall closing the corner beside the stalls
   const basin = makeCanvasTex(640, 320, (c, w, h) => {
     c.fillStyle = '#d8c3a2'; c.fillRect(0, 0, w, h);
@@ -1576,7 +1635,12 @@ function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
   const bl = 7.2;
   B.box(M.creamWall, 0.2, 3.5, bl, X(0), floorY + 1.75, Z(zf - bl / 2));
   B.plane(room(basin, { day: 0.18, lit: 0.45 }), bl, 3.5, X(0.115), floorY + 1.75, Z(zf - bl / 2), -stall * Math.PI / 2);
-  B.box(white, 0.45, 0.14, bl - 1.4, X(0.34), floorY + 0.78, Z(zf - bl / 2));
+  if (wash) {
+    for (let i = 0; i < 4; i++) {
+      const offset = ((60 + i * 145 + 42) / 640 - .5) * bl;
+      wash(X(.115), floorY, Z(zf - bl / 2 + offset), -stall * Math.PI / 2);
+    }
+  } else B.box(white, 0.45, 0.14, bl - 1.4, X(0.34), floorY + 0.78, Z(zf - bl / 2));
 
   // no-smoking boards on the first two inner pillars
   const smoke = room(makeCanvasTex(256, 144, (c, w, h) => {
@@ -1594,10 +1658,9 @@ function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
   B.box(frame, 0.22, 0.05, 1.9, -6.16, floorY + 1.36, -19.4);
   B.box(lilac, 1.5, 3.1, 1.9, 7.4, floorY + 1.55, -19.4);
   B.box(redTop, 0.16, 0.7, 0.7, 6.58, floorY + 2.25, -19.5);
-  const vendGlass = std({ color: 0x9fc8dc, roughness: .18, transparent: true, opacity: .16, depthWrite: false });
   const vend = kitPart(root, 'SITE_VendingMachine', B, {
     VendRed: redTop, Dark: M.steelDark, VendTrim: steel, VendGlow: M.lampTube, VendGlass: vendGlass,
-    CanRed: redTop, CanBlue: blueTop, CanGreen: std({ color: 0x40864a }), CanYellow: std({ color: 0xdba338 }), CanWhite: white
+    CanRed: redTop, CanBlue: blueTop, CanGreen: canGreen, CanYellow: std({ color: 0xdba338 }), CanWhite: white
   }, frame);
   if (vend) vend(5.6, floorY, -12.4, Math.PI);
   else {
@@ -1733,9 +1796,6 @@ function gateForecourt(root, g, M, patch, K) {
     c.fillStyle = '#f4f1e8'; c.font = '900 76px "Arial Black", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MASUK', 206, 92, 330);
   }) }));
   B.box(M.steelPost, 0.05, 1.19, 3.4, -5.11, 1.0, -20.38);
-  // solar lamp at the end of the path
-  B.rod(M.steelDark, [-15.1, 0.2, 5.5], [-15.1, 4.2, 5.5], 0.045, 6); B.box(M.steelDark, 0.24, 0.05, 0.95, -15.1, 4.2, 5.9); B.box(M.lampTube, 0.18, 0.02, 0.5, -15.1, 4.165, 6.05);
-  addGlowPool(g, -15.1, 6.0, 5.5, M, 0.16);
   // red round sign at the inner end of the entry lane
   B.rod(M.steelPost, [9.6, 0.1, -5.1], [9.6, 2.5, -5.1], 0.03, 6);
   const red = std({ color: 0xb3261f, roughness: 0.55 });
@@ -1855,6 +1915,17 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
   {
     const B = makeBatch();
     const std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, ...o }); patch(m, { kind: K.GENERIC }); return m; };
+    // Solar lamp. The older gate layout has a narrower, higher median.
+    const solar = kitPart(root, 'SITE_SolarLamp', B, { Concrete: M.concreteLight, Dark: M.steelDark,
+      Metal: M.steelPost, Lens: M.lampTube, SolarBlue: std({ color: 0x1e345c, roughness: .24, metalness: .35 }) }, M.steelDark);
+    if (solar && model) solar(-15.1, .2, 5.5, 0);
+    else {
+      const z = model ? 5.5 : 4.4;
+      B.rod(M.steelDark, [-15.1, model ? .2 : .33, z], [-15.1, 4.2, z], .045, 6);
+      B.box(M.steelDark, .24, .05, .95, -15.1, 4.2, z + .4);
+      B.box(M.lampTube, .18, .02, .5, -15.1, 4.165, z + .55);
+    }
+    addGlowPool(g, -15.1, model ? 6.0 : 4.9, 5.5, M, .16);
     const mural = (seed, owl) => roomMat(patch, K, makeCanvasTex(720, 400, (c, w, h) => {
       let k = seed;
       const r = () => ((k = (k * 16807) % 2147483647) / 2147483647);
@@ -1926,9 +1997,15 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     B.box(M.lampTube, 0.12, 0.07, 1.25, -1.9, 3.7, 0);
     // porch: folding table, two chairs, white low wall towards the highway
     const dark = std({ color: 0x26282b, roughness: 0.6 }), blue = std({ color: 0x2b4376, roughness: 0.55 });
-    B.box(frameM, 0.7, 0.04, 1.5, -1.75, y0 + 0.74, 0.9);
-    for (const a of [-0.3, 0.3]) for (const b of [-0.68, 0.68]) B.box(dark, 0.035, 0.72, 0.035, -1.75 + a, y0 + 0.36, 0.9 + b);
+    const folding = kitPart(root, 'SITE_FoldingTable', B, { White: frameM, Dark: dark, Metal: M.steelPost }, frameM);
+    const chair = kitPart(root, 'SITE_PlasticChair', B, { Plastic: blue }, blue);
+    if (folding) folding(-1.75, y0, .9, Math.PI / 2);
+    else {
+      B.box(frameM, 0.7, 0.04, 1.5, -1.75, y0 + 0.74, 0.9);
+      for (const a of [-0.3, 0.3]) for (const b of [-0.68, 0.68]) B.box(dark, 0.035, 0.72, 0.035, -1.75 + a, y0 + 0.36, 0.9 + b);
+    }
     for (const [px, pz] of [[-0.95, 1.2], [-2.6, 1.1]]) {
+      if (chair) { chair(px, y0, pz, px > -1.5 ? -Math.PI / 2 : Math.PI / 2); continue; }
       B.box(blue, 0.42, 0.04, 0.42, px, y0 + 0.44, pz); B.box(blue, 0.04, 0.42, 0.42, px + (px > -1.5 ? 0.2 : -0.2), y0 + 0.67, pz);
       for (const a of [-0.18, 0.18]) for (const b of [-0.18, 0.18]) B.box(blue, 0.035, 0.44, 0.035, px + a, y0 + 0.22, pz + b);
     }
@@ -1940,7 +2017,10 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     for (const z of [5.1, 5.75]) B.rod(yellow, [7.6, 0.1, z], [7.6, 1.0, z], 0.05, 8);
     B.rod(yellow, [7.6, 1.0, 5.1], [7.6, 1.0, 5.75], 0.05, 8);
     B.box(M.tileFloor, 5.0, 0.12, 2.6, 9.4, 0.14, 16.9);
+    const cone = kitPart(root, 'SITE_TrafficCone', B,
+      { Dark: M.steelDark, ConeOrange: orange, ConeBand: frameM }, orange);
     for (const [px, pz] of [[8.3, 16.2], [8.9, 16.5], [9.6, 16.3]]) {
+      if (cone) { cone(px, .20, pz); continue; }
       B.box(orange, 0.36, 0.04, 0.36, px, 0.22, pz);
       B.put(orange, new THREE.CylinderGeometry(0.03, 0.14, 0.7, 10), B.at(px, 0.59, pz));
       B.put(frameM, new THREE.CylinderGeometry(0.062, 0.085, 0.14, 10), B.at(px, 0.72, pz));
@@ -1951,11 +2031,18 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     for (let x = 18.0; x < 22.2; x += 0.95) B.box(paint, 0.5, 0.02, 3.0, x, 0.262, 0);
     // boom barriers, both raised: machine on the outer kerb, white arm with red bands
     // (the photos of December 2026 show long plain white arms right behind the pillars)
+    const boom = kitPart(root, 'SITE_BoomGate', B,
+      { White: frameM, ConeOrange: orange, Dark: dark, Metal: M.steelPost }, frameM);
     for (const [z, dir] of model ? [[15.35, -1], [-11.0, 1]] : [[15.9, -1], [-10.6, 1]]) {
       const bx = model ? -3.2 : 1.6;
-      B.box(frameM, 0.34, 1.05, 0.34, bx, 0.68, z);
-      B.box(orange, 0.36, 0.12, 0.36, bx, 1.12, z);
-      const a = model ? 0.78 : 0.92, len = model ? 6.6 : 5.4, at = (t) => [bx, 1.1 + Math.sin(a) * t, z + dir * Math.cos(a) * t];
+      if (boom) boom(bx, .155, z, -Math.PI / 2);
+      else {
+        B.box(frameM, 0.34, 1.05, 0.34, bx, 0.68, z);
+        B.box(orange, 0.36, 0.12, 0.36, bx, 1.12, z);
+      }
+      // The hub is 0.88 m above the flange, on the lane side.
+      const pivotY = boom ? .155 + .88 : 1.1, pivotZ = z + (boom ? dir * .21 : 0);
+      const a = model ? 0.78 : 0.92, len = model ? 6.6 : 5.4, at = (t) => [bx, pivotY + Math.sin(a) * t, pivotZ + dir * Math.cos(a) * t];
       for (let i = 0; i < 9; i++) B.rod(i % 3 === 2 && !model ? orange : frameM, at((i / 9) * len), at(((i + 1) / 9) * len), 0.045, 6);
     }
 
@@ -1987,8 +2074,22 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
       c.font = 'bold 18px system-ui, sans-serif'; c.fillStyle = '#e6c25a'; c.fillText('POLITEKNIK MUADZAM SHAH', w / 2, 232);
     }) });
     B.plane(banner, 2.5, 1.85, fx - 0.02, 3.5, (fz0 + fz1) / 2 - 0.4, -Math.PI / 2);
-    [[-17.4, orange], [-15.9, frameM]].forEach(([z, m]) => { B.box(m, 0.5, 0.36, 1.3, 25.4, 0.26, z); B.box(m, 0.26, 0.5, 1.26, 25.4, 0.66, z); });
-    B.box(M.concreteLight, 0.9, 0.2, 1.5, 26.8, 0.15, -21); B.box(M.creamWall, 0.6, 1.6, 1.2, 26.8, 1.05, -21); B.box(M.whiteWall, 0.7, 0.08, 1.3, 26.8, 1.89, -21);
+    for (const [z, body] of [[-17.4, std({color: 0xbc392d})], [-15.9, frameM]]) {
+      const barrier = kitPart(root, 'SITE_WaterBarrier', B, { BarrierBody: body, Dark: M.steelDark }, body);
+      if (barrier) barrier(25.4, .08, z, Math.PI / 2);
+      else {
+        B.box(body, .5, .36, 1.3, 25.4, .26, z);
+        B.box(body, .26, .5, 1.26, 25.4, .66, z);
+      }
+    }
+    const pillar = kitPart(root, 'SITE_FeederPillar', B,
+      { Concrete: M.concreteLight, Cream: M.creamWall, White: M.whiteWall, Dark: dark, Brass: yellow }, M.creamWall);
+    if (pillar) pillar(26.8, .05, -21, -Math.PI / 2);
+    else {
+      B.box(M.concreteLight, 0.9, 0.2, 1.5, 26.8, 0.15, -21);
+      B.box(M.creamWall, 0.6, 1.6, 1.2, 26.8, 1.05, -21);
+      B.box(M.whiteWall, 0.7, 0.08, 1.3, 26.8, 1.89, -21);
+    }
     const letters = kitPart(root, 'SITE_WeLovePMS', B,
       { Granite: M.blackGranite, Dark: M.steelDark, White: M.whiteWall, HeartRed: std({ color: 0xb82f31 }) }, M.whiteWall);
     let love;
@@ -2328,8 +2429,15 @@ function buildPusatIslamJPHCarPark(root, M, patch, K) {
   addGlowPool(g, hx + 5, hz, 5, M, 0.12);
 
   // strip between the entrance and the junction: brick path at the road, board, drain grate, BERHENTI sign for cars coming up to the junction
-  if (board) board(76.35, 0.08, 1.7, Math.PI / 2);
-  B.box(M.concrete, 1.5, 0.24, 1.7, 75.75, 0.12, 3.05); B.box(col.Dark, 1.2, 0.02, 1.4, 75.75, 0.245, 3.05); for (let i = 0; i < 9; i++) B.box(M.steelDark, 1.2, 0.03, 0.03, 75.75, 0.255, 2.43 + i * 0.155);
+  if (board) board(76.35, 0.08, .78, Math.PI / 2);
+  const storm = kitPart(root, 'SITE_StormGrate', B,
+    { Concrete: M.concrete, Dark: col.Dark, Grate: M.steelDark }, M.concrete);
+  if (storm) storm(75.75, 0, 3.05);
+  else {
+    B.box(M.concrete, 1.5, .24, 1.7, 75.75, .12, 3.05);
+    B.box(col.Dark, 1.2, .02, 1.4, 75.75, .245, 3.05);
+    for (let i = 0; i < 9; i++) B.box(M.steelDark, 1.2, .03, .03, 75.75, .255, 2.43 + i * .155);
+  }
   B.rod(std({ color: 0xd8d6d0 }), [76.7, 0, -4.7], [76.7, 2.9, -4.7], 0.035, 6); for (let i = 0; i < 4; i++) B.rod(std({ color: 0xa8302a }), [76.7, 0.35 + i * 0.6, -4.7], [76.7, 0.65 + i * 0.6, -4.7], 0.038, 6);
   const stop = std({ map: makeCanvasTex(256, 256, (c, w) => {
     const oct = (r, f) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 8; i++) c.lineTo(w / 2 + r * Math.cos((i + 0.5) * Math.PI / 4), w / 2 + r * Math.sin((i + 0.5) * Math.PI / 4)); c.fill(); };
@@ -2677,10 +2785,10 @@ function remakeKompleksSukan(root, M, patch, K) {
   g.rotation.y = 0.0175;
 
   // --- materials that only this building uses ---
-  const std = (map, extra = {}, night = '') => {
+  const std = (map, extra = {}, night = '', spec) => {
     const m = new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0, ...extra });
     if (night) m.userData.v16Night = night;
-    patch(m, { kind: K.GENERIC });
+    patch(m, { kind: K.GENERIC, ...spec });
     return m;
   };
   // lit = the night version: warm panes, brighter towards the ceiling, frames left dark
@@ -2744,6 +2852,7 @@ function remakeKompleksSukan(root, M, patch, K) {
     if (!parts.has(mat)) parts.set(mat, []);
     parts.get(mat).push(flat);
   };
+  const sukanBatch = { put: (mat, geo, m) => put(mat, geo.applyMatrix4(m)) };
   const box = (mat, x0, x1, y0, y1, z0, z1) => {
     const b = new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
     b.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -2839,7 +2948,13 @@ function remakeKompleksSukan(root, M, patch, K) {
       box(winLow, 0, 0.07, 0.95, 2.6, wz - 2.05, wz + 2.05);
       box(WHITE, 0, 0.2, 0.82, 0.95, wz - 2.15, wz + 2.15);
     } else {                                                         // south wing: blue notice board and an outdoor unit
-      box(M.steelDark, 0, 0.05, 1.2, 2.5, wz - 1.1, wz + 1.1); box(boardBlue, 0.05, 0.08, 1.26, 2.44, wz - 1.04, wz + 1.04);
+      const board = kitPart(root, 'SITE_NoticeBoard', sukanBatch, {
+        Dark: M.steelDark, BoardBlue: boardBlue, Metal: M.hardware,
+        AccentRed: std(null, { color: 0xb02d28 }), Paper: WHITE
+      }, M.steelDark);
+      if (board) board(.01, 1.85, wz, Math.PI / 2, 1.45, 1.35); else {
+        box(M.steelDark, 0, 0.05, 1.2, 2.5, wz - 1.1, wz + 1.1); box(boardBlue, 0.05, 0.08, 1.26, 2.44, wz - 1.04, wz + 1.04);
+      }
       outdoorUnit(wz - 1.9, 2.3);
     }
     box(M.concrete, 2.65, 2.85, 0, 0.95, Math.min(s * 9.3, s * 13.6), Math.max(s * 9.3, s * 13.6));   // low ramp wall
@@ -2861,7 +2976,14 @@ function remakeKompleksSukan(root, M, patch, K) {
     box(posterMat, 0, 0.05, 1.45, 2.4, s * 5.4 - 0.75, s * 5.4 + 0.75);
   }
   for (const z of [3.3, -1.5]) outdoorUnit(z, 3.0);
-  box(M.brownRail, 0.7, 1.1, 0.55, 0.62, -4.6, -1.2); for (const z of [-4.3, -1.5]) box(M.steelDark, 0.72, 1.08, 0.16, 0.55, z - 0.04, z + 0.04);
+  const bench = kitPart(root, 'SITE_SlattedBench', sukanBatch, {
+    Wood: M.brownRail, Metal: M.steelPost, Dark: M.steelDark, Rubber: M.steelDark
+  }, M.brownRail);
+  if (bench) {
+    for (const z of [-3.75, -2.05]) bench(.9, .16, z, Math.PI / 2, 1.05, 1);
+  } else {
+    box(M.brownRail, 0.7, 1.1, 0.55, 0.62, -4.6, -1.2); for (const z of [-4.3, -1.5]) box(M.steelDark, 0.72, 1.08, 0.16, 0.55, z - 0.04, z + 0.04);
+  }
   const plane = (mat, w, h, x, y, z) => {
     const p = new THREE.PlaneGeometry(w, h);
     p.rotateY(Math.PI / 2); p.translate(x, y, z);
@@ -3021,15 +3143,27 @@ function remakeKompleksSukan(root, M, patch, K) {
     for (let i = 0; i < 4; i++) box(pane, BX - 12.6 + i * 3.2, BX - 11.5 + i * 3.2, 1.6, 2.35, Z1, Z1 + 0.06);
     // black stands with rolled mats leaning on them, stacked crates, a loose goal net and frame
     const mats = [0xb9b6ae, 0xa35a70, 0x2f6fae, 0xc7c3ba].map((color) => std(null, { color, roughness: 0.95 }));
-    for (let i = 0; i < 5; i++) {
-      const z = -13 + i * 3.4, x = SX - 1.0;
-      for (const e of [-0.75, 0.75]) { rod(M.steelDark, [x - 0.45, 0.16, z + e], [x - 0.05, 2.0, z + e * 0.7], 0.04, 5); rod(M.steelDark, [x + 0.45, 0.16, z + e], [x - 0.05, 2.0, z + e * 0.7], 0.04, 5); }
-      rod(M.steelDark, [x - 0.05, 2.0, z - 0.55], [x - 0.05, 2.0, z + 0.55], 0.04, 5); rod(M.steelDark, [x - 0.3, 0.9, z - 0.7], [x - 0.3, 0.9, z + 0.7], 0.035, 5);
-      slab(mats[i % 4], SX - 0.75, 0.2, SX - 0.15, 1.1, 0.14, z + 0.9, z + 2.1);
+    // Local -Z points toward the store (+X).
+    const rack = kitPart(root, 'SITE_SukanRack', sukanBatch,
+      { Dark: M.steelDark, MatCream: mats[0], MatAccent: mats[1] }, M.steelDark);
+    if (rack) {
+      for (let i = 0; i < 5; i++) rack(SX - 1.05, .16, -13 + i * 3.4, -Math.PI / 2);
+    } else {
+      for (let i = 0; i < 5; i++) {
+        const z = -13 + i * 3.4, x = SX - 1.0;
+        for (const e of [-0.75, 0.75]) { rod(M.steelDark, [x - 0.45, 0.16, z + e], [x - 0.05, 2.0, z + e * 0.7], 0.04, 5); rod(M.steelDark, [x + 0.45, 0.16, z + e], [x - 0.05, 2.0, z + e * 0.7], 0.04, 5); }
+        rod(M.steelDark, [x - 0.05, 2.0, z - 0.55], [x - 0.05, 2.0, z + 0.55], 0.04, 5); rod(M.steelDark, [x - 0.3, 0.9, z - 0.7], [x - 0.3, 0.9, z + 0.7], 0.035, 5);
+        slab(mats[i % 4], SX - 0.75, 0.2, SX - 0.15, 1.1, 0.14, z + 0.9, z + 2.1);
+      }
     }
     for (let i = 0; i < 3; i++) for (let k = 0; k < 5; k++) box(i % 2 ? WHITE : M.concreteLight, BX - 2.6 - i * 1.3, BX - 1.5 - i * 1.3, 0.18 + k * 0.27, 0.42 + k * 0.27, Z1 + 0.35 + (k % 2) * 0.05, Z1 + 1.25);
-    for (const z of [15.6, 18.4]) { rod(M.steelDark, [BX - 0.5, 0, z], [BX - 0.5, 1.5, z], 0.03, 5); rod(M.steelDark, [BX - 1.5, 0, z], [BX - 0.5, 1.5, z], 0.03, 5); }
-    rod(M.steelDark, [BX - 0.5, 1.5, 15.6], [BX - 0.5, 1.5, 18.4], 0.03, 5);
+    // Mouth faces the yard (-X), the rear projects back toward the hall.
+    const spare = kitPart(root, 'SITE_FutsalGoal', sukanBatch,
+      { White: M.steelPost, Dark: M.steelDark, Net: M.canvas }, M.steelDark);
+    if (spare) spare(BX - .78, .14, 17, -Math.PI / 2, .90, .74); else {
+      for (const z of [15.6, 18.4]) { rod(M.steelDark, [BX - 0.5, 0, z], [BX - 0.5, 1.5, z], 0.03, 5); rod(M.steelDark, [BX - 1.5, 0, z], [BX - 0.5, 1.5, z], 0.03, 5); }
+      rod(M.steelDark, [BX - 0.5, 1.5, 15.6], [BX - 0.5, 1.5, 18.4], 0.03, 5);
+    }
   }
 
   // ---------- grass island across the drive: flagpoles on a plinth, log tables, a young shrub (photo of the front; its length is an estimate) ----------
@@ -3038,13 +3172,18 @@ function remakeKompleksSukan(root, M, patch, K) {
   const I0 = 14.1, I1 = 18, J0 = -12.4, J1 = 8.4, TOPY = 0.36;
   box(lawn, I0 + 0.1, I1 - 0.1, 0.1, TOPY, J0 + 0.1, J1 - 0.1);
   kerbLine({ box: (mat, w, h, d, x, y, z, rx, ry) => { const b = new THREE.BoxGeometry(w, h, d); b.rotateY(ry); b.translate(x, y, z); put(mat, b); } }, M, [[I0, J0], [I1, J0], [I1, J1], [I0, J1], [I0, J0]], 0.44);
-  const plinth = new THREE.CylinderGeometry(1.15, 1.6, 0.85, 4);
-  plinth.rotateY(Math.PI / 4); plinth.scale(0.85, 1, 1.6); plinth.translate(16, TOPY + 0.42, -4.8);
-  put(WHITE, plinth);
+  const plinthKit = kitPart(root, 'SITE_FlagPlinth', sukanBatch,
+    { White: WHITE, Concrete: M.concreteLight, Dark: M.steelDark, Metal: M.steelPost }, WHITE);
+  if (plinthKit) plinthKit(16, TOPY, -4.8, 0);
+  else {
+    const plinth = new THREE.CylinderGeometry(1.15, 1.6, 0.85, 4);
+    plinth.rotateY(Math.PI / 4); plinth.scale(0.85, 1, 1.6); plinth.translate(16, TOPY + 0.42, -4.8);
+    put(WHITE, plinth);
+  }
   const rust = std(null, { color: 0x9a5c38, roughness: 0.95 });
   for (const z of [-5.7, -3.9]) { rod(rust, [16, 1.2, z], [16, 3.1, z], 0.06, 8); rod(WHITE, [16, 3.1, z], [16, 7.4, z], 0.052, 8); }
-  const plank = std(null, { color: 0xb06f38, roughness: 0.6 }), log = std(null, { color: 0x33271e, roughness: 0.9 });
-  const table = kitPart(root, 'SUKAN_LogTable', { put: (mat, geo, m) => put(mat, geo.applyMatrix4(m)) }, { Top: plank, Log: log });
+  const plank = std(null, { color: 0xb06f38, roughness: .62 }, '', { wood: true }), log = std(null, { color: 0x33271e, roughness: 0.9 });
+  const table = kitPart(root, 'SUKAN_LogTable', sukanBatch, { Top: plank, Log: log });
   const shrub = kitPart(root, 'SUKAN_Sapling', { put: (mat, geo, m) => put(mat, geo.applyMatrix4(m)) }, { Leaf: std(null, { color: 0xa3b23a, side: THREE.DoubleSide }), Log: log });
   for (const z of [0.9, -9.6]) {
     if (table) { table(16, TOPY, z, Math.PI / 2); continue; }
@@ -3334,7 +3473,7 @@ const SETTLE = {
   PROTO_coconut_palm: [[86.3, 70.6, 92.3, 70.6], [86.3, 61.4, 91.8, 61.4], [31.4, -245.8, 28.6, -243], [52.5, -246.7, 52.5, -237.2], [35.4, -290.2, 40.4, -298.9], [63.8, -252, 65.8, -252], [52.3, -263.9], [27.7, -251.2, 26.2, -251.2]],
   PROTO_shrub: [[148.2, -10, 147.6, -9.7], [-21.5, 179.3, -20.2, 180.1], [146.1, 120.4, 147.1, 122.1], [290.2, 74.8, 288.9, 75.5], [152.6, 118.5, 154.4, 120.3], [217.6, 164.2, 218.3, 164.9], [204.8, -264.4, 202.9, -257.2], [29.7, -34.2, 29.7, -35.2],
     [35.6, -30.7, 35.2, -32.1], [148.5, -117.9, 148.5, -116.4], [161.1, -52.6, 159.2, -53.1], [11.8, -92, 11.3, -90.1], [105, -135.4, 106.3, -136.2], [-77.6, 414.1, -75.6, 414.1], [-77.6, 407.3, -75.6, 407.3], [-38.6, 300.4, -39.4, 303.3]],
-  SM_StreetLamp: [[54.8, -148.5, 56.8, -148.5], [65.3, -131.1, 61, -123.7, 2.24 + Math.PI], [-256.6, 282.5, -255.7, 284.6], [-223.3, 532.7, -223.3, 529.2], [79.5, -179.8, 80.4, -176.4], [123.4, 183.9, 96.6, 194.33, 0], [155.7, 183.9, 96.6, 194.33, Math.PI]],      // the last two: one post with two arms (photo of block A)
+  SM_StreetLamp: [[94.71, -19.83, 100.5, -20.85], [54.8, -148.5, 56.8, -148.5], [65.3, -131.1, 61, -123.7, 2.24 + Math.PI], [-256.6, 282.5, -255.7, 284.6], [-223.3, 532.7, -223.3, 529.2], [79.5, -179.8, 80.4, -176.4], [123.4, 183.9, 96.6, 194.33, 0], [155.7, 183.9, 96.6, 194.33, Math.PI]],      // the last two: one post with two arms (photo of block A)
   PROTO_student_male: [[163.2, 183.6, 163.2, 181.4]],
   PROTO_student_female: [[-111.4, 551.3, -111.4, 548.2]],
   PROTO_motorcycle: [[95.68, 16.91, 95.77, 16.95], [96.27, 21.12, 96.37, 21.16], [96.51, 22.8, 96.65, 23], [268.16, 122.98, 268.26, 122.98], [266.41, 120.07, 266.51, 120.11], [263.79, 115.7, 263.5, 115.5], [271.23, 128.08, 271.33, 128.08],
@@ -3387,6 +3526,11 @@ function clearOldPartsInside(root, hallName, hx, hz, names) {
 // road takes their place, with a short ramp where the car park lies lower. Every place was measured on the finished map (road or car park on both
 // sides of the kerb). [x0, z0, x1, z1, height on the left, on the right, ends that get a stop: 1 the first, 2 the second; 4: mouth of a road, no edging]
 const OPEN_KERBS = [
+  // Staff quarters. Cut the kerb only, retain the original road surface.
+  [-33.62,237.6,-33.57,240.45,.25,.25,4], [-33.1,274.6,-33.1,277.6,.25,.25,4],
+  [-42,311.98,-39,311.2,.25,.25,4],
+  [-34.66,368.3,-34.47,374.65,.25,.25,4], [-33.46,408.7,-33.35,412.2,.25,.25,4],
+  [-39.68,374,-39.55,378.4,.25,.25,4], [-38.78,403.9,-38.64,408.5,.25,.25,4],
   // Where a walkway crosses a road the kerb stood across it. Lowered over 2.4 m with a short slope, as at the HEP crossing (estimate).
   // North side of the crossing beside Cafe Koi: the kerb goes on there (site photo 38), people step over it.
   [-33.02, 281.41, -32.98, 283.81, 0.12, 0.25, 3], [22.86, -36.62, 20.88, -37.96, 0.25, 0.13, 3], [92.04, 116.18, 89.64, 116.36, 0.186, 0.25, 3], [92.01, 111.0, 89.61, 111.18, 0.25, 0.186, 3], [87.29, -11.1, 84.91, -10.72, 0.187, 0.25, 2], [82.82, 107.0, 82.72, 104.6, 0.186, 0.25, 3], [87.91, 104.6, 88.01, 107.0, 0.186, 0.25, 3], [-244.15, 301.35, -244.09, 303.75, 0.25, 0.14, 3], [183.93, 91.38, 186.11, 90.36, 0.186, 0.25, 3], [186.63, 95.89, 184.45, 96.89, 0.186, 0.25, 3], [220.58, 73.16, 222.66, 71.94, 0.186, 0.25, 3], [224.36, 76.92, 222.28, 78.12, 0.186, 0.25, 3], [54.2, -167.86, 55.54, -169.84, 0.186, 0.25, 3], [58.53, -165.05, 59.87, -167.03, 0.25, 0.186, 3], [83.09, -184.32, 85.47, -184.66, 0.186, 0.25, 3], [82.98, -179.06, 85.36, -179.4, 0.25, 0.186, 3], [99.2, -180.5, 101.06, -178.98, 0.186, 0.25, 3], [96.73, -175.84, 98.59, -174.32, 0.25, 0.186, 3], [189.61, -92.6, 190.93, -94.6, 0.186, 0.25, 3],
