@@ -24,6 +24,32 @@ const PORCH = { u1: HL + 9, half: 6.4, eave: 4.75 };
 const LOOP = { u: HL + 9.75, a: 7.1, b: 17.5, ai: 2.9, bi: 12.5 };               // oval lane: outer and inner half axes along u and v
 const TAR = 0.13;
 
+
+// Only the entrance and the east side door open to the grounds. The white
+// louvres and doors on the other bays are part of the opaque wall texture.
+const clip=new THREE.Frustum(), viewProjection=new THREE.Matrix4();
+export function hallInteriorView(camera) {
+  const {x,y,z}=camera.position;
+  if (y<F+.35 || y>3.6 || Math.abs(x-CX)>HW+2 || Math.abs(z-CZ)>HL) return false;
+  const [u,v]=toLocal(x,z);
+  // Stay inside the court, well away from the near-plane cuts at the walls.
+  if (u<U_STAGE+1.5 || u>U_DOOR-1.5 || Math.abs(v)>HW-2) return false;
+  camera.updateMatrixWorld();
+  clip.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  return !clip.intersectsBox(entryOpening) && !clip.intersectsBox(sideOpening);
+}
+function opening(u,v,du,dv,top){
+  const box=new THREE.Box3();
+  for(const i of [-1,1]) for(const j of [-1,1]){
+    const [x,z]=toWorld(u+i*du,v+j*dv);
+    box.expandByPoint(new THREE.Vector3(x,F,z));
+  }
+  box.max.y=top;
+  return box.expandByScalar(.6);
+}
+const entryOpening=opening(U_DOOR,0,.35,3,DOOR.top);
+const sideOpening=opening(SIDE_DOOR.u,-HW+.52,SIDE_DOOR.w/2,.65,SIDE_DOOR.top);
+
 export function buildDewan(root, M, patch, K, H) {
   const b5 = root.getObjectByName(KEY);
   if (!b5) return;
@@ -317,7 +343,7 @@ function buildInterior(root, g, M, patch, K, { makeBatch, makeCanvasTex, roomMat
   const brick = room(tileTex(makeCanvasTex(176, 128, (c, w, h) => bricks(c, 0, 0, w, h))), { day: 0.2, lit: 0.42 });
   const curtain = room(tileTex(makeCanvasTex(128, 64, (c, w, h) => {
     for (let x = 0; x < w; x += 32) { const gr = c.createLinearGradient(x, 0, x + 32, 0); gr.addColorStop(0, '#2c0a14'); gr.addColorStop(0.5, '#651a2d'); gr.addColorStop(1, '#2c0a14'); c.fillStyle = gr; c.fillRect(x, 0, 32, h); }
-  })), { day: 0.2, lit: 0.4, side: THREE.DoubleSide });
+  })), { velvet: true, day: 0.2, lit: 0.4, side: THREE.DoubleSide });
   const dark = std({ color: 0x1b1b1e, side: THREE.DoubleSide }), grey = room(null, { color: 0x55585c, day: 0.12, lit: 0.3 });
   const screen = room(null, { color: 0xe4e5e4, day: 0.3, lit: 0.55 }), line = room(null, { color: 0xd8d5cb, day: 0.15, lit: 0.35 }), yellow = room(null, { color: 0xc9a13f, day: 0.12, lit: 0.3 });
   const lamp = room(null, { color: 0xfff2d8, day: 0.95, lit: 1.5 });

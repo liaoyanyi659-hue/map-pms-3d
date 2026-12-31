@@ -3,7 +3,8 @@
 import {asset, atlas, BARK, surfaceUniforms, loadDetail, bakeShade, bakeGlow, bakeLamps, compactGeometry} from 'pms/surface.js';
 import {icon, badge, campusQR} from 'pms/icons.js';
 import {routeGraph, planRoute, itinerary, snapFix, onRoute, routeProgress, routeTurns, arrivalState, walkingDistances, pinnedGraph} from 'pms/path.js';
-import {applyV16CampusFixes, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS, V16_LIGHTS, V16_HEADS} from 'pms/v16_scene.js';
+import {applyV16CampusFixes, updateWallFans, patchInstancesBuffer, collectV16NightMaterials, setV16Night, V16_WALK_ANCHORS, V16_WALK_LAMPS, V16_LIGHTS, V16_HEADS} from 'pms/v16_scene.js';
+import {hallInteriorView} from 'pms/v16_dewan.js';
 import {WAKAF_SITES} from 'pms/v16_carpark.js';
 import {upgradeAllCampusPrototypes, placeThings} from 'pms/v16_props.js';
 import {LANGS, LANG_LABEL, STR, canon, canon2, campusSearchTerms, pinLabel, tourLabel, getMalaysiaTime, checkOpenStatus} from 'pms/i18n.js';
@@ -104,7 +105,7 @@ const SPEC = {
   MAT_Bank: { kind: K.GRASS, p: [0.012, 0, 1, -0.4], a: [0.06, 0.12, 0.02], b: [0.18, 0.27, 0.05] },
   MAT_LakePath: { kind: K.PAVING, s: 'screed' },
   MAT_WalkwayFloor: { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' },   // v16: cement screed (photos 13 and block34)
-  MAT_Drain: { kind: K.GENERIC, s: 'concrete' }, MAT_LifePad: { kind: K.GENERIC, s: 'screed' }, MAT_PorchWhite: { kind: K.GENERIC, s: 'plaster' },
+  MAT_Drain: { kind: K.GENERIC, s: 'concrete', drain: 1 }, MAT_LifePad: { kind: K.GENERIC, s: 'screed' }, MAT_PorchWhite: { kind: K.GENERIC, s: 'plaster' },
   MAT_WalkwaySteel: { kind: K.GENERIC, s: 'metal' }, MAT_Riprap: { kind: K.GENERIC, s: 'concrete' },
   MAT_Ground: { kind: K.GRASS, p: [0.03, 0, 0, -9], a: [0.03, 0.065, 0.014], b: [0.085, 0.11, 0.04] },
   MAT_FarEstate: { kind: K.GRASS, p: [0.004, 0, 0, 0], a: [0.035, 0.063, 0.018], b: [0.06, 0.11, 0.03] },
@@ -171,7 +172,7 @@ function noiseLattice(){
 }
 const SHARED = {
   uGrain:{value:IS_MOBILE?noiseLattice():null},
-  uBankMap: {value:atlas},
+  uBankMap: {value:atlas}, uShore:{value:null},
   uCanopySun: { value: new THREE.Vector4(0,1,0,0) },
   uWind: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uWindows: { value: 0 }, uLamp: { value: 0 }, uMist: { value: 0 },
   uHazeStart: { value: 600 }, uHazeScale: { value: 14000 }, uFogCol: { value: new THREE.Color(0.5, 0.62, 0.78) },
@@ -179,6 +180,7 @@ const SHARED = {
   uLawn: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) },
   uLawnBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   // v16 soft shade in corners and under roofs: heights of the campus seen from above (surface.js bakeShade)
+  uVerge51:{value:new THREE.Vector3()}, uRoom51:{value:new THREE.Vector3()},
   uShade: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) }, uShadeBox: { value: new THREE.Vector4(-400, -700, 800, 1400) }, uShadeOn: { value: 1 },
   uGlow: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) },      // light on the students at night (surface.js bakeGlow)
   uLampAt: { value: new THREE.DataTexture(new Uint8Array([128, 128, 0, 0]), 1, 1) },    // the nearest lamp, for the trees (surface.js bakeLamps)
@@ -211,7 +213,21 @@ function surfOf(mat, spec, o) {
   return mat.userData.v16Night === 'room' ? 'render' : 'plaster';
 }
 
+// New physical lobes are enabled only at desktop high quality.
+const finishes=new Map();
+function syncFinish(mat,mode,high){
+  if(mode==='paint') mat.clearcoat=high?.46:0;
+  if(mode==='velvet') mat.sheen=high?.52:0;
+  if(mode==='metal') mat.anisotropy=high?(mat.metalness>.725?.48:.56):0;
+}
 function patch(mat, spec, o = {}) {
+  if (!IS_MOBILE && mat.isMeshPhysicalMaterial) {
+    const mode=mat.userData.paint?'paint':spec.velvet?'velvet':spec.brushed?'metal':null;
+    if(mode){
+      finishes.set(mat,mode);
+      syncFinish(mat,mode,(Q||qNow()).shadow===2048);
+    }
+  }
   const U = {
     uSel: { value: 0 }, uSeed: { value: o.seed ?? 0 }, uShare: { value: o.share ?? 0.3 }, uLit: { value: spec.kind === K.FACADE ? o.lit ?? 0 : spec.lit ?? 0 },
     uP: { value: new THREE.Vector4(...(spec.p || [0, 0, 0, 0])) },
@@ -246,6 +262,8 @@ function patch(mat, spec, o = {}) {
     if (spec.lit > 0) mat.defines.PMS_COURT = 1;
     if (!o.instanced && !mat.transparent) mat.defines.PMS_BASE_SHADE=1;
     if (spec.brushed) mat.defines.PMS_BRUSHED = 1;
+    if (spec.dining) mat.defines.PMS_DINING = spec.dining;
+    if (spec.drain) mat.defines.PMS_DRAIN = spec.drain;
     if (spec.wood) mat.defines.PMS_WOOD = 1;
     if (spec.parquet) mat.defines.PMS_PARQUET = 1;
     if (spec.tileMap) mat.defines.PMS_TILE_MAP = spec.tileMap;
@@ -284,7 +302,7 @@ function patch(mat, spec, o = {}) {
       .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n' + SH.FRAG_LEAF_FOOT);
   };
   mat.customProgramCacheKey = () => 'pms' + spec.kind + (surf ? 's' : '') + (mirrored ? 'm' : '') + (leafy ? 'l' : '')
-    + (spec.brushed ? 'b' : '') + (spec.wood ? 'w' : '') + (spec.parquet ? 'p' : '');
+    + (spec.drain ? 'channel'+spec.drain : '') + (spec.dining ? 'd'+spec.dining : '') + (spec.brushed ? 'b' : '') + (spec.wood ? 'w' : '') + (spec.parquet ? 'p' : '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -342,6 +360,12 @@ function prepMaterial(m, instanced) {
     m.onBeforeCompile = (sh) => {
       base(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(1.);\n#ifdef USE_COLOR_ALPHA\nvColor *= color;\n#elif defined(USE_COLOR)\nvColor.rgb *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));\n#endif' + (car ? '\nvGloss = 1. - uv.y;' : ''));
+      if (car && m.userData.paint) {
+        sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vPaint;')
+          .replace('vGloss = 1. - uv.y;', 'vGloss = 1. - uv.y; vPaint = step(.5,uv.x);');
+        sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vPaint;')
+          .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= vPaint;\n#endif\n');
+      }
       if (!car) {                              // skin, scarf, trousers and pattern differ from person to person
         sh.vertexShader = sh.vertexShader.replace('vColor.rgb *= mix(vec3(1.), instanceColor.rgb, step(.5, uv.x));', 'vWho = fract(sin(dot(instanceColor.rgb, vec3(127.1, 311.7, 74.7))) * 4375.85); vCode = floor(uv.x * 8. + .5); vRest = position; vColor.rgb *= pmsPerson(vCode, instanceColor.rgb);' + SH.VERT_PEOPLE_GLOW)
           .replace('#include <common>', '#include <common>\n' + SH.VERT_PEOPLE_DECL);
@@ -363,7 +387,7 @@ function prepMaterial(m, instanced) {
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended += vec3(.07 * smoothstep(.6, 1., vGloss));')   // clear coat and glass show the sky
         .replace('1. - pmsShade()', '1. - .35 * pmsShade()');            // the car itself is in the shade map: do not let it darken its own paint
     };
-    m.customProgramCacheKey = () => (car ? 'pmsVehicle' : step ? 'pmsWalker' : 'pmsPeople');
+    m.customProgramCacheKey = () => (car ? (m.userData.paint?'pmsPaint':'pmsVehicle') : step ? 'pmsWalker' : 'pmsPeople');
   }
 }
 
@@ -419,7 +443,7 @@ async function readAsset(url, read, versioned = false, budget=null) {
 // A cached public data file is usable only with this revision, byte length
 // and header. Never save location, route fragments, photos or UI state here.
 const lengths23={'campus.glb':1020288,'protos.glb':680384,'instances.bin':370672,
-  'hep.glb':2343288,'kamsis.glb':294656};
+  'hep.glb':2390008,'kamsis.glb':294656};
 function validBuffer(url,buf){
   const file=url.split('?')[0].split('/').pop();
   if(!buf||buf.byteLength!==lengths23[file])return false;
@@ -429,15 +453,15 @@ function validBuffer(url,buf){
     header.getUint32(8,true)===buf.byteLength;
 }
 async function readScene(){
-  const url=DATA+'scene.json?v=44a',href=asset(url);
+  const url=DATA+'scene.json?v=51a',href=asset(url);
   const bytes=await window.pmsData?.take(href);
   if(bytes)try{
     const s=JSON.parse(new TextDecoder().decode(bytes));
-    if(s.version==='v44' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
+    if(s.version==='v51' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
   }catch{}
   return readAsset(url,async res=>{
     const raw=await res.arrayBuffer(),s=JSON.parse(new TextDecoder().decode(raw));
-    if(s.version!=='v44'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
+    if(s.version!=='v51'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
     window.pmsData?.save(href,raw);
     return s;
   });
@@ -751,7 +775,13 @@ function setLook(skipPmrem,skyOnly=false) {
   document.body.classList.toggle('night-ui',$('#tDark').checked && T.lamps>=.48);
   SHARED.uMist.value = W.mist;
   SHARED.uWet.value = W.wet;
-  renderer.toneMappingExposure = 2 ** (T.exposure + W.exposure + .075 * clear);
+  if(IS_MOBILE){
+    const bounce=(1-.83*T.lamps)*(1-.44*W.wet);
+    SHARED.uVerge51.value.set(.075,.115,.065).multiplyScalar(bounce);
+    SHARED.uRoom51.value.set(.205,.142,.084).multiplyScalar(bounce);
+  }
+  daylightExposure = 2 ** (T.exposure + W.exposure + .075 * clear);
+  renderer.toneMappingExposure=daylightExposure;
   rain.mesh.visible = !!W.rain;
   rain.mat.uniforms.uCol.value.setRGB(...skyc[0]).multiplyScalar(1.25);
   lampFx.set(T.lamps);
@@ -947,18 +977,28 @@ function shaderGroup(o){
       !!m.map,!!m.normalMap,!!m.alphaMap,!!m.alphaTest,m.side,!!m.transparent,m.vertexColors,o.geometry?.attributes.color?.itemSize,!!m.emissiveMap,!!m.roughnessMap,!!m.metalnessMap,!!m.aoMap,!!m.envMap,
       m.flatShading,m.toneMapped,!!m.fog].join('/'))].join('|');
 }
+// Programme selection is a warm-up hint only. Three still owns the real
+// shader keys. These finishes were missing on first entry from the overview.
+function walkFinish(o,m){
+  if(!m?.isMeshStandardMaterial || m.side!==THREE.FrontSide)return false;
+  const name=o.parent?.name;
+  return (name==='V16_Cafeteria_Hall' && ((m.transparent && !m.map) || m.map)) ||
+    (name==='V16_PusatIslam_Complete' && (m.map || !IS_MOBILE) && !m.transparent &&
+      m.userData.pmsSpec?.kind===K.GENERIC && !m.emissiveMap);
+}
 function primeGround(root){
   if(plain||lostInfo().n||!renderer.extensions.has('KHR_parallel_shader_compile')||
      (IS_MOBILE && !(navigator.deviceMemory>=6)))return;
   if(!IS_MOBILE){sun.castShadow=true;setLook(false,true)}
   // Queue the common finishes while instance setup and compacting geometry
   // still occupy the CPU. No extra variants on low-memory or recovering GPUs.
-  const sample=[], seen=new Set(), extras=new Map();
+  const sample=[], seen=new Set(), extras=new Map(), indoor=new Map();
   root.traverseVisible(o=>{
     if(!o.isMesh||!o.material?.userData?.pmsSpec)return;
     const m=o.material,k=m.userData.pmsSpec.kind;
     if(![K.PAVING,K.GRASS,K.ASPHALT,K.FACADE,K.PHOTO].includes(k)){
-      if(IS_MOBILE&&!m.transparent){
+      if(IS_MOBILE && walkFinish(o,m))indoor.set(shaderGroup(o),o);
+      else if(IS_MOBILE&&!m.transparent){
         const key=shaderGroup(o), item=extras.get(key);
         if(item)item.count++;
         else extras.set(key,{o,count:1});
@@ -969,6 +1009,9 @@ function primeGround(root){
     if(seen.has(key)||sample.length>=10)return;
     seen.add(key);sample.push(o);
   });
+  // Phone: put these in the existing queue during CPU packing, never
+  // exceed the previous cap or change the low-memory path.
+  for(const o of indoor.values())if(sample.length<14)sample.push(o);
   for(const x of [...extras.values()].sort((a,b)=>b.count-a.count)){
     if(x.count<3||sample.length>=22)break;
     sample.push(x.o);
@@ -1218,7 +1261,12 @@ async function setupCampus(root) {
     o.matrixWorldAutoUpdate = false;
     // Long static groups can cross the sphere test even with every
     // triangle outside a portrait frame. Allow room for vertex offsets.
-    if (IS_MOBILE && !o.children.length && o.frustumCulled && o.geometry.attributes.position) {
+    // Desktop halls use the same conservative ranges, but only for large rigid draws.
+    const deskRange = !IS_MOBILE && o.material?.isMeshStandardMaterial && !o.material.transparent &&
+      !o.morphTargetInfluences && !o.material.displacementMap && !o.material.userData.campusWind &&
+      !o.material.defines?.PMS_WIND && !/bus|palm/i.test(o.name+' '+o.parent?.name) &&
+      (o.geometry.index || o.geometry.attributes.position)?.count >= 4500;
+    if ((IS_MOBILE || deskRange) && !o.children.length && o.frustumCulled && o.geometry.attributes.position) {
       const g = o.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       const box = g.boundingBox.clone().applyMatrix4(o.matrixWorld).expandByScalar(2);
@@ -1389,7 +1437,10 @@ function batchCarParks(group, cells) {
 // Retain the unmodified cells for shadows, collision and walk mode.
 const canopyBatches = [], staticBounds = [], outside = [], restore = [];
 const parkedViews = [];
-function prepareOverviewBatch(group, instances, parking = null) {
+// Desktop indoor colour pass only. Keep one private instance buffer per
+// source cell so materials, LOD, draw order within the cell and bounds match.
+const roomTrees=[];
+function prepareOverviewBatch(group, instances, parking = null, indoor = false) {
   const shapes = new Map(), matrix = new THREE.Matrix4();
   for (const im of instances) {
     const geo = im.geometry;
@@ -1420,6 +1471,12 @@ function prepareOverviewBatch(group, instances, parking = null) {
     };
     const view = makeView();
     view.mesh.receiveShadow = first.receiveShadow;
+    if (indoor) {
+      view.mesh.frustumCulled = true;
+      view.mesh.boundingSphere = first.boundingSphere.clone();
+      roomTrees.push({parts,view,source:first});
+      continue;
+    }
     if (parking) {
       parkedViews.push({parts, view, parking});
       continue;
@@ -1595,9 +1652,10 @@ function setupBlockBatches() {
     const first=parts[0], batch=new THREE.BatchedMesh(parts.length,nv,ni,first.material);
     for (const g of ids.keys()) ids.set(g,batch.addGeometry(g));
     for (const o of parts) batch.setMatrixAt(batch.addInstance(ids.get(o.geometry)),o.matrixWorld);
-    batch.name='V44_Building_'+blockBatches.length;
+    batch.name='V45_Building_'+blockBatches.length;
     batch.renderOrder=first.renderOrder;
     batch.receiveShadow=first.receiveShadow;
+    batch.perObjectFrustumCulled=true;
     batch.sortObjects=false;
     batch.frustumCulled=false;
     batch.visible=false;
@@ -1612,7 +1670,8 @@ function showBlockBatches(refresh) {
       const o=parts[i];
       let p=o;
       while (p && p.visible && p!==scene) p=p.parent;
-      const active=p===scene && o.layers.mask===1 && o.material===batch.material;
+      const active=p===scene && o.layers.mask===1 && o.material===batch.material &&
+        (!o.frustumCulled || parkClip.intersectsObject(o));
       if (batch.getVisibleAt(i)!==active) batch.setVisibleAt(i,active);
       if (active) { hideFromOverview(o,refresh); any=true; }
     }
@@ -1626,7 +1685,7 @@ function showBlockBatches(refresh) {
 // OrbitControls can leave sub-pixel round-off in an otherwise fixed view.
 // Bound drift against the last accepted matrix, never the last frame.
 function parkingViewChanged() {
-  if (Q?.shadow !== 2048) return !parkView.equals(parkMatrix);
+  if (Q?.shadow !== 2048 && Q?.shadow !== 0) return !parkView.equals(parkMatrix);
   for (let i=0; i<16; ++i)
     if (Math.abs(parkView.elements[i] - parkMatrix.elements[i]) > 1e-10) return true;
   return false;
@@ -1635,7 +1694,8 @@ const stillEye = new THREE.Vector3(), stillRotation = new THREE.Quaternion();
 const stillProjection = new THREE.Matrix4(), sparseDraws = [];
 let stableSince = 0, stillOverview = false, sparseBytes = 0;
 function settledOverview() {
-  if (Q.shadow !== 2048) { stableSince = 0; return false; }
+  // Low power can also reuse the static view once movement has stopped.
+  if (Q.shadow !== 2048 && Q.shadow !== 0) { stableSince = 0; return false; }
   const now = performance.now();
   if (!stableSince || stillEye.distanceToSquared(camera.position) > .0004 ||
       1-Math.abs(stillRotation.dot(camera.quaternion)) > 1e-11 ||
@@ -1692,9 +1752,9 @@ const stillTest = {
   view:new THREE.Matrix4(), targets:[], active:[], free:[], hidden:[],
   valid:false, next:0, stopped:false
 };
-function clearStillTests() {
-  const t=stillTest;
+function clearStillTests(t=stillTest) {
   t.valid=false;
+  if(t.spans)t.spans.length=0;
   t.hidden.length=t.targets.length=t.next=0;
   // Reuse at most 32 queries. No stale result survives a view change.
   for (const slot of t.active) {slot.mesh=null; t.free.push(slot);}
@@ -1713,7 +1773,7 @@ function makeStillSlot(gl) {
 }
 function prepareStillTests(refresh,still) {
   const t=stillTest;
-  if (!still || refresh || t.stopped || blockBatches.length || walkers?.seen || trip || meMarker?.visible ||
+  if (!still || refresh || t.stopped || walkers?.seen || trip || meMarker?.visible ||
       renderer.xr.isPresenting || plain) {
     if (t.valid) clearStillTests();
     return;
@@ -1737,6 +1797,9 @@ function prepareStillTests(refresh,still) {
       t.targets.push(mesh);
     }
   }
+  advanceTests(t);
+}
+function advanceTests(t) {
   if (t.active.length || t.next<t.targets.length) {
     const gl=renderer.getContext();
     const target=gl.ANY_SAMPLES_PASSED;
@@ -1766,8 +1829,8 @@ function prepareStillTests(refresh,still) {
   }
   for (const mesh of t.hidden) hideFromOverview(mesh,false);
 }
-function restoreStillTests(){
-  for (const {mesh,start,open,finish} of stillTest.active) {
+function restoreStillTests(t=stillTest){
+  for (const {mesh,start,open,finish} of t.active) {
     if(open) finish();
     if(mesh.onBeforeRender===start) {
       mesh.onBeforeRender=THREE.Object3D.prototype.onBeforeRender;
@@ -1857,7 +1920,9 @@ function drawPhoneOverview() {
     }
     for (const {view} of canopyBatches) view.mesh.visible = view.mesh.count > 0;
     if (!refresh) for (const item of sparseDraws) item.mesh.geometry = item.compactView;
-    showBlockBatches(refresh);
+    // Never replace a mesh under a pending occlusion query. Use original
+    // draws at rest, where the V44c visibility cache wins over multi-draw.
+    if(!still && !refresh) showBlockBatches(refresh);
     prepareStillTests(refresh,still);
     renderer.render(scene, camera);
   } finally {
@@ -1902,6 +1967,24 @@ async function setupInstances(protoRoot, buf) {
       }
       o.material=crowns.get(m);
     });
+  }
+  // Parking paint has its own material. Other vehicles keep the shared original.
+  if (!IS_MOBILE) {
+    const paint=new Map();
+    for(const id of ['P_PROTO_car_mpv','P_PROTO_car_hatchback']) {
+      protoRoot.getObjectByName(id)?.traverse(o=>{
+        const m=o.material;
+        if(!o.isMesh || m.name!=='MAT_Vehicle') return;
+        if(!paint.has(m)){
+          const c=new THREE.MeshPhysicalMaterial();
+          THREE.MeshStandardMaterial.prototype.copy.call(c,m);
+          c.defines={STANDARD:'',PHYSICAL:''};
+          c.userData.paint=true;c.clearcoatRoughness=.16;
+          paint.set(m,c);
+        }
+        o.material=paint.get(m);
+      });
+    }
   }
   const pmats = new Set();
   protoRoot.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) pmats.add(m); });
@@ -2022,10 +2105,26 @@ async function setupInstances(protoRoot, buf) {
       }
       const bs = cell.near[0].boundingSphere;
       cell.x = bs.center.x; cell.z = bs.center.z; cell.r = bs.radius;
+      // Cache invariant bands once per cell. A zero limit follows the
+      // active quality tier. Never cache a camera-dependent visibility bit.
+      if(useLod){
+        const ac=name==='PROTO_ac_unit', person=PEOPLE.test(name);
+        cell.nearLimit=lamp ? (IS_MOBILE ? 38 : 70) :
+          ac ? (IS_MOBILE ? 17 : 28) :
+          name==='PROTO_bench' || name==='PROTO_bin' ? (IS_MOBILE ? 26 : 48) :
+          person ? (IS_MOBILE ? 25 : 45) : 0;
+        cell.nearCap=VEHICLES.test(name)?60:Infinity;
+        cell.farCap=ac ? (IS_MOBILE ? 135 : 185) : person ? (IS_MOBILE ? 175 : 270) :
+          /motorcycle/.test(name) ? (IS_MOBILE ? 265 : 350) : Infinity;
+      }
       lod.cells.push(cell);
     }
-    if (IS_MOBILE && (name === 'TREE_Broadleaf' || name === 'PROTO_coconut_palm' || name === 'PROTO_shrub'))
-      prepareOverviewBatch(group, lod.cells.slice(firstCell).flatMap(c => c.near.concat(c.far || [])));
+    if (name === 'TREE_Broadleaf' || name === 'PROTO_coconut_palm' || name === 'PROTO_shrub') {
+      const cells=lod.cells.slice(firstCell).flatMap(c => c.near.concat(c.far || []));
+      if (IS_MOBILE) prepareOverviewBatch(group,cells);
+      else for(const im of cells) if(im.count>=8 && !im.material.transparent)
+        prepareOverviewBatch(group,[im],null,true);
+    }
     if (lamp || (IS_MOBILE && name.startsWith('PROTO_car_'))) batchCarParks(group,lod.cells.slice(firstCell));
     // World transforms are identity. Motion and colours live in the
     // instance buffers, so there is no per-frame object matrix to compose.
@@ -2142,12 +2241,8 @@ function updateLod(force) {
     if (!c.far) { for (const im of c.near) im.visible = !c.off; continue; }
     const dx=c.x-p.x,dz=c.z-p.z;
     const d = Math.max(0, Math.sqrt(dx*dx+dz*dz+p.y*p.y) - c.r * 0.7);
-    const condenser = c.name === 'PROTO_ac_unit';
-    const furniture = c.name === 'PROTO_bench' || c.name === 'PROTO_bin';
-    const lamp = isLampPost(c.name);
-    const near = d < (lamp ? (IS_MOBILE ? 38 : 70) : furniture ? (IS_MOBILE ? 26 : 48) : condenser ? (IS_MOBILE ? 17 : 28) : PEOPLE.test(c.name) ? (IS_MOBILE ? 25 : 45) : VEHICLES.test(c.name) ? Math.min(q.near, 60) : q.near);
-    const detailLimit = condenser ? (IS_MOBILE ? 135 : 185) : PEOPLE.test(c.name) ? (IS_MOBILE ? 175 : 270) : /motorcycle/.test(c.name) ? (IS_MOBILE ? 265 : 350) : Infinity;
-    const show = d < Math.min(q.far,detailLimit) && !c.off;
+    const near = d < (c.nearLimit || Math.min(q.near,c.nearCap));
+    const show = d < Math.min(q.far,c.farCap) && !c.off;
     for (const im of c.near) im.visible = show && near;
     for (const im of c.far) im.visible = show && !near;
   }
@@ -2204,6 +2299,64 @@ async function warmWhenIdle(){
   }
   if(pendingWarm.length)setTimeout(warmWhenIdle,document.hidden||tracking||walk?.active?2000:200);
 }
+// Upload no geometry here. Queue one representative of each missing program
+// while the driver is already busy with the overview. Keep the normal
+// material queue for the rest (including different uniforms on the same key).
+function primeWalkPrograms(opening, later) {
+  if(plain || lostInfo().n || !renderer.extensions.has('KHR_parallel_shader_compile'))return;
+  const roomy=!IS_MOBILE || navigator.deviceMemory>=6;
+  if(!roomy)return;
+  const known=new Set(opening.map(shaderGroup)), variants=[];
+  // Select by use, not scene traversal order. An unrelated material may
+  // share the same program, so check eligibility before marking a key.
+  for(const o of later){
+    const m=o.material;
+    if(!o.isMesh || Array.isArray(m) || !m.visible)continue;
+    if(o!==turf?.mesh && !/^(KAM_Props|MAT_Awning|MAT_Track)/.test(m.name) &&
+       !walkFinish(o,m) && !m.defines?.PMS_BRUSHED)continue;
+    const key=shaderGroup(o);
+    if(known.has(key))continue;
+    known.add(key);variants.push(o);
+  }
+  const compile=part=>renderer.compileAsync({traverse:f=>part.forEach(f),traverseVisible(){}},camera,scene)
+    .catch(e=>console.warn('Walk warmup',e));
+  if(IS_MOBILE){
+    // Feed the existing bounded batcher, never launch a second phone queue.
+    for(const o of variants.slice(0,10))opening.push(o);
+    return;
+  }
+  if(variants.length)compile(variants.slice(0,12));
+  if(mirror.rt){
+    // Reflection materials have their own cache keys and output colour space.
+    // Only borrow the source geometry flags, without swapping any live mesh.
+    const samples=[sky], seen=new Set();
+    const sources=[];
+    scene.traverse(o=>{
+      if(o.isMesh)sources.push(o);
+      // Entry trim keeps its vertex colour program in the lake pass.
+      if(o.name==='V15_fine_entry_BLD_roof_019_cafeteria' && o.material)samples.push(o);
+    });
+    for(const o of sources){
+      const m=o.material;
+      if(!m?.isMeshStandardMaterial || o.isBatchedMesh)continue;
+      if(o.isInstancedMesh && o.userData.instName && !['TREE_Broadleaf','PROTO_shrub','PROTO_lake_lamp_post','SM_StreetLamp'].includes(o.userData.instName))continue;
+      const key=[!!o.isInstancedMesh,!!o.instanceColor,m.side,!!m.map,!!m.alphaTest,m.vertexColors,
+        o.geometry.attributes.color?.itemSize,m.transparent].join('/');
+      if(seen.has(key))continue;
+      seen.add(key);
+      const sample=Object.create(o);
+      sample.material=reflectionPaint(m);
+      samples.push(sample);
+    }
+    const previous=renderer.getRenderTarget();
+    try{renderer.setRenderTarget(mirror.rt);compile(samples)}
+    finally{renderer.setRenderTarget(previous)}
+  }
+  if(!noLens && Q.shadow===2048){
+    standbyLens=makeOptics();
+    standbyLens.warm();
+  }
+}
 async function prepareShaders(fresh) {
   if(fresh){pendingWarm=[]; mirror.key='';}
   const run = ++preparing, all = new Map();
@@ -2241,7 +2394,11 @@ async function prepareShaders(fresh) {
   // Warm one of each likely variant first. This bounds parallel GPU work on
   // phones while avoiding serial waits for batches full of repeated materials.
   // Every object still goes through three.js, which decides the actual cache key.
-  const objs=[...new Set(all.values())], batches=[];
+  // Batches share materials but need the USE_BATCHING program too.
+  // Warm it before the first drag rather than inside that frame.
+  const objs=[...new Set([...all.values(),...blockBatches.map(entry=>entry.batch)])], batches=[];
+  const prime=firstView && (!walk?.active || !IS_MOBILE);
+  if(prime && IS_MOBILE)primeWalkPrograms(objs,deferred);
   let slots=1;
   if (IS_MOBILE) {
     const seen=new Set(), first=[], rest=[];
@@ -2279,6 +2436,9 @@ async function prepareShaders(fresh) {
         const done=renderer.compileAsync({traverse:f=>part.forEach(f),traverseVisible(){}},camera,scene)
           .then(()=>{jobs.delete(done);compiled++},e=>{jobs.delete(done);compiled++;console.warn('shader batch',e)});
         jobs.add(done);
+        if(prime && !IS_MOBILE && n===1){
+          try{primeWalkPrograms(objs,deferred)}catch(e){console.warn('Walk warmup',e)}
+        }
       }
       await Promise.race(jobs);
       if (run !== preparing) { clearTimeout(note); return; }
@@ -2360,7 +2520,10 @@ function motionResolution(now,dt){
   }
 }
 function applyQuality() {
+  // Some DPR caps give two presets the same buffer size but different detail ranges.
+  if (IS_MOBILE && roomTest.valid) clearStillTests(roomTest);
   const q = Q = qNow();
+  for (const [m,mode] of finishes) syncFinish(m,mode,q.shadow===2048);
   motionScale=false;
   if(state.quality!=='auto')loadSince=restUntil=0;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.dpr));
@@ -2403,6 +2566,13 @@ function registerSmallParts(root) {
   const reserved = new Set(fineFacades.flatMap(x=>x.meshes));
   const a=new THREE.Vector3(), b=a.clone(), c=a.clone();
   root.traverseVisible(o=>{
+    // Transparent table contact patches are hidden under the roof from
+    // campus scale. Use the existing distance test, never change collision.
+    if (o.name === 'DiningContact' && o.isMesh && !reserved.has(o)) {
+      o.castShadow = false;
+      fineFacades.push({meshes:[o], box:new THREE.Box3().setFromObject(o), range:48, on:true});
+      return;
+    }
     const m=o.material, g=o.geometry;
     if(!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || reserved.has(o) ||
        !m?.isMeshStandardMaterial || m.transparent || !g?.attributes.position ||
@@ -2521,8 +2691,8 @@ function flyTo(target, dist, o = {}) {
   const p1 = o.polar ?? (state.top ? 0.001 : clamp(s0.phi, 0.55, 1.05));
   if(o.tour)slowDrag=0;
   else tourFramed=false;
-  fly = { t0: performance.now(), dur: reduce()?1:(o.dur ?? 950), tA: controls.target.clone(), tB: target.clone(), s0,
-    tour:o.tour, lift:o.lift, elapsed:0, r1: clamp(dist, controls.minDistance, controls.maxDistance), p1, a1, done: o.done };
+  fly = { t0: performance.now(), dur: reduce()?1:(o.dur ?? clamp(760+controls.target.distanceTo(target)*1.85,820,1540)), tA: controls.target.clone(), tB: target.clone(), s0,
+    tour:o.tour, lift:o.lift ?? (o.dur?0:Math.min(65,controls.target.distanceTo(target)*.15)), elapsed:0, r1: clamp(dist, controls.minDistance, controls.maxDistance), p1, a1, done: o.done };
 }
 function stepFly(now) {
   if (!fly) return;
@@ -2533,12 +2703,12 @@ function stepFly(now) {
     fly.t0=now;
   }
   const k = clamp((fly.tour?fly.elapsed:now-fly.t0)/fly.dur,0,1);
-  const e = fly.tour ? k*k*(3-2*k) : ease(k);
+  const e = fly.tour ? k*k*(3-2*k) : k*k*k*(10+k*(6*k-15));
   controls.target.lerpVectors(fly.tA, fly.tB, e);
   const r = Math.exp(THREE.MathUtils.lerp(Math.log(fly.s0.radius), Math.log(fly.r1), e));
   const sp = new THREE.Spherical(r, THREE.MathUtils.lerp(fly.s0.phi, fly.p1, e), THREE.MathUtils.lerp(fly.s0.theta, fly.a1, e));
   camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sp));
-  if(fly.tour)camera.position.y+=fly.lift*4*e*(1-e);
+  if(fly.lift)camera.position.y+=fly.lift*4*e*(1-e);
   if (k >= 1) { const d = fly.done; fly = null; if (d) d(); }
 }
 controls.addEventListener('start', () => { if(fly && state.top)controls.maxPolarAngle=.001;fly=null; });
@@ -2817,6 +2987,12 @@ function showCard(key, placeId) {
     if(id==='jp_jpa_jmsk'&&V16_WALK_ANCHORS.jp?.stairs)html+='<p>'+esc(hint)+'</p>';
     html += `<div class="place">${head}${p.desc && !(arrival && id==='library') ? `<p>${esc(tx(p.desc))}</p>` : ''}${hours}${hours?'<p class="muted small">'+esc(tx('按告示时间估算，临时调整请以现场为准。'))+'</p>':''}${photos}</div>`;
   });
+  if (['BLD_roof_019_cafeteria','BLD_roof_053_cafe_akademik','BLD_roof_023_parcel','BLD_roof_020_pusat_islam'].includes(key))
+    html+='<p class="muted small">'+esc(tx('壁扇接线、调速器和吊顶细节按照片估算。'))+'</p>';
+  if (['BLD_roof_019_cafeteria','BLD_roof_053_cafe_akademik'].includes(key))
+    html+='<p class="muted small">'+esc(tx('餐具、调味品和档口设备的款式及位置为示意。'))+'</p>';
+  if (['BLD_roof_019_cafeteria','BLD_roof_053_cafe_akademik','BLD_roof_023_parcel','BLD_roof_020_pusat_islam'].includes(key))
+    html+='<p class="muted small">'+esc(tx('壁扇统一参考主食堂的白色款式，颜色、尺寸和安装位置为估算。'))+'</p>';
   if (info?.function==='hostel')html+='<p class="muted small">'+esc(tx('宿舍外观参考部分楼栋照片，其余楼栋的门窗和入口为估算。'))+'</p>';
   if(['jtmk','library','cafe_koi','jp_jpa_jmsk','jtmk_blue'].includes(ids[0])){
     html+='<p class="small muted">'+esc(tx('内廊的楼梯、门窗及排水沟参考步行视频，尺寸、具体位置和夜间灯光为估算。'))+'</p>';
@@ -5326,7 +5502,7 @@ function wireUI() {
     if (ready && !$('#toast').dataset.routePrompt) $('#toast').hidden=true;
     store.set('lang', state.lang);
     document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
-    document.title = tx('PMS 3D 校园地图 V44（非官方）');
+    document.title = tx('PMS 3D 校园地图 V51（非官方）');
     fixed.forEach((f) => f()); credits();
     for(const el of $$('.sheet .grab'))el.setAttribute('aria-label',tx('调整面板高度'));
     if(tracking){silence();tracking.said='';renderLive()}
@@ -5359,6 +5535,7 @@ function wireUI() {
     $$('#weatherSeg button').forEach((b) => { b.textContent = L.weathers[b.dataset.k] || b.textContent; });
     $$('#qualitySeg button').forEach((b) => { b.textContent = L.qualities[b.dataset.k] || b.textContent; });
     const sh = $$('#sheet-sky h2'); if (sh.length >= 4) { sh[0].textContent = L.timeH2; sh[1].textContent = L.weatherH2; sh[2].textContent = L.displayH2; sh[3].textContent = L.qualityH2; }
+    $('#tAmbient').nextSibling.textContent=' '+tx('环境音效');
     if (L.toggles) for (const [tid, txt] of Object.entries(L.toggles)) { const inp = $('#' + tid); if (inp?.parentElement) { const n = inp.nextSibling; if (n && n.nodeType === 3) n.textContent = ' ' + txt; } }
     $$('#shots button').forEach((b, i) => { const sp = b.querySelector('span'); if (sp && viewpoints[i]) sp.textContent = tourLabel(i, state.lang, viewpoints[i][0], viewpoints[i][1])[0]; });
     $('#playTour').innerHTML = icon(tourPlaying ? 'pause' : 'play', 16) + esc(tourPlaying ? L.pauseTour : L.autoPlay);
@@ -5386,6 +5563,7 @@ function wireUI() {
     if (k === 'auto') { auto.ceil = LADDER.length - 1; auto.sum = auto.n = auto.good = 0; auto.last = performance.now(); }
     applyQuality();
   });
+  bindSound();
   $('#tLife').addEventListener('change', (e) => { state.life = e.target.checked; applyToggles(); });
   $('#tTrees').addEventListener('change', (e) => { state.trees = e.target.checked; applyToggles(); });
   $('#tLabels').addEventListener('change', (e) => { state.labels = e.target.checked; applyToggles(); });
@@ -5661,6 +5839,7 @@ function renderMirror() {
   _m.q.set((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
   c.multiplyScalar(2 / c.dot(_m.q));
   e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w;
+  updateWallFans(camera, IS_MOBILE, true); // include offscreen reflections
   drawLake(cam);
 }
 
@@ -5682,6 +5861,505 @@ let frames = 0, fpsT = performance.now(), lastDraw = 0, lastActive = false;
 const shadowRight = new THREE.Vector3(), shadowUp = new THREE.Vector3();
 const shadowAt = new THREE.Vector4(1e9, 0, 0, 0), shadowMid = new THREE.Vector3(1e9, 0, 0);
 controls.addEventListener('change', wake);
+// V45: reuse the main scene depth. Only high desktop walks and nights use
+// an intermediate target. RGB carries bright light, alpha carries local shade.
+let optics, standbyLens;
+let testRoom=false;
+function renderCampus(walking) {
+  // 48b: mobile low and medium also reuse settled views. Depth queries
+  // need the main depth buffer only, not a directional shadow map.
+  testRoom=walking && !plain && (IS_MOBILE || Q.shadow===2048) && nearOpenHall(camera.position);
+  if(!testRoom && roomTest.valid)clearStillTests(roomTest);
+  const lamp=SHARED.uLamp.value, useAO=walking && camera.position.y<18;
+  if (IS_MOBILE || plain || Q.shadow!==2048 || (!useAO && lamp<.5) ||
+      noLens) {
+    if (optics) { optics.dispose(); optics=null; }
+    if(testRoom)drawOpenHall();else renderer.render(scene,camera);
+    return;
+  }
+  if (!optics) { optics=standbyLens || makeOptics(); standbyLens=null; }
+  optics.render(useAO, lamp);
+}
+const noLens=new URLSearchParams(location.search).get('lens')==='off';
+// No files, mic input or automatic playback. The first user gesture owns
+// the audio context. Short filtered, random noise beds fade in with distance.
+let ambience=null;
+function bindSound(){
+  const toggle=$('#tAmbient');
+  toggle.checked=false;
+  toggle.onchange=async ()=>{
+    try{
+      if(toggle.checked && !ambience) ambience=createSound();
+      await ambience?.sync();
+    }catch{
+      toggle.checked=false;
+      if(ambience) ambience.listener.setMasterVolume(0);
+      toast(tx('此浏览器无法播放环境音效'));
+    }
+  };
+  document.addEventListener('visibilitychange',()=>ambience?.sync().catch(()=>{}));
+  addEventListener('pagehide',()=>ambience?.listener.setMasterVolume(0));
+  addEventListener('pageshow',()=>ambience?.sync().catch(()=>{}));
+}
+function createSound(){
+  const listener=new THREE.AudioListener();
+  camera.add(listener);
+  const ctx=listener.context;
+  listener.setMasterVolume(0);
+  const toggle=$('#tAmbient'), tracks=[];
+  function bed(kind,x,z,frequency,q){
+    const local=x!=null;
+    const player=local?new THREE.PositionalAudio(listener):new THREE.Audio(listener);
+    const buffer=ctx.createBuffer(1,Math.floor(ctx.sampleRate*5.7),ctx.sampleRate);
+    const data=buffer.getChannelData(0);
+    let drop=0,clink=0;
+    for(let i=0;i<data.length;i++){
+      const t=i/data.length*Math.PI*2;
+      if(kind==='rain' && Math.random()<.0015) drop=.9;
+      drop*=.992;
+      const envelope=kind==='cafe'?.54+.22*Math.sin(13*t)+.16*Math.cos(21*t):
+                     kind==='wind'?.59+.23*Math.sin(t)+.1*Math.sin(3*t):.52+drop;
+      if(kind==='cafe' && Math.random()<.00004) clink=.43;
+      clink*=.9989;
+      const chatter=kind==='cafe'?(.70+.30*Math.sin(38*t+Math.cos(9*t))):1;
+      data[i]=(Math.random()*2-1)*(chatter*envelope+clink);
+    }
+    const eq=ctx.createBiquadFilter();
+    eq.type='bandpass';eq.frequency.value=frequency;eq.Q.value=q;
+    player.setBuffer(buffer);
+    player.setFilter(eq);
+    player.setLoop(true);
+    player.setVolume(0);
+    if(local){
+      player.position.set(x,1.7,z);
+      player.setRefDistance(8).setRolloffFactor(.55);
+      scene.add(player);
+    }else camera.add(player);
+    tracks.push({player,kind,level:-1});
+    player.play();
+  }
+  bed('rain',null,null,2250,.66);
+  bed('wind',null,null,410,.68);
+  bed('cafe',122.6,89.3,760,1.45);
+  bed('cafe',133,-242,890,1.6);
+  const point=new THREE.Vector3();
+  function update(){
+    if(!toggle.checked || document.hidden || ctx.state!=='running')return;
+    const pos=camera.position, ground=1-clamp((pos.y-4)/19,0,1);
+    const lake=mirror.box.distanceToPoint(pos);
+    // A bounding box alone includes fields. Check proximity to actual banks.
+    let distance=V16_WALK_ANCHORS.jetty?
+      Math.hypot(pos.x-V16_WALK_ANCHORS.jetty.x,pos.z-V16_WALK_ANCHORS.jetty.z):Infinity;
+    if(ground && lake<32) for(const [a,b] of shoreSegments){
+      const dx=b.x-a.x,dz=b.z-a.z;
+      const t=clamp(((pos.x-a.x)*dx+(pos.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+      distance=Math.min(distance,point.lerpVectors(a,b,t).distanceTo(pos));
+    }
+    for(const track of tracks){
+      const {kind,player}=track;
+      const level=kind==='rain'?(state.weather==='RAIN'?.19:0):
+        kind==='wind'?.19*ground*(1-clamp((distance-3)/26,0,1)):
+        .105*ground*(1-clamp((pos.distanceTo(player.position)-12)/17,0,1));
+      if(Math.abs(level-track.level)>.001 || (!level && track.level)){
+        player.gain.gain.setTargetAtTime(level,ctx.currentTime,.35);
+        track.level=level;
+      }
+    }
+  }
+  async function sync(){
+    const enabled=toggle.checked && !document.hidden;
+    if(!enabled){listener.setMasterVolume(0);await ctx.suspend();return;}
+    await ctx.resume();
+    if(toggle.checked && !document.hidden){listener.setMasterVolume(.72);update();wake();}
+  }
+  return {sync,update,listener};
+}
+// High-quality desktop walks only. Keep the whole hall and a generous
+// perimeter. A sphere overlapping this box always keeps its original draw.
+// Only fixed objects can enter this list. Walkers, weather, markers, route
+// overlays, lights, buses and off-campus palms stay on their normal paths.
+let hallOutside=null;
+function collectHallExterior() {
+  // Conservative enclosure of the floor, wall thickness, stage and roof.
+  const keep=new THREE.Box3(new THREE.Vector3(66,-5,-315),new THREE.Vector3(109,25,-233));
+  const sphere=new THREE.Sphere(), matrix=new THREE.Matrix4(), list=[];
+  const outside=(bounds,m)=>!keep.intersectsSphere(sphere.copy(bounds).applyMatrix4(m));
+  campusRoot.traverse(o=>{
+    if(!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.children.length ||
+       o.matrixWorldAutoUpdate || !o.frustumCulled || !o.geometry.attributes.position ||
+       o.material?.depthTest===false || o.userData.key==='BLD_Building_05') return;
+    const g=o.geometry;
+    if(!g.boundingSphere) g.computeBoundingSphere();
+    if(outside(g.boundingSphere,o.matrixWorld)) list.push(o);
+  });
+  // A cell may straddle the hall even though all its objects are outdoors.
+  // Test each original fixed transform once. A single overlap keeps the cell.
+  for(const [name,group] of Object.entries(inst)){
+    if(name==='TREE_Palm' || name==='PROTO_bus' || name==='PROTO_bus_shelter')continue;
+    for(const o of group.children){
+      if(!o.isInstancedMesh || o.userData.instName!==name || !o.boundingSphere)continue;
+      if(!outside(o.boundingSphere,o.matrixWorld)){
+        const g=o.geometry;
+        if(!g.boundingSphere)g.computeBoundingSphere();
+        let overlaps=false;
+        for(let i=0;i<o.instanceMatrix.count;i++){
+          o.getMatrixAt(i,matrix);
+          if(!outside(g.boundingSphere,matrix.premultiply(o.matrixWorld))){ overlaps=true; break; }
+        }
+        if(overlaps)continue;
+      }
+      list.push(o);
+    }
+  }
+  return list;
+}
+// Open-sided halls are not closed rooms. Query real depth-tested triangles
+// after the view settles. No assumed walls, occlusion proxies or extra pass.
+// A moving camera always gets a full draw, including on the first frame.
+const roomTest={
+  view:new THREE.Matrix4(), clip:new THREE.Frustum(), matrix:new THREE.Matrix4(),
+  targets:[],active:[],free:[],hidden:[],valid:false,next:0,stopped:false,
+  since:0,width:0,height:0, ordered:false, spans:[]
+};
+function nearOpenHall(p){
+  if(p.y>5 || p.y<.4)return false;
+  if(Math.abs(p.x-122.6)<28 && Math.abs(p.z-89.3)<20)return true;
+  if(Math.abs(p.x-33.6)<37 && Math.abs(p.z-87.7)<35)return true;
+  if(p.x<108 || p.x>179 || p.z < -275 || p.z > -213)return false;
+  const r2=(p.x-83.5)**2+(p.z+159.2)**2;
+  return r2>72**2 && r2<128**2;
+}
+// Reuse the phone overview's world boxes, padded by two metres. Clip
+// only contiguous ends of unique indexed runs. Never replace or reorder
+// indices and never trim the shadow, collision or mirror draw.
+function roomSpans(t){
+  if(roomTrees.length){
+    const padded=t.clip.clone();
+    for(const plane of padded.planes)plane.constant+=2; // wind and leaf motion
+    for(const {parts,view,source} of roomTrees){
+      // Pack every cell independently of current LOD. Consult its original
+      // visibility again on each draw, including after a settings change.
+      packOverview(parts,view,padded,false,true);
+      view.sourceCount=source.count;
+    }
+  }
+  t.spans.length=0;
+  for(const item of staticBounds){
+    const {runs,mesh}=item;
+    if(!runs || !mesh.visible || !t.clip.intersectsBox(item.box))continue;
+    const g=mesh.geometry;
+    if(g.drawRange.start || g.drawRange.count!==Infinity)continue;
+    let lo=0,hi=runs.length;
+    while(lo<hi && !t.clip.intersectsBox(runs[lo]))lo++;
+    while(hi>lo && !t.clip.intersectsBox(runs[hi-1]))hi--;
+    if(lo || hi<runs.length){
+      const start=Math.min(g.index.count,lo*runSize);
+      t.spans.push({mesh,g,start,count:Math.min(g.index.count,hi*runSize)-start});
+    }
+  }
+}
+function sampleRoom(t){
+  t.clip.setFromProjectionMatrix(t.view);
+  const proto=THREE.Object3D.prototype;
+  campusRoot.traverseVisible(o=>{
+    const m=o.material;
+    if(!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh ||
+       o.children.length || o.matrixWorldAutoUpdate || o.renderOrder!==0 ||
+       !o.frustumCulled || o.layers.mask!==1 || !m?.isMeshStandardMaterial ||
+       !m.visible || m.transparent || !m.depthTest || !m.depthWrite ||
+       m.userData.campusWind || m.defines?.PMS_WIND || o.morphTargetInfluences ||
+       o.onBeforeRender!==proto.onBeforeRender || o.onAfterRender!==proto.onAfterRender ||
+       !t.clip.intersectsObject(o))return;
+    t.targets.push(o);
+  });
+  roomSpans(t);
+  // Only rigid, opaque fixtures in their original LOD cells. Walkers,
+  // plants, changing close-ups and aggregate parking draws stay untouched.
+  for(const [name,group] of Object.entries(inst)){
+    if(!group.visible || !(isLampPost(name) || /^PROTO_(bench|bin|ac_unit|car_.*|motorcycle)$/.test(name)))continue;
+    for(const o of group.children){
+      const m=o.material;
+      if(!o.isInstancedMesh || o.userData.instName!==name || !o.visible || o.children.length ||
+         o.renderOrder!==0 || o.layers.mask!==1 || !o.frustumCulled ||
+         !m?.isMeshStandardMaterial || !m.visible || m.transparent || !m.depthWrite || !m.depthTest ||
+         o.onBeforeRender!==proto.onBeforeRender || o.onAfterRender!==proto.onAfterRender ||
+         !t.clip.intersectsObject(o))continue;
+      t.targets.push(o);
+    }
+  }
+  // Prioritise the costly meshes while limiting outstanding driver queries.
+  const count=o=>o.geometry.index?.count || o.geometry.attributes.position.count;
+  t.targets.sort((a,b)=>count(b)-count(a));
+}
+function drawOpenHall(){
+  const t=roomTest, gl=renderer.getContext(), now=performance.now();
+  if(renderer.shadowMap.needsUpdate || walk?.moving || trip || renderer.xr.isPresenting ||
+     t.stopped || gl.isContextLost()){
+    if(t.valid)clearStillTests(t);
+    renderer.render(scene,camera);
+    return;
+  }
+  camera.updateMatrixWorld();
+  t.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  if(!t.valid || !t.view.equals(t.matrix) || t.width!==gl.drawingBufferWidth || t.height!==gl.drawingBufferHeight){
+    if(t.valid)clearStillTests(t);
+    t.since=now;t.view.copy(t.matrix);t.valid=true;
+    t.width=gl.drawingBufferWidth;t.height=gl.drawingBufferHeight;
+    renderer.render(scene,camera);
+    return;
+  }
+  if(now-t.since<180){renderer.render(scene,camera);return}
+  try{
+    if(!t.targets.length)sampleRoom(t);
+    advanceTests(t);
+    for(const {source,view} of roomTrees){
+      if(!source.visible || source.count!==view.sourceCount || view.mesh.count>=source.count)continue;
+      hideFromOverview(source,false);
+      view.mesh.visible=view.mesh.count>0;
+    }
+    for(const {mesh,g,start,count} of t.spans)if(mesh.visible)g.setDrawRange(start,count);
+    // Only fixed opaque geometry may write depth ahead of a query. In
+    // particular, a passing student, wind-blown leaf or turf must never
+    // hide an exterior wall on subsequent frames. Keep the original sort
+    // within this set. Restore draw order before any other camera or pass.
+    t.ordered=t.active.some(slot=>slot.mesh.onBeforeRender===slot.start);
+    if(t.ordered)for(const o of t.targets)o.renderOrder=-10;
+    renderer.render(scene,camera);
+  }finally{
+    for(const {view} of roomTrees)view.mesh.visible=false;
+    for(const {g} of t.spans)g.setDrawRange(0,Infinity);
+    restoreStillTests(t);
+    if(t.ordered)for(const o of t.targets)o.renderOrder=0;
+    for(const o of restore)o.visible=true;
+    restore.length=0;
+  }
+}
+function drawWalkScene(){
+  if(testRoom){drawOpenHall();return}
+  if (!hallInteriorView(camera) || !pick.nodes.get('BLD_Building_05')?.visible) {
+    renderer.render(scene,camera);
+    return;
+  }
+  hallOutside??=collectHallExterior();
+  const refresh=renderer.shadowMap.needsUpdate;
+  const layers=sun.shadow.camera.layers, mask=layers.mask;
+  try{
+    if(refresh) layers.mask=camera.layers.mask|sunOnly;
+    for(const o of hallOutside) hideFromOverview(o,refresh);
+    renderer.render(scene,camera);
+  }finally{
+    for(const o of restore) o.visible=true;
+    for(const o of sunMeshes) o.layers.mask=1;
+    restore.length=sunMeshes.length=0;
+    layers.mask=mask;
+  }
+}
+
+function makeOptics(){
+  const size=new THREE.Vector2();
+  const depth=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
+  const gl=renderer.getContext();
+  const supported=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA8,gl.SAMPLES);
+  renderer.getDrawingBufferSize(size);
+  const samples=size.x*size.y>2600000 ? 0 : Array.from(supported).find(n=>n<=4)||0;
+  // In the bundled r187 this flag selects the display shader path on a
+  // render target. Use the same output encoding as the canvas in an RGBA8
+  // buffer. No XR session and no second set of scene programs for walks.
+  const main=new THREE.WebGLRenderTarget(1,1,{depthTexture:depth,samples});
+  main.texture.colorSpace=renderer.outputColorSpace;
+  main.texture.internalFormat='RGBA8';
+  main.isXRRenderTarget=true;
+  const half=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false});
+  const pass=new THREE.Scene(), ortho=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const uniforms={source:{value:main.texture},zMap:{value:depth},effects:{value:half.texture},
+    pixel:{value:new THREE.Vector2()}, clip:{value:new THREE.Vector2()}, focal:{value:0}, night:{value:0}, contact:{value:false}};
+  const material=(fragmentShader,toneMapped)=>new THREE.ShaderMaterial({
+    uniforms,depthTest:false,depthWrite:false,toneMapped,
+    vertexShader:'varying vec2 v; void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`
+      varying vec2 v;
+      uniform vec2 pixel,clip;
+      uniform sampler2D source,zMap,effects;
+      uniform float focal,night;
+      uniform bool contact;
+      float depthAt(vec2 q){
+        float d=texture2D(zMap,q).x;
+        return clip.x*clip.y/(clip.y-d*(clip.y-clip.x));
+      }
+    `+fragmentShader});
+  const gather=material(`
+    vec3 bright(vec2 q){
+      vec3 c=texture2D(source,q).rgb;
+      if(texture2D(zMap,q).r>=1.)return vec3(0.);
+      float l=dot(c,vec3(.28,.64,.08));
+      // Restrict the soft knee to bright warm or neutral emitters.
+      float warm=smoothstep(.81,.97,l)*smoothstep(-.05,.05,c.r-c.b);
+      float led=smoothstep(.77,.94,c.r)*(1.-smoothstep(.34,.5,c.g));
+      return c*max(warm,.56*led);
+    }
+    float horizon(float delta,float r){
+      return max(0.,delta-.007)/(r+abs(delta))*(1.-smoothstep(.12,.40,abs(delta)));
+    }
+    void main(){
+      vec3 glow=vec3(0.);
+      if(night>0.){
+        glow=bright(v)*.24;
+        for(int i=0;i<8;i++){
+          float a=float(i)*.785398;
+          glow+=bright(v+vec2(cos(a),sin(a))*pixel*2.35)*.095;
+        }
+      }
+      float shade=0.;
+      if(contact){
+        float z=depthAt(v);
+        if(z<14.){
+          // Opposite samples cancel flat, tilted surfaces. Reject distant silhouettes.
+          float radius=clamp(.21*focal/z,3.,32.);
+          for(int i=0;i<6;i++){
+            float a=float(i)*2.094395+floor(float(i)/3.)*.86;
+            float stepPx=radius*(i<3?.26:1.);
+            vec2 offset=vec2(cos(a),sin(a))*pixel*stepPx;
+            float r=stepPx*z/focal;
+            float p=z-depthAt(v+offset), m=z-depthAt(v-offset);
+            float curvature=smoothstep(.007,.045,p+m);
+            shade+=curvature*(horizon(p,r)+horizon(m,r));
+          }
+          shade=min(.275,shade*.136)*(1.-smoothstep(8.,14.,z));
+        }
+      }
+      gl_FragColor=vec4(glow*.32,shade);
+    }`,false);
+  const composite=material(`
+    void main(){
+      vec3 c=texture2D(source,v).rgb;
+      vec4 center=texture2D(effects,v);
+      vec3 bloom=center.rgb*.2;
+      float sum=center.a*2.,weight=2.;
+      float z=contact?depthAt(v):0.;
+      for(int i=0;i<8;i++){
+        float a=float(i)*.785398;
+        vec2 d=vec2(cos(a),sin(a))*pixel;
+        if(night>0.) bloom+=texture2D(effects,v+d*(i%2==0?3.5:6.5)).rgb*.1;
+        if(contact && z<14.){
+          vec2 q=v+2.*d;
+          float w=1.-smoothstep(.025,.15,abs(z-depthAt(q)));
+          sum+=w*texture2D(effects,q).a;
+          weight+=w;
+        }
+      }
+      // Only add light where there is headroom in the display buffer.
+      gl_FragColor=vec4(c*(1.-.74*sum/weight)+bloom*(.46*night)*(1.-clamp(c,0.,1.)),1.);
+    }`,false);
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),gather);
+  quad.frustumCulled=false;
+  pass.add(quad);
+  return {
+    warm(){
+      const previous=renderer.getRenderTarget();
+      try{
+        for(const mat of [gather,composite]){
+          quad.material=mat;
+          renderer.setRenderTarget(mat===gather?half:previous);
+          renderer.compileAsync(pass,ortho).catch(e=>console.warn('Lens warmup',e));
+        }
+      }finally{renderer.setRenderTarget(previous);quad.material=gather;}
+    },
+    dispose(){main.dispose();half.dispose();quad.geometry.dispose();gather.dispose();composite.dispose();},
+    render(ao,light){
+      renderer.getDrawingBufferSize(size);
+      const w=size.x,h=size.y;
+      // A large external monitor can be attached while the map is open.
+      if(main.samples && w*h>2600000){main.dispose();main.samples=0;}
+      main.setSize(w,h);half.setSize(Math.ceil(w/2),Math.ceil(h/2));
+      uniforms.pixel.value.set(1/w,1/h); uniforms.clip.value.set(camera.near,camera.far);
+      uniforms.focal.value=h*camera.projectionMatrix.elements[5]*.5;
+      uniforms.contact.value=ao;uniforms.night.value=clamp(2*light-1,0,1);
+      const previous=renderer.getRenderTarget(), reset=renderer.info.autoReset;
+      const pool=lampFx.pools?.material,halo=lampFx.glow?.material;
+      const brightness=pool?.opacity,shine=halo?.opacity;
+      try{
+        // Leave headroom for the bright-pass blur on the original sprites.
+        if(pool) pool.opacity=lampFx.slopeMat.opacity=lampFx.evenMat.opacity=brightness*.52;
+        if(halo) halo.opacity=shine*.63;
+        renderer.setRenderTarget(main);
+        if(ao) drawWalkScene(); else renderer.render(scene,camera);
+        renderer.info.autoReset=false; // include both full-screen passes in the quality panel
+        quad.material=gather; renderer.setRenderTarget(half); renderer.render(pass,ortho);
+        quad.material=composite;renderer.setRenderTarget(previous);renderer.render(pass,ortho);
+      }finally{
+        renderer.info.autoReset=reset;
+        if(pool) pool.opacity=lampFx.slopeMat.opacity=lampFx.evenMat.opacity=brightness;
+        if(halo) halo.opacity=shine;
+        renderer.setRenderTarget(previous);
+      }
+    }
+  };
+}
+
+// Rasterise distance only within a metre of the waterline. The R8 buffer
+// is created once from existing triangles. No new file or render pass.
+const shoreSegments=[];
+function bakeWaterline(){
+  const n=1024, pixels=new Uint8Array(n*n).fill(255), y=mirror.y;
+  const tri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+  campusRoot.updateMatrixWorld(true);
+  campusRoot.traverse(o=>{
+    if(!o.isMesh || ![].concat(o.material).some(m=>m.name==='MAT_Bank'))return;
+    const {index,attributes:{position}}=o.geometry;
+    for(let i=0;i<(index?.count||position.count);i+=3){
+      tri.forEach((p,k)=>p.fromBufferAttribute(position,index?index.getX(i+k):i+k).applyMatrix4(o.matrixWorld));
+      const cut=[];
+      for(let j=0;j<3;j++){
+        const a=tri[j],b=tri[(j+1)%3];
+        if((a.y>y)!==(b.y>y))cut.push(a.clone().lerp(b,(y-a.y)/(b.y-a.y)));
+      }
+      if(cut.length===2 && cut[0].distanceToSquared(cut[1])>1e-9)shoreSegments.push(cut);
+    }
+  });
+  for(const [a,b] of shoreSegments){
+    const x0=(a.x+172)*4-.5,z0=(a.z+66)*4-.5,dx=(b.x-a.x)*4,dz=(b.z-a.z)*4;
+    const len=dx*dx+dz*dz;
+    for(let z=Math.max(0,Math.floor(z0+Math.min(0,dz)-4));z<=Math.min(n-1,z0+Math.max(0,dz)+4);z++){
+      for(let x=Math.max(0,Math.floor(x0+Math.min(0,dx)-4));x<=Math.min(n-1,x0+Math.max(0,dx)+4);x++){
+        const t=clamp(((x-x0)*dx+(z-z0)*dz)/len,0,1);
+        const dist=Math.sqrt((x-x0-t*dx)**2+(z-z0-t*dz)**2)*.25;
+        const key=z*n+x;
+        pixels[key]=Math.min(pixels[key],Math.round(255*dist));
+      }
+    }
+  }
+  const map=new THREE.DataTexture(pixels,n,n,THREE.RedFormat);
+  map.magFilter=map.minFilter=THREE.LinearFilter;map.needsUpdate=true;
+  SHARED.uShore.value=map;
+}
+// Adapt only the walk camera. Meter roof clearance at the eye, not
+// screen luminance: bright menus, windows and passing walkers cannot pump it.
+let eyeCover=null, eyeEV=0, eyeTime=0, daylightExposure=1;
+function interiorExposure(now, walking){
+  if(!walking || !eyeCover || plain){
+    eyeTime=0;eyeEV=0;renderer.toneMappingExposure=daylightExposure;return;
+  }
+  const {left,north,width,height,cover}=eyeCover;
+  const eye=camera.position,x=eye.x-left-.5,z=eye.z-north-.5;
+  const i=Math.floor(x),j=Math.floor(z);
+  let target=0;
+  if(i>=0 && i+1<width && j>=0 && j+1<height){
+    const k=(j*width+i)*2, row=width*2, a=x-i, b=z-j;
+    for(let n=0;n<4;n++){
+      const m=k+(n&1)*2+(n>>1)*row;
+      const overhead=THREE.MathUtils.smoothstep(.1*cover[m]-eye.y,.32,1.7);
+      const enclosure=THREE.MathUtils.smoothstep(.1*cover[m+1]-eye.y,-.6,3.6);
+      target+=(n&1?a:1-a)*(n&2?b:1-b)*overhead*(.42+.58*enclosure);
+    }
+  }
+  // Modest daylight lift, less at night. The eye recovers faster in sun.
+  target*=.245-.155*SHARED.uLamp.value;
+  const dt=eyeTime?clamp((now-eyeTime)*.001,0,.085):0;
+  eyeTime=now;
+  if(!dt || Math.abs(target-eyeEV)<.0008)eyeEV=target;
+  else { eyeEV+=(target-eyeEV)*(1-Math.exp(-dt/(target>eyeEV?.43:.24)));wake(); }
+  renderer.toneMappingExposure=daylightExposure*2**eyeEV;
+}
 function frame(now) {
   if (preparing || document.hidden || renderer.getContext().isContextLost()) return;
   // Skip CPU work as well as drawing during an idle frame. Controls, GPS, the
@@ -5772,6 +6450,7 @@ function frame(now) {
   sky.position.copy(camera.position);
   updateLod(false);visibleCarParks(); updateCloseUp();
   rain.update(dist);
+  ambience?.update();
   if(trip) routeFx.halfW.value = clamp(dist * Math.tan(camera.fov*Math.PI/360) * 10 / innerHeight, 1.35, 15);
   if(routeFx.beacons.length)routeFx.beacons[0].visible=!tracking;
   for (const b of routeFx.beacons) b.scale.set(clamp(dist / 300, 1, 6), clamp(dist / 500, 1, 4), clamp(dist / 300, 1, 6));
@@ -5791,12 +6470,15 @@ function frame(now) {
   }
   // the students stand still when nobody has touched the map for a while (battery), or when the device asks for less movement
   if (walkers) walkers.update(now, camera, animatePeople, walking,state.sunHour??PRESET_HOURS[state.time],state.weather==='RAIN');
+  renderer.toneMappingExposure=daylightExposure;
   renderMirror();
+  interiorExposure(now,walking);
+  updateWallFans(camera, IS_MOBILE, renderer.shadowMap.needsUpdate);
   if (canopyBatches.length && camera.position.y > parkBatchHeight)
     drawPhoneOverview();
   else {
     if (stillTest.valid) clearStillTests();
-    renderer.render(scene, camera);
+    renderCampus(walking);
   }
   if (shaderErrors.length && !plain) { goPlain(); return; }
   if (active && lastActive && (!motionScale||walk?.moving||riding) && now>=restUntil) autoStep(now - lastDraw, now);
@@ -5867,7 +6549,7 @@ async function main() {
   required.catch(()=>{});
   // Decode preloaded models while the planner is parsing its own data.
   const optionalModels=Promise.all([
-    oldHep?null:optional('hep','hep.glb?v=41a'),
+    oldHep?null:optional('hep','hep.glb?v=48a'),
     oldKamsis?null:optional('kamsis','kamsis.glb?v=39a')
   ]);
   S = await planner;
@@ -5916,6 +6598,7 @@ async function main() {
     if (names.includes('MAT_Water') || names.includes('MAT_Pool')) mirror.water.push(o);
     if (names.includes('MAT_Water')) mirror.box.expandByObject(o);
   });
+  bakeWaterline();
   await setupInstances(protos.scene, unpackInstances(ib));
   primeInstances();
   performance.mark('pms-instances-ready');
@@ -5937,30 +6620,45 @@ async function main() {
   // A draw range belongs to a geometry. Exclude every shared geometry,
   // even if the other user is not in the static campus list.
   const candidates = new Map();
+  const fixed = new Set();
   for (const item of staticBounds) {
     const {min, max} = item.box;
-    if (max.x - min.x > 60 || max.z - min.z > 60) candidates.set(item.mesh.geometry, item);
+    if(IS_MOBILE && !/bus|palm/i.test(item.mesh.name+' '+item.mesh.parent?.name))
+      fixed.add(item.mesh.geometry);
+    if (!IS_MOBILE || max.x - min.x > 60 || max.z - min.z > 60) candidates.set(item.mesh.geometry, item);
   }
   scene.traverse(o=>{
     if (!o.isMesh || o.isSkinnedMesh) return;
-    if (geos.has(o.geometry)) candidates.delete(o.geometry);
+    if (geos.has(o.geometry)) {candidates.delete(o.geometry);fixed.delete(o.geometry);}
     geos.add(o.geometry);
   });
   let lastYield=performance.now();
   let scratch={};
   for(const g of geos){
     compactGeometry(g,THREE,scratch);
+    // The fourth short in packed normals is padding used by the CPU
+    // corner deduplicator. Drop it only on unique static campus meshes
+    // after welding. XYZ remain bit-identical, no precision change.
+    const n=g.attributes.normal;
+    if(fixed.has(g) && n?.itemSize===4 && n.normalized && n.count>=128 &&
+       n.array instanceof Int16Array && !n.isInterleavedBufferAttribute){
+      const src=n.array,dst=new Int16Array(n.count*3);
+      for(let j=0,k=0;j<src.length;j+=4,k+=3){
+        dst[k]=src[j];dst[k+1]=src[j+1];dst[k+2]=src[j+2];
+      }
+      g.setAttribute('normal',new THREE.BufferAttribute(dst,3,true));
+    }
     if (candidates.has(g)) prepareOverviewRuns(candidates.get(g));
     if(performance.now()-lastYield>32){await yieldUI();lastYield=performance.now()}
   }
   geos.clear();
-  candidates.clear();
+  candidates.clear();fixed.clear();
   scratch=null;
   performance.mark('pms-packed');
   await yieldUI();
   const under = carBoxes();               // the ground is a little darker below and beside the parked cars
   campusRoot.add(under);
-  SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6, IS_MOBILE ? 4 : 6, V16_WALK_LAMPS);
+  SHARED.uShade.value = bakeShade(renderer, campusRoot, SHARED.uShadeBox.value, IS_MOBILE ? 1 : 1.6, IS_MOBILE ? 4 : 6, V16_WALK_LAMPS, data=>{eyeCover=data;wake()});
   campusRoot.remove(under); under.geometry.dispose();
   setupBlockBatches();
   await yieldUI();
@@ -6023,6 +6721,10 @@ async function main() {
   if(fly && !walk?.active){stepFly(fly.t0+fly.dur);controls.update()}
   applyLook();
   performance.mark('pms-scene-ready');
+  // Reuse the collision generator's short slices while shaders compile.
+  // Keep lazy allocation on low-memory and recovering phones.
+  if(!plain && (!IS_MOBILE || (navigator.deviceMemory>=6 && !lostInfo().n)))
+    setTimeout(()=>walk.prepare(),40);
   if(IS_MOBILE&&!(navigator.deviceMemory>=6))await outdoorReady;
   await Promise.all([prepareShaders(false),outdoorReady]);
   outdoorReady=null;
@@ -6059,9 +6761,8 @@ async function main() {
     if (lost.lower) toast(tx('手机刚才清掉了画面，已自动恢复，画质调低了一级。'), 6000);
     lost.told = true; try { sessionStorage.setItem('pms3d.lost', JSON.stringify(lost)); } catch { /* told again */ }
   }
-  // Delay collision data until needed on phones. Warm the desktop cache when idle.
-  if(!IS_MOBILE) setTimeout(()=>walk.prepare(),1800);
-  window.__pms = { blockBatches, get walkers() { return walkers; }, closeUp, THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk, turf };
+
+  window.__pms = { get shoreCount(){return shoreSegments.length;}, get lensActive(){return !!optics;}, blockBatches, get walkers() { return walkers; }, closeUp, THREE, scene, camera, controls, renderer, state, S, select, applyLook, inst, pick, SHARED, auto, LADDER, wake, autoStep, mirror, renderMirror, walk, turf };
 }
 
 main().catch((e) => {

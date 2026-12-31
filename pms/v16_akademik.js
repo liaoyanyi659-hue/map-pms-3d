@@ -92,8 +92,9 @@ export function buildAkademik(root, M, patch, K, H) {
     buildStalls(B, M, kit, H.makeCanvasTex);
     furnish(B, M, kit);
   }
-  H.sitDown(g, kit.seats, 44);
-  B.flush(g, '', [M.concreteLight, kit.redTop, kit.blueTop, kit.plastic, kit.steel, kit.frame, kit.footMat, kit.fanMat, kit.pillarMat]);
+  H.sitDown(g, kit.seats, 44, kit.dress);
+  kit.shadeTables(g);
+  B.flush(g, '', [M.concreteLight, kit.redTop, kit.blueTop, kit.plastic, kit.steel, kit.frame, kit.rails, kit.footMat, kit.fanMat, kit.pillarMat]);
   g.traverse((o) => { if (o.isMesh) o.userData.key = KEY; });
   for (const [a, r, size] of [[295, 110, 18], [306, 112, 18], [314, 112, 18]]) { const p = xz(a, r); addGlowPool(g, ...p, size, M, FY + 0.04); }
   const l = xz(309, 107);
@@ -233,7 +234,7 @@ function fitHall(B, M, kit, makeCanvasTex, fixture) {
     const occupied = j === 1 ? (i === 1 ? 1 : i === 2 ? -1 : 0) : 0;
     const faces = [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]];
     if (j === 2) faces.pop();
-    kit.fans(B, ...xz(a, r), faces.filter(([x]) => !occupied || x !== occupied), B.turn(a));
+    kit.fans(B, ...xz(a, r), faces.filter(([x]) => !occupied || x !== occupied), B.turn(a), .275);
   }));
   for (let a = 291.6; a < 319.4; a += 2.45) for (const r of [90.5, 97.2, 104.8, 112.4, 119.2]) {
     if (r < inner(a) + 5) continue;

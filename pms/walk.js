@@ -485,7 +485,10 @@ export function createWalkController({
     }
     return angle;
   }
-  function teleport(spotId, customPose = null) {
+  let arrival=null;
+  function teleport(spotId, customPose = null, animate=true) {
+    const from=camera.position.clone(), view=camera.quaternion.clone();
+    arrival=null;
     stopGuide();
     const upper = floors && !customPose && (spotId === 'jp2' || spotId === 'jp3');
     if (upper) {
@@ -502,6 +505,19 @@ export function createWalkController({
     bobPhase = 0;
     highlightSpot(customPose ? '' : spotId);
     syncCamera(0);
+    if(animate && !reduceMotion() && !customPose && from.distanceTo(camera.position)>2){
+      const outdoor=['gate','ring','dewan'].includes(spotId);
+      const descent=from.y>25 && outdoor;
+      // Never fly through a building to an indoor waypoint. Dissolve the
+      // discontinuity, then ease down the last few centimetres at its door.
+      if(!descent){
+        from.copy(camera.position);from.y+=.16;
+        view.copy(camera.quaternion);
+        canvas.animate?.([{opacity:.35},{opacity:1}],{duration:360,easing:'ease-out'});
+      }
+      arrival={from,view,t:performance.now(),elapsed:0,duration:descent?1580:460,descent};
+      camera.position.copy(from);camera.quaternion.copy(view);
+    }
     wake();
   }
 
@@ -522,7 +538,7 @@ export function createWalkController({
       camera.near = 0.22;
       camera.updateProjectionMatrix();
     }
-    teleport(spotId, customPose);
+    teleport(spotId, customPose, !silent);
     updateExitLabel();
     lastT = performance.now();
     if (!silent && toast) toast(getStr().walkEnterToast);
@@ -531,7 +547,7 @@ export function createWalkController({
   function exit(flyOut = true) {
     if (!active) return;
     stopGuide();
-    active = false;
+    active = false;arrival=null;
     floors?.reset(); updateLevels();
     releaseInput();
     sprintToggle = false;
@@ -556,6 +572,7 @@ export function createWalkController({
   }
 
   function teleportXZ(x, z) {
+    arrival=null;
     if (!active) return;
     stopGuide();
     place(x, z, 0);
@@ -619,6 +636,26 @@ export function createWalkController({
 
     const bob = (document.getElementById('tBob')?.checked && !reduceMotion() && curSpeed > 0.25) ? Math.sin(bobPhase) * (floors?.onStairs ? .012 : .031) * Math.min(1, curSpeed / 4) : 0;
     syncCamera(bob);
+    if(arrival){
+      const {from,view,t,duration,descent}=arrival;
+      arrival.elapsed+=clamp(now-t,0,60);
+      arrival.t=now;
+      const k=clamp(arrival.elapsed/duration,0,1);
+      if(inFwd || inStrafe || guide || drag || k>=1 || reduceMotion()) arrival=null;
+      else {
+        const smooth=x=>x*x*x*(10+x*(6*x-15));
+        const e=smooth(k),xy=descent?smooth(Math.min(1,k*1.42)):e;
+        // Reach the waypoint horizontally before dropping below roof height.
+        camera.position.x+=(from.x-camera.position.x)*(1-xy);
+        camera.position.z+=(from.z-camera.position.z)*(1-xy);
+        camera.position.y+=(from.y-camera.position.y)*(1-e);
+        if(descent) camera.position.y+=Math.min(48,from.y*.35)*4*e*(1-e);
+        camera.quaternion.slerp(view,1-e);
+        camera.getWorldDirection(fwdVec);
+        controls.target.copy(camera.position).addScaledVector(fwdVec,14);
+        wake();
+      }
+    }
     return true;
   }
 
@@ -719,6 +756,7 @@ export function createWalkController({
   // Canvas drag-to-look (smooth natural drag without pointer-lock traps)
   canvas.addEventListener('pointerdown', (e) => {
     if (!active || e.button !== 0) return;
+    arrival=null;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     try { canvas.setPointerCapture(e.pointerId); } catch {}
   });

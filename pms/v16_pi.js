@@ -304,14 +304,10 @@ export function buildPusatIslam(root, M, patch, K, { makeBatch, makeCanvasTex, m
   for (const v of [-2, 2]) for (const u of [24, 27.5, 31]) lamp(u, v, CE - 0.04);
   for (const v of [-3.4, 3.4]) B.box(white, E1 - C1 - 0.3, 0.42, 0.3, (C1 + E1) / 2, CE - 0.2, v);
   for (const v of [-5.4, 5.4]) { B.box(white, 0.62, CE - 0.4, 0.62, 28.2, (CE + 0.4) / 2, v); B.box(tile, 0.68, 0.22, 0.68, 28.2, F_COURT + 0.11, v); }
-  // Photo 17. Mount on the two inward faces and aim toward the entrance.
-  const fan = kitPart(root, 'SITE_WallFan', B, { Fan: M.steelDark, Blade: M.steelPost }, M.steelDark);
+  // Photo 17. Flush plates on both inward faces of the 620 mm piers.
   for (const side of [-1, 1]) {
     const v = side * 5.4;
-    if (fan) {
-      B.rod(M.steelDark, [28.2, 3.13, v - side * .30], [28.2, 3.1, v - side * .63], .032);
-      fan(28.2, 3.1, v - side * .66, Math.atan2(.42, -side));
-    } else {
+    if (!B.wallFan(28.2, 3.1, v - side * .31, side < 0 ? 0 : Math.PI)) {
       const c = [27.58, 3.1, side * 5];
       B.put(M.steelDark, new THREE.TorusGeometry(.3, .03, 5, 16), B.at(...c, .2, -Math.PI / 2 + side * .4));
       B.rod(M.steelPost, [28.2, 3.1, side * 5.1], c, .03);
@@ -551,7 +547,7 @@ function textures(make) {
     const r = rnd(7);
     for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(${34 + r() * 20},${36 + r() * 20},${36 + r() * 18},${0.25 + r() * 0.5})`; g.fillRect(r() * w, r() * r() * h, 3 + r() * 18, 2 + r() * 9); }
   }));
-  out.ceiling = wrap(make(128, 128, (g, w, h) => { g.fillStyle = '#dedcd6'; g.fillRect(0, 0, w, h); g.strokeStyle = '#b9b7b0'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); }));
+  out.ceiling = wrap(make(128, 128, (g, w, h) => { g.fillStyle = '#dedcd6'; g.fillRect(0, 0, w, h); g.strokeStyle = '#aaa9a3'; g.lineWidth = 4; g.strokeRect(0, 0, w, h); g.strokeStyle = '#eeede5'; g.lineWidth = 1.5; g.strokeRect(2, 2, w-4, h-4); }));
   out.floor = wrap(make(512, 512, (g, w, h) => {
     const r = rnd(5);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const k = 196 + r() * 12; g.fillStyle = `rgb(${k},${k - 9},${k - 24})`; g.fillRect(i * 64, j * 64, 64, 64); }

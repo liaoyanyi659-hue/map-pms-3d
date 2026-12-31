@@ -31,7 +31,7 @@ export function surfaceUniforms(kind, surf) {
 // v16 soft shade: the finished campus is drawn once from straight above, height as colour, and blurred twice.
 // box = x0, z0, width, depth in metres; the shader (pmsShade) turns the heights into missing sky light
 // lamps = [x, z, height] of the lamps under the covered walks: their light on the ground goes into the free fourth channel (FRAG_LAMPS)
-export function bakeShade(renderer, root, box, pxPerM, ring = 6, lamps = []) {
+export function bakeShade(renderer, root, box, pxPerM, ring = 6, lamps = [], onCover) {
   const w = Math.round(box.z * pxPerM), h = Math.round(box.w * pxPerM), hidden = [];
   // The final fullscreen pass and the lamp quads never test depth.
   const target = (samples = 0) => new T.WebGLRenderTarget(w, h, {samples, depthBuffer:samples>0, magFilter:T.LinearFilter, minFilter:T.LinearFilter, generateMipmaps:false});
@@ -80,6 +80,27 @@ export function bakeShade(renderer, root, box, pxPerM, ring = 6, lamps = []) {
   for (const o of hidden) o.visible = true;
   parent ? parent.add(root) : scene.remove(root);
   raw.dispose(); height.dispose(); quad.geometry.dispose(); quad.material.dispose();
+  // Copy only the campus rectangle once, asynchronously. The permanent
+  // CPU cache stores two bytes per metre, not a second GPU texture.
+  if (onCover && renderer.readRenderTargetPixelsAsync) {
+    const left=-260, north=-430, width=640, height=960;
+    const cols=Math.round(width*pxPerM), rows=Math.round(height*pxPerM);
+    const x=Math.round((left-box.x)*pxPerM), y=Math.round((box.y+box.w-north-height)*pxPerM);
+    if(x>=0 && y>=0 && x+cols<=w && y+rows<=h){
+      const bytes=new Uint8Array(cols*rows*4);
+      renderer.readRenderTargetPixelsAsync(out,x,y,cols,rows,bytes).then(()=>{
+        const cover=new Uint8Array(width*height*2);
+        for(let j=0,k=0;j<height;j++){
+          const row=(rows-1-Math.floor((j+.5)*pxPerM))*cols;
+          for(let i=0;i<width;i++){
+            const at=(row+Math.floor((i+.5)*pxPerM))*4;
+            cover[k++]=bytes[at];cover[k++]=bytes[at+1];
+          }
+        }
+        onCover({left,north,width,height,cover});
+      }).catch(()=>{}); // Context loss leaves the original exposure intact.
+    }
+  }
   out.texture.flipY = false;
   return out.texture;                     // drawn with -z up: v = 1 at the north edge, see uShadeBox in the shader
 }

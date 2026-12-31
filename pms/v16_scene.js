@@ -112,9 +112,9 @@ function makePalette(root, patch, K) {
     }
   });
   // s = close-up surface (surface.js SURF), tile = tile size in metres, kind = shader pattern
-  const mk = (color, rough = 0.85, metal = 0, { s, wood, brushed, tile = 0, kind = K.GENERIC, p = [0, tile, 0, 0], a, b, lit, ...extra } = {}) => {
+  const mk = (color, rough = 0.85, metal = 0, { s, wood, brushed, drain, tile = 0, kind = K.GENERIC, p = [0, tile, 0, 0], a, b, lit, ...extra } = {}) => {
     const m = finishMaterial({ color, roughness: rough, metalness: metal, ...extra }, brushed && {anisotropy:.28});
-    patch(m, { kind, p, s, a, b, lit, wood, brushed });
+    patch(m, { kind, p, s, a, b, lit, wood, brushed, drain });
     return m;
   };
   // Unified realistic sunlit Malaysian Colorbond / Spandek corrugated metal roof palette (slope-aligned ribs + specular sheen in shaders.js!)
@@ -142,6 +142,12 @@ function makePalette(root, patch, K) {
   lampTube.userData.v16Night = 'lamp';
   patch(lampTube, { kind: K.GENERIC });
 
+  const diffuser = new THREE.MeshStandardMaterial({ color: 0xf3f1e8, roughness: .56,
+    emissive: 0xfff2dc, emissiveIntensity: .16 });
+  diffuser.userData.v16Night = 'room';
+  diffuser.userData.v16Day = .16;
+  diffuser.userData.v16Lit = 1.56;
+  patch(diffuser, { kind: K.GENERIC });
   const hallGlow = new THREE.MeshStandardMaterial({
     color: 0xd6d1c6, emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.0, roughness: 0.65,
   });
@@ -236,6 +242,7 @@ function makePalette(root, patch, K) {
     paint: mk(0xd2cfc5, 0.8, 0, { s: null, lit: -1 }),   // lines on the car parks, rubbed off in places
     screed: mk(0xb49b80, 0.7, 0, { kind: K.PAVING, p: [2, 0, 0, 0], s: 'screed' }),   // covered-walkway floors
     concreteLight: mk(0xcbc6ba, 0.85, 0, { s: 'concrete' }),
+    channel: mk(0x4b4c4a, .90, 0, {s:"concrete", drain:2}),
     concreteDark: mk(0x4b4c4a, 0.90, 0, { s: 'concrete' }),
     asphalt: mk(0x837f7a, 0.92, 0, { kind: K.ASPHALT, p: [0, 0, 1, 1], a: [0.125, 0.121, 0.113], s: 'aggregate' }),   // yards and car parks: old, pale, patched
     creamWall: mk(0xe4d9c3, 0.85, 0, { p: [-0.030, 0, 0, 0] }),
@@ -257,7 +264,7 @@ function makePalette(root, patch, K) {
     turf: mk(0xffffff, 0.95, 0, { kind: K.GRASS, p: [0.03, 0, 0, 0], a: [0.07, 0.142, 0.019], b: [0.202, 0.31, 0.046] }),
     blackGranite: mk(0x16181a, 0.24, 0.18),
     kerbMat,
-    lampTube,
+    lampTube, diffuser,
     warmLantern,
     glowPool,
     hallGlow,
@@ -392,6 +399,108 @@ function addBox(parent, w, h, d, x, y, z, mat, cast = true) {
   return m;
 }
 
+// One pair of shared fan meshes for the whole campus. Collapse the finish
+// colours into vertex RGB, so a hall takes at most two instanced draws.
+let fanKit;
+const fanRooms = [];
+function makeFanKit(root, patch, K) {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4 });
+  patch(material, { kind: K.GENERIC });
+  const colours = { White: 0xe2e3e2, Fan: 0xe2e3e2, Blade: 0xedeae2, Metal: 0xa9adaf, Dark: 0x2b2a2a };
+  function shape(name, proxy) {
+    const pos = [], normal = [], rgb = [], uv = [];
+    const put = (colour, g, transform) => {
+      const part = g.index ? g.toNonIndexed() : g;
+      part.applyMatrix4(transform);
+      const c = new THREE.Color(colour), a = part.attributes;
+
+      for (let i = 0; i < a.position.count; ++i) {
+        pos.push(a.position.getX(i), a.position.getY(i), a.position.getZ(i));
+        normal.push(a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i));
+        rgb.push(c.r, c.g, c.b);
+        uv.push(a.position.getX(i) * .4, a.position.getY(i) * .4);
+      }
+    };
+    const place = kitPart(root, name, { put }, colours, colours.White);
+    if (!place) return null;
+    // The old low-poly head has no bracket. Match the white model's
+    // 318 mm stand-off and 568 mm grille diameter, including at a distance.
+    place(0, proxy ? .01 : 0, proxy ? .318 : 0);
+    if (proxy) put(colours.White, new THREE.BoxGeometry(.05, .05, .242),
+      new THREE.Matrix4().makeTranslation(0, -.035, .121));
+    // Cable starts on the motor support. Keep it in the near instance only.
+    if (!proxy) kitPart(root, 'SITE_FanControl', { put }, colours, colours.White)?.(0, -.54, 0);
+    const g = new THREE.BufferGeometry();
+    for (const [k, a, n] of [['position', pos, 3], ['normal', normal, 3], ['color', rgb, 3], ['uv', uv, 2]])
+      g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
+    return g;
+  }
+  const near = shape('SITE_WhiteFan', false);
+  return near && { near, far: shape('SITE_WallFan', true) || near, material };
+}
+
+function flushFans(parent, key, mounts) {
+  const make = (geometry, name) => {
+    const mesh = new THREE.InstancedMesh(geometry, fanKit.material, mounts.length);
+    mesh.name = name;
+    if (key) mesh.userData.key = key;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mounts.forEach((m, i) => mesh.setMatrixAt(i, m));
+    // Keep full-room bounds even when only a few instances are drawn.
+    mesh.computeBoundingSphere();
+    mesh.computeBoundingBox();
+    parent.add(mesh);
+    return mesh;
+  };
+  const near = make(fanKit.near, 'WhiteFan'), far = make(fanKit.far, 'WhiteFan_LOD');
+  far.count = 0;
+  far.visible = false;
+  fanRooms.push({ parent, mounts, near, far });
+}
+
+const fanEye = new THREE.Vector3(), fanAt = new THREE.Vector3(Infinity, 0, 0);
+const fanVP = new THREE.Matrix4(), lastFanVP = new THREE.Matrix4(), localVP = new THREE.Matrix4();
+const fanView = new THREE.Frustum(), fanBounds = new THREE.Sphere(new THREE.Vector3(), .60);
+let fanClipped = false;
+export function updateWallFans(camera, mobile, fullView) {
+  if (!fanRooms.length) return;
+  const eye = camera.position;
+  // Mirror and shadow passes need offscreen geometry. Only filter the
+  // main view on frames which reuse the shadow map.
+  const clip = !fullView && eye.y < 90;
+  if (clip) {
+    camera.updateMatrixWorld();
+    fanVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (fanClipped && lastFanVP.equals(fanVP)) return;
+    lastFanVP.copy(fanVP);
+  } else if (!fanClipped && eye.distanceToSquared(fanAt) < 1) return;
+  fanAt.copy(eye);
+  fanClipped = clip;
+  const radius = mobile ? 16 : 26;
+  for (const { parent, mounts, near, far } of fanRooms) {
+    if (eye.y >= 90) {
+      near.count = far.count = 0;
+      near.visible = far.visible = false;
+      continue;
+    }
+    parent.worldToLocal(fanEye.copy(eye));
+    if (clip) fanView.setFromProjectionMatrix(localVP.multiplyMatrices(fanVP, parent.matrixWorld));
+    near.count = far.count = 0;
+    for (const m of mounts) {
+      fanBounds.center.setFromMatrixPosition(m);
+      const d2 = fanBounds.center.distanceToSquared(fanEye);
+      if (d2 > 85 * 85 || (clip && !fanView.intersectsSphere(fanBounds))) continue;
+      const mesh = d2 < radius * radius ? near : far;
+      mesh.setMatrixAt(mesh.count++, m);
+    }
+    for (const mesh of [near, far]) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
 // One mesh per material: small parts (stools, posts, rails, fans ...) are collected and merged on flush()
 function makeBatch() {
   const parts = new Map(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
@@ -430,7 +539,14 @@ function makeBatch() {
     geo.computeVertexNormals();
     put(mat, geo);
   };
+  let mounts;
+  const wallFan = (x, y, z, ry) => {
+    if (!fanKit) return false;
+    (mounts ??= []).push(at(x, y, z, 0, ry));
+    return true;
+  };
   const flush = (parent, key = '', noCast = []) => {
+    if (mounts) { flushFans(parent, key, mounts); mounts = null; }
     for (const [mat, list] of parts) {
       let n = 0;
       for (const p of list) n += p.attributes.position.count;
@@ -449,21 +565,21 @@ function makeBatch() {
     }
     parts.clear();
   };
-  return { put, at, box, rod, bar, plane, hip, flush };
+  return { put, at, box, rod, bar, plane, hip, wallFan, flush };
 }
 
 // Materials for places you can walk into. There is no bounced light in the scene, so ceilings and inner walls carry a
 // little light of their own: `day` in daytime, `lit` once the lamps are on (see 'room' in setV16Night).
-function roomMat(patch, K, map, { color = 0xffffff, day = 0.3, lit = 0.6, rough = 0.85, tint = 0xfff3e0, tileMap, parquet, ...extra } = {}) {
+function roomMat(patch, K, map, { color = 0xffffff, day = 0.3, lit = 0.6, rough = 0.85, tint = 0xfff3e0, tileMap, parquet, velvet, dining, ...extra } = {}) {
   const m = finishMaterial({ map, color, roughness: rough, metalness: 0, ...extra },
-    (parquet || tileMap) && {clearcoat:parquet ? .24 : .12, clearcoatRoughness:parquet ? .23 : .31});
+    velvet ? {sheen:.52, sheenColor:0xaf5263, sheenRoughness:.79} : (parquet || tileMap) && {clearcoat:parquet ? .24 : .12, clearcoatRoughness:parquet ? .23 : .31});
   m.emissive = new THREE.Color(tint);
   if (map) m.emissiveMap = map; else m.emissive.multiply(new THREE.Color(color));
   m.emissiveIntensity = day;
   m.userData.v16Night = 'room';
   m.userData.v16Day = day;
   m.userData.v16Lit = lit;
-  patch(m, { kind: K.GENERIC, tileMap, parquet });
+  patch(m, { kind: K.GENERIC, tileMap, parquet, velvet, dining });
   return m;
 }
 const tileTex = (t, aniso = 8) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; return t; };
@@ -1134,10 +1250,24 @@ function fixJPH(root, M, patch, K) {
 
 // Students at the canteen tables: some tables stay empty, at the others about half of the seats are taken (estimates).
 const seated = [];
-function sitDown(parent, seats, most) {
+// Seated models already include cups and sometimes plates. Reserve a
+// vacant place for a tray, using the actual seeded occupancy of each row.
+function sitDown(parent, seats, most, dress) {
+  const occupied = new Set(), groups = new Set();
   const rnd = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
-  const share = Math.min(0.5, most / (seats.length * 0.55));      // spread over the whole hall
-  seats.forEach(([x, y, z, ry, table], i) => { if (rnd(table + 0.5) < share && rnd(i * 1.7 + 3) < 0.55) { seated.push({ parent, at: new THREE.Vector3(x, y, z), ry, kind: rnd(i * 2.3) < 0.55 ? 'PROTO_seated_female' : 'PROTO_seated_male' }); } });
+  const share = Math.min(0.5, most / (seats.length * 0.55));
+  seats.forEach(([x, y, z, ry, table], i) => {
+    if (rnd(table + .5) < share && rnd(i * 1.7 + 3) < .55) {
+      occupied.add(i);
+      groups.add(table);
+      seated.push({ parent, at: new THREE.Vector3(x, y, z), ry, kind: rnd(i * 2.3) < .55 ? 'PROTO_seated_female' : 'PROTO_seated_male' });
+    }
+  });
+  if (dress) for (const table of groups) {
+    for (let i = table; i < table + 8 && seats[i]?.[4] === table; ++i) {
+      if (!occupied.has(i)) { dress(table, i); break; }
+    }
+  }
 }
 // Cars in the car parks. They are only written down here; patchInstancesBuffer puts them with the other cars, so that they share
 // the models made in Blender (data/protos.glb) and turn into simple ones far away. `parent` gives the height of the ground.
@@ -1224,14 +1354,21 @@ function makeCafeKit(patch, K, atas = false, root, M) {
   }));
   const floorMat = room(floorTex, { rough: 0.42, day: 0.14, lit: 0.4, tileMap: 20 });
   const ceilTex = tileTex(makeCanvasTex(256, 256, (c, w, h) => {
-    c.fillStyle = '#d9d8d2'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#cfcdc6'; c.fillRect(w / 2, 0, w / 2, h / 2);
-    c.strokeStyle = '#a5a49d'; c.lineWidth = 3;
-    for (let i = 0; i <= 2; i++) { c.beginPath(); c.moveTo(i * w / 2, 0); c.lineTo(i * w / 2, h); c.moveTo(0, i * h / 2); c.lineTo(w, i * h / 2); c.stroke(); }
+    // Recess, lip and light-facing edge in the existing repeat.
+    for (let i = 0; i < 4; ++i) {
+      const x = (i % 2) * 128, y = (i >> 1) * 128;
+      c.fillStyle = '#aaa89f'; c.fillRect(x,y,128,128);
+      c.fillStyle = '#f0eee5'; c.fillRect(x+1,y+1,126,126);
+      const fade = c.createLinearGradient(x,y,x+38,y+122);
+      fade.addColorStop(0,'#c0beb6');
+      fade.addColorStop(.09,['#d9d8d2','#d5d4ce','#dbdad4','#d6d4ce'][i]);
+      fade.addColorStop(1,'#d4d3ce');
+      c.fillStyle = fade; c.fillRect(x+2,y+2,123,123);
+    }
   }));
-  const ceilMat = room(ceilTex, { day: 0.3, lit: 0.62, side: THREE.DoubleSide });
-  const pillarMat = room(null, { color: atas ? 0xcf9b6c : 0xbd7f5c, day: 0.12, lit: 0.34 });
-  const beamMat = room(null, { color: atas ? 0xd8ab7c : 0xc99a78, day: 0.16, lit: 0.4 });
+  const ceilMat = room(ceilTex, { day: 0.27, lit: 0.46, side: THREE.DoubleSide });
+  const pillarMat = room(null, { color: atas ? 0xcf9b6c : 0xbd7f5c, day: 0.12, lit: 0.30, dining: 1 });
+  const beamMat = room(null, { color: atas ? 0xd8ab7c : 0xc99a78, day: 0.16, lit: 0.37, dining: 1 });
   const wallMat = room(null, { color: 0xdcc6a4, day: 0.16, lit: 0.42 });
   const footMat = std({ color: 0xc9c7c0 });
   const geoTex = makeCanvasTex(128, 256, (c, w, h) => {       // white / pink facets with brown lines
@@ -1248,7 +1385,7 @@ function makeCafeKit(patch, K, atas = false, root, M) {
     for (let y = 8; y < h - 8; y += 14) { const gr = c.createLinearGradient(0, y, 0, y + 11); gr.addColorStop(0, '#f3f1ec'); gr.addColorStop(1, '#a9aaa6'); c.fillStyle = gr; c.fillRect(6, y, w - 12, 10); }
     c.fillStyle = '#4b4a46'; for (const f of [0.25, 0.5, 0.75]) c.fillRect(w * f - 3, 0, 6, h);
   }), { day: 0.5, lit: 0.5, side: THREE.DoubleSide, tint: 0xffe9c8 });
-  const fanMat = std({
+  const fanMat = fanKit ? null : std({
     side: THREE.DoubleSide, alphaTest: 0.35, roughness: 0.5,
     map: makeCanvasTex(128, 128, (c, w) => {
       const m = w / 2;
@@ -1261,7 +1398,7 @@ function makeCafeKit(patch, K, atas = false, root, M) {
       c.beginPath(); c.arc(0, 0, 11, 0, 7); c.fill();
     }),
   });
-  const redTop = std({ color: 0xa3201f, roughness: 0.3 }), blueTop = std({ color: 0x2f6fae, roughness: 0.3 });
+  const redTop = std({ color: 0xa3201f, roughness: .32 }, { dining: 2 }), blueTop = std({ color: 0x2f6fae, roughness: .32 }, { dining: 2 });
   const plastic = std({ color: 0x27418f, roughness: 0.5 }), steel = std({ color: 0xa9adaf, roughness: .24, metalness: .72 }, { s: 'metal', brushed: true });
   const frame = std({ color: 0x2b2a2a, roughness: 0.6 }), wood = std({ color: 0xa9713a, roughness: .62 }, { wood: true }), white = std({ color: 0xe2e3e2, roughness: 0.4 });
   const shutter = (c, x, y, w, h) => {
@@ -1295,21 +1432,13 @@ function makeCafeKit(patch, K, atas = false, root, M) {
     c.fillStyle = '#cbd4d0'; c.fillRect(x,shelf,w,2); c.restore();
   };
   const tx = (c, s, x, y, font, col) => { c.font = font; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y); };
-  // one wall fan on each side (ux, uz) of a pillar at height y
-  const blade = std({ color: 0x534d44, roughness: .43 });
-  let fanBatch, fanAsset;
-  const fans = (B, x, z, list, turn = 0) => {
-    if (fanBatch !== B) {
-      fanBatch = B;
-      fanAsset = root && kitPart(root, 'SITE_WallFan', B, { Fan: frame, Blade: blade }, frame);
-    }
+  // Wall plates sit on the actual face, not at the old motor centre.
+  const fans = (B, x, z, list, turn = 0, halfWidth = .25) => {
     for (const [ux0, uz0, y] of list) {
       const c = Math.cos(turn), s = Math.sin(turn), ux = ux0 * c + uz0 * s, uz = uz0 * c - ux0 * s, ry = Math.atan2(ux, uz);
+      if (B.wallFan(x + ux * halfWidth, y, z + uz * halfWidth, ry)) continue;
+      // No HEP kit, including ?hep=old. Keep the previous procedural fallback.
       B.box(frame, 0.05, 0.05, 0.3, x + ux * 0.38, y, z + uz * 0.38, 0, ry);
-      if (fanAsset) {
-        fanAsset(x + ux * .55, y - .025, z + uz * .55, ry);
-        continue;
-      }
       B.put(frame, new THREE.CylinderGeometry(0.075, 0.09, 0.2, 8), B.at(x + ux * 0.52, y, z + uz * 0.52, Math.PI / 2 + 0.35, ry));
       B.plane(fanMat, 0.62, 0.62, x + ux * 0.62, y - 0.04, z + uz * 0.62, ry, 0.35);
       B.plane(fanMat, 0.6, 0.6, x + ux * 0.53, y - 0.01, z + uz * 0.53, ry, 0.35);
@@ -1317,18 +1446,63 @@ function makeCafeKit(patch, K, atas = false, root, M) {
   };
   // two joined tops, eight round stools on one steel frame; `ry` turns its long side
   const seats = [];                                   // x, floor, z, turn, table: see sitDown
-  const tableKits = new WeakMap();
+  const rails = std({color:0x353333, roughness:.46, metalness:.22}, { dining: 3 });
+  const tableKits = new WeakMap(), tables = [];
+  let meal, spices;
+  const dress = (table, i) => {
+    if (!meal || !tables[table / 8]) return;
+    const [x,y,z,turn] = seats[i];
+    // Keep the tray inside the vacant place, clear of the opposite cup.
+    meal(x + .508*Math.sin(turn), y+.775, z + .508*Math.cos(turn), turn+Math.PI);
+    const [cx,cz,r] = tables[table / 8];
+    if (table % 24 !== 8) spices?.(cx, y+.775, cz, r);
+  };
+  // Reuse the existing soft-ground material. One feathered patch per
+  // tabletop plus a smaller one under each rubber foot, batched by hall.
+  const shadeTables = (parent) => {
+    if (!tables.length) return;
+    const pos=[],rgba=[],index=[];
+    for (const [x,z,r,floor] of tables) {
+      const co=Math.cos(r),si=Math.sin(r);
+      const patch = (u,v,w,h,opacity) => {
+        const start=pos.length/3;
+        for(let k=-1;k<8;k++){
+          const a=k*Math.PI/4, dx=u+(k<0?0:w*Math.cos(a)), dz=v+(k<0?0:h*Math.sin(a));
+          pos.push(x+co*dx+si*dz,floor+.003,z-si*dx+co*dz);
+          rgba.push(.034,.026,.02,k<0?opacity:0);
+          if(k>=0)index.push(start,start+1+(k+1)%8,start+1+k);
+        }
+      };
+      patch(0,0,1.65,1.07,.28);
+      for(const u of [-.63,.63])for(const v of [-.33,.33])patch(u,v,.14,.13,.4);
+      for(const u of [-.94,-.33,.33,.94])for(const v of [-.71,.71])patch(u,v,.153,.124,.42);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(rgba,4));
+    geo.setIndex(index);geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo,M.soft);
+    mesh.name='DiningContact'; parent.add(mesh);
+  };
   const unit = (B, x, floorY, z, ry, mat) => {
     // Decode once per batch and colour. Both paths use the same seating plan.
     if (!tableKits.has(B)) tableKits.set(B, new Map());
     const colours = tableKits.get(B);
     if (!colours.has(mat)) colours.set(mat, kitPart(root, 'SITE_CanteenTable', B,
-      { TableTop: mat, SteelFrame: frame, Dark: M?.steelDark || frame }, frame));
+      { TableTop: mat, SteelFrame: rails, Dark: M?.steelDark || frame }, frame));
     const tableKit = colours.get(mat);
     const group = seats.length;
     const co = Math.cos(ry), si = Math.sin(ry), at = (u, v) => [x + u * co + v * si, z - u * si + v * co];
     const bx = (m, lu, h, lv, u, y, v) => { const [a, b] = at(u, v); B.box(m, lu, h, lv, a, floorY + y, b, 0, ry); };
-    if (tableKit) tableKit(x, floorY, z, ry);
+    if (tableKit) {
+      if (!tables.length) {
+        const dining = { White: white, Dark: frame, Blue: blueTop, Red: redTop, Amber: wood };
+        meal = kitPart(root,'SITE_MealTray',B,dining,white);
+        spices = kitPart(root,'SITE_Condiments',B,dining,white);
+      }
+      tables.push([x,z,ry,floorY]);
+      tableKit(x, floorY, z, ry);
+    }
     else for (const u of [-0.63, 0.63]) {
       bx(mat, 1.24, 0.05, 0.76, u, 0.75, 0);
       bx(frame, 0.05, 0.05, 1.42, u, 0.2, 0);
@@ -1343,14 +1517,14 @@ function makeCafeKit(patch, K, atas = false, root, M) {
       seats.push([a, floorY, b, ry + (s > 0 ? Math.PI : 0), group]);
     }
   };
-  return { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, plastic, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats };
+  return { room, std, rails, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, plastic, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats, dress, shadeTables };
 }
 
 // Fit the boxed light to the local plane of a flat or sloped ceiling.
 function makeCeilingTroffer(root, B, M) {
   const mobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
   const mount = kitPart(root, mobile ? 'SITE_TrofferLow' : 'SITE_Troffer', B,
-    { Trim: M.whiteWall, Tray: M.concreteDark, Louvre: M.steelPost, Tube: M.lampTube }, M.whiteWall);
+    { Trim: M.whiteWall, Tray: M.concreteDark, Louvre: M.steelPost, Tube: M.diffuser }, M.whiteWall);
   return (x, y, z, rx = 0, rz = 0, across = false, yaw = 0) => {
     if (mount) mount(x, y - .004, z, across ? Math.PI / 2 : 0, 1, 1, rx, rz, yaw);
     else B.box(M.lampTube, across ? 1.18 : .56, .045, across ? .56 : 1.18, x, y - .025, z, rx, yaw, rz);
@@ -1364,7 +1538,7 @@ const CAFE = { x: 122.6, z: 89.3, ry: 97 * Math.PI / 180 };
 const cafePt = (x, z) => { const c = Math.cos(CAFE.ry), s = Math.sin(CAFE.ry); return [CAFE.x + x * c + z * s, CAFE.z - x * s + z * c]; };
 function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
   const B = makeBatch(), stall = 1;
-  const { room, std, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats } = makeCafeKit(patch, K, false, root, M);
+  const { room, std, rails, floorMat, ceilMat, pillarMat, beamMat, wallMat, footMat, geoMat, louver, fanMat, redTop, blueTop, steel, frame, wood, white, shutter, board, door, counterIn, tx, fans, unit, seats, dress, shadeTables } = makeCafeKit(patch, K, false, root, M);
   const eaveH = 4.05, floorY = 0.28;
   const EX = 17.8, EZ = 22.35, HX = 16.4, HZ = 20.95;   // eaves, floor
   const ax = 7.2, z0 = -10.1, z1 = 12.8;              // walls of the raised middle part
@@ -1445,7 +1619,8 @@ function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
   for (const z of [z0, z1]) inner.push([0, z]);
   inner.forEach(([x, z], n) => {
     pillar(x, z, 0.5, ringY0 + 0.1, n % 3 === 0 ? geoMat : n % 3 === 1 ? footMat : null);
-    fans(B, x, z, [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]].slice(0, n % 4 === 2 ? 3 : 4));
+    const faces = [[1, 0, 2.95], [-1, 0, 3.0], [0, 1, 3.42], [0, -1, 3.35]].slice(0, n % 4 === 2 ? 3 : 4);
+    fans(B, x, z, faces);
   });
 
   // --- ring beam + clerestory (walls with real window openings) ---
@@ -1612,6 +1787,25 @@ function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
     blk(16.4, 17.7, zf - 1.5, zf - 0.85, floorY, 1.0, wood);
     blk(16.34, 17.76, zf - 1.56, zf - 0.79, floorY + 1.0, 0.04, wood);
   }
+  // Estimated counter fittings, kept off the existing nine serving trays.
+  if (counter) kitPart(root,'SITE_Till',B,{ Dark: frame, Steel: steel, Blue: blueTop },frame)
+    ?.(X(17.12),floorY+1.045,Z(zf-1.16),face+Math.PI);
+  if (counter) {
+    // A5 counter menu holder. Colour bands only, no invented prices.
+    const card = (mat,w,h,d,u,y,front) =>
+      B.box(mat,w,h,d,X(16.63+u),floorY+1.045+y,Z(zf-1.30-front),0,face);
+    card(frame,.206,.013,.138,0,.0065,0);
+    card(steel,.018,.132,.018,0,.076,0);
+    card(frame,.178,.236,.016,0,.209,0);
+    card(white,.163,.219,.004,0,.209,.009);
+    card(redTop,.144,.032,.002,0,.29,.012);
+    for(let i=0;i<5;++i) {
+      card(frame,.075+.011*(i%3),.005,.002,-.019,.25-i*.028,.012);
+      card(wood,.021,.007,.002,.058,.25-i*.028,.012);
+    }
+  }
+  if (prep) kitPart(root,'SITE_RiceWarmer',B,{ White: white, Steel: steel, Red: redTop, Dark: frame },steel)
+    ?.(X(6.96),floorY+.86,Z(zf-1.925),face);
   const freezer = kitPart(root, 'SITE_IceCreamFreezer', B, appliances, white);
   const chiller = kitPart(root, 'SITE_DrinksChiller', B, appliances, white);
   const wash = kitPart(root, 'SITE_WashBasin', B, appliances, white);
@@ -1688,9 +1882,10 @@ function populateCafeteriaHall(g, M, patch, K, { root, lanes = [] } = {}) {
   for (const [cols, mat] of [[[2.9, 5.5, 9.3, 11.9], redTop], [[-5.5, -9.3, -11.9], blueTop]]) for (const x of cols) for (let z = Math.abs(x) > 7 ? -15.4 : -7.9; z < 11; z += 2.35) {
     if (clear(x, z, 1.75) && offLanes(x, z)) unit(B, x, floorY, z, 0, mat);
   }
-  sitDown(g, seats, 60);
+  sitDown(g, seats, 60, dress);
+  shadeTables(g);
 
-  B.flush(g, '', [M.concreteLight, redTop, blueTop, steel, frame, wood, white, footMat, fanMat, pillarMat]);
+  B.flush(g, '', [M.concreteLight, redTop, blueTop, steel, frame, rails, wood, white, footMat, fanMat, pillarMat]);
   addGlowPool(g, 0, 0, 20, M, floorY + 0.04);
   addGlowPool(g, 0, -23, 8, M, floorY + 0.05);
   addNightLight(g, 0, 4.6, 0, 24, 40, 0xffe2b4);
@@ -3624,6 +3819,10 @@ export async function applyV16CampusFixes(root, patch, K, yieldUI) {
   _pendingPools = [];
   _pendingAnchors = [];
   const M = makePalette(root, patch, K);
+  fanRooms.length = 0;
+  fanAt.x = Infinity;
+  fanClipped = false;
+  fanKit = makeFanKit(root, patch, K);
   root.userData.v16Soft = M.soft;
 
   // #02 Bizz Mall + clean Pusat Islam Life_Entrances porch triangle removal
@@ -3836,7 +4035,7 @@ function addGroundDetails(root, M) {
 
   const g = new THREE.Group();
   g.name = 'V16_GroundDetail';
-  const strips = [[M.screed, 0, APRON, 0.140, []], [M.concreteDark, APRON, APRON + DRAIN, 0.108, []], [M.concrete, APRON + DRAIN, APRON + DRAIN + LIP, 0.124, []]];
+  const strips = [[M.screed, 0, APRON, 0.140, []], [M.channel, APRON, APRON + DRAIN, 0.108, []], [M.concrete, APRON + DRAIN, APRON + DRAIN + LIP, 0.124, []]];
   const pipes = [];
   for (const { a, b, L, nx, nz, bld } of runs) {
     const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
@@ -3852,7 +4051,15 @@ function addGroundDetails(root, M) {
   for (const [mat, , , , out] of strips) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(out.length / 3 * 2), 2));
+    const uv = new Float32Array(out.length / 3 * 2);
+    // Both windings have the same diagonal. Distance from inner lip in strip units.
+    if(mat===M.channel) for(let i=0;i<uv.length;i+=12){
+      const j=i*1.5;
+      // q0,q1,q2 / q0,q2,q3 or q0,q2,q1 / q0,q3,q2.
+      const reverse=Math.hypot(out[j+12]-out[j],out[j+14]-out[j+2])<.5;
+      uv[i+3]=reverse?1:0; uv[i+5]=reverse?0:1; uv[i+9]=uv[i+11]=1;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, mat);
     m.receiveShadow = true;

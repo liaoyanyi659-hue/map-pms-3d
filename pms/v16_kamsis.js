@@ -300,7 +300,7 @@ function parcelHall(kit, M, { root, makeCanvasTex, makeCafeKit, makeCeilingTroff
   // painted columns; the two before the counter wall carry fans
   for (const u of [-4.4, 8.6]) for (const v of [-4.8, 4.8]) {
     B.box(C.pillarMat, 0.46, top(u) - F0, 0.46, u, (top(u) + F0) / 2, v); B.box(C.beamMat, 0.54, 0.14, 0.54, u, F0 + 0.07, v);
-    C.fans(B, u, v, [[-1, 0, 3.15], [1, 0, 3.05], [0, v < 0 ? 1 : -1, 2.75]]);
+    C.fans(B, u, v, [[-1, 0, 3.15], [1, 0, 3.05], [0, v < 0 ? 1 : -1, 2.75]], 0, .23);
   }
   for (const v of [V0 + 0.2, V1 - 0.2]) for (const u of [-4.4, 8.6]) B.box(C.pillarMat, 0.46, top(u) - F0, 0.3, u, (top(u) + F0) / 2, v);
   // wooden tables with parcels

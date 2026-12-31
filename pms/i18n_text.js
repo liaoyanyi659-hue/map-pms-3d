@@ -2,6 +2,9 @@
 // cards, hours, routes, messages and the About page follow the chosen language. The Chinese text itself is the key;
 // {0} {1} are filled in by the caller. A missing line falls back to the Chinese, so add new texts here as well.
 const TR = {
+  '壁扇接线、调速器和吊顶细节按照片估算。': ['Fan wiring, speed controls and ceiling details are estimates based on photos.', 'Pendawaian kipas, pengawal kelajuan dan butiran siling dianggarkan berdasarkan foto.'],
+  '餐具、调味品和档口设备的款式及位置为示意。': ['Tableware, condiments and stall equipment are illustrative in design and placement.', 'Reka bentuk dan kedudukan perkakas makan, bahan perasa dan peralatan gerai hanyalah ilustrasi.'],
+  '壁扇统一参考主食堂的白色款式，颜色、尺寸和安装位置为估算。': ['All wall fans use the white design seen in the main cafeteria. Colours, dimensions and mounting positions are estimates.', 'Semua kipas dinding mengikut reka bentuk kipas putih di kafeteria utama. Warna, ukuran dan kedudukan pemasangan ialah anggaran.'],
   "草坡的位置和起伏按照片估算，路面保持原高度。": ["The grass slope’s location and rise are estimated from photos. Road levels are unchanged.", "Kedudukan dan ketinggian cerun berumput dianggarkan daripada foto. Aras jalan dikekalkan."],
   "路沿开口和楼翼退距为估算。": ["Kerb openings and building setbacks are estimates.", "Bukaan bebendul jalan dan jarak anjakan bangunan ialah anggaran."],
   "沿有盖走廊直行，过马路时留意来车": ["Continue straight under the canopy. Watch for traffic at the crossing.","Teruskan di laluan berbumbung. Awasi kenderaan semasa melintas."],
@@ -251,6 +254,8 @@ const TR = {
   "终点漫游": ["Walk at destination","Teroka destinasi"],
   "终点提示": ["At your destination","Di destinasi"],
   "接近 {0}": ["Near {0}","Berhampiran {0}"],
+  "此浏览器无法播放环境音效": ["Ambient sounds are unavailable in this browser","Bunyi persekitaran tidak tersedia dalam pelayar ini"],
+  "环境音效": ["Ambient sounds","Bunyi persekitaran"],
   "步行起伏": ["Walking motion","Ayunan berjalan"],
   "跟随夜景使用深色界面": ["Dark controls at night","Paparan gelap waktu malam"],
   "附近约 {0} 米": ["About {0} m away","Sekitar {0} m"],
@@ -344,13 +349,13 @@ const TR = {
   "查看目的地": ["View destination","Lihat destinasi"],
   "未找到地点，请换个关键词。": ["No matches. Try a different name.","Tiada hasil. Cuba nama lain."],
   "校门和停车场的路线接入点为估算，请按现场标示通行。": ["Route points near the gate and parking areas are estimates. Follow signs on site.","Titik laluan berhampiran pintu dan parkir ialah anggaran. Ikut papan tanda di lokasi."],
-  "非官方示意 · V44": ["Unofficial · V44","Tidak rasmi · V44"],
+  "非官方示意 · V51": ["Unofficial · V51","Tidak rasmi · V51"],
   "实景导览": ["Photo tour","Lawatan foto"],
   "学生宿舍": ["Student hostels","Asrama pelajar"],
   "快速筛选起终点（如 Blok A / 食堂 / JTMK）…": ["Filter by place (Blok A, cafeteria, JTMK…)","Tapis tempat (Blok A, kafeteria, JTMK…)"],
   "图书馆、Blok A、JTMK、楼号…": ["Library, Blok A, JTMK, block number…","Perpustakaan, Blok A, JTMK, nombor blok…"],
   // --- page frame
-  'PMS 3D 校园地图 V44（非官方）': ['PMS 3D Campus Map V44 (unofficial)', 'Peta Kampus 3D PMS V44 (tidak rasmi)'],
+  'PMS 3D 校园地图 V51（非官方）': ['PMS 3D Campus Map V51 (unofficial)', 'Peta Kampus 3D PMS V51 (tidak rasmi)'],
   'PMS 校园地图': ['PMS Campus Map', 'Peta Kampus PMS'],
   '3D 校园地图': ['3D campus map', 'Peta kampus 3D'],
   '返回校园主视角': ['Back to the main view', 'Kembali ke paparan utama'],
