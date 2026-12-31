@@ -443,7 +443,7 @@ async function readAsset(url, read, versioned = false, budget=null) {
 // A cached public data file is usable only with this revision, byte length
 // and header. Never save location, route fragments, photos or UI state here.
 const lengths23={'campus.glb':1020288,'protos.glb':680384,'instances.bin':370672,
-  'hep.glb':2390008,'kamsis.glb':294656};
+  'hep.glb':2446164,'kamsis.glb':294656};
 function validBuffer(url,buf){
   const file=url.split('?')[0].split('/').pop();
   if(!buf||buf.byteLength!==lengths23[file])return false;
@@ -453,15 +453,15 @@ function validBuffer(url,buf){
     header.getUint32(8,true)===buf.byteLength;
 }
 async function readScene(){
-  const url=DATA+'scene.json?v=51a',href=asset(url);
+  const url=DATA+'scene.json?v=52a',href=asset(url);
   const bytes=await window.pmsData?.take(href);
   if(bytes)try{
     const s=JSON.parse(new TextDecoder().decode(bytes));
-    if(s.version==='v51' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
+    if(s.version==='v52' && s.routes?.nodes?.length && s.routes?.edges?.length && s.instances)return s;
   }catch{}
   return readAsset(url,async res=>{
     const raw=await res.arrayBuffer(),s=JSON.parse(new TextDecoder().decode(raw));
-    if(s.version!=='v51'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
+    if(s.version!=='v52'||!s.routes?.edges?.length||!s.instances)throw Error('scene.json');
     window.pmsData?.save(href,raw);
     return s;
   });
@@ -896,6 +896,7 @@ const lampFx = {
 
 // ---------------------------------------------------------------- build the world
 const fineFacades=[];
+let updateFeet52;
 const puddles = new Set();
 let campusRoot = null;             // walk mode builds its collision world from this
 // v16: car parks, walks and grounds are put together from hundreds of small parts. Parts of one group that share a
@@ -1064,6 +1065,13 @@ async function setupCampus(root) {
   });
   for (const m of mats) prepMaterial(m, false);
   primeOutdoor(root);
+  // Keep the six Blender templates separate from HEP placement and collision.
+  const trim52 = new Map();
+  for (const part of [...(root.userData.v16Hep?.children || [])]) {
+    if (!part.name.startsWith('SITE_52')) continue;
+    trim52.set(part.name.slice(7), part.geometry);
+    part.removeFromParent();
+  }
   await applyV16CampusFixes(root, patch, K, yieldUI);
   await yieldUI();
   // Blender verge triangles share the lawn shader, including wetness and time of day.
@@ -1237,6 +1245,55 @@ async function setupCampus(root) {
   registerSmallParts(root);
   scene.add(root);
   primeGround(root);
+  if (trim52.size) {
+    const trim = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.61, metalness:.16});
+    patch(trim, {kind:K.GENERIC});
+    const showNear = (name, mesh) => {
+      mesh.name = 'Near52_' + name;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      fineFacades.push({meshes:[mesh],box:new THREE.Box3().setFromObject(mesh),
+        range:IS_MOBILE ? 21 : 33,on:true});
+    };
+    const mounts = [];
+    root.updateMatrixWorld(true);
+    root.traverse(o => {
+      if (/^V16_Hostel_.$/.test(o.name) && o.children.some(c => c.material?.name === 'KAM_StairRail')) {
+        const m = new THREE.Mesh(trim52.get('Hostel'),trim);
+        m.applyMatrix4(o.matrixWorld);
+        showNear(o.name,m);
+      }
+      if (o.userData.feet52 && !o.userData.grade) {
+        for (const pos of o.userData.feet52)
+          mounts.push(new THREE.Matrix4().makeTranslation(...pos).premultiply(o.matrixWorld));
+      }
+    });
+    if (mounts.length) {
+      const m = new THREE.InstancedMesh(trim52.get('Foot'),trim,mounts.length);
+      // Pack only nearby feet when the existing detail update moves 3 m.
+      m.name = 'Near52_Foot';
+      m.receiveShadow = true;
+      m.frustumCulled = false;
+      scene.add(m);
+      updateFeet52 = () => {
+        let count = 0;
+        for (const matrix of mounts) {
+          const e = matrix.elements, p = camera.position;
+          if ((p.x-e[12])**2+(p.y-e[13])**2+(p.z-e[14])**2 < (IS_MOBILE ? 14*14 : 23*23))
+            m.setMatrixAt(count++,matrix);
+        }
+        m.count = count;
+        m.visible = count > 0;
+        if (count) m.instanceMatrix.needsUpdate = true;
+      };
+      updateFeet52();
+    }
+    for (let i=0;i<4;i++) {
+      const m = new THREE.Mesh(trim52.get('JP'+i),trim);
+      m.position.set(88.5,0,-149);
+      showNear('JP'+i,m);
+    }
+  }
   // Siblings of the collision root. collide.js samples their exact surface
   // only on grass, without rasterising the same slope a second time.
   const lawnMaterial=[...mats].find(m=>m.name==='MAT_Campus');
@@ -1261,16 +1318,18 @@ async function setupCampus(root) {
     o.matrixWorldAutoUpdate = false;
     // Long static groups can cross the sphere test even with every
     // triangle outside a portrait frame. Allow room for vertex offsets.
-    // Desktop halls use the same conservative ranges, but only for large rigid draws.
+    // Small desktop pieces use only whole-object bounds. Only large unique meshes get index runs.
     const deskRange = !IS_MOBILE && o.material?.isMeshStandardMaterial && !o.material.transparent &&
       !o.morphTargetInfluences && !o.material.displacementMap && !o.material.userData.campusWind &&
       !o.material.defines?.PMS_WIND && !/bus|palm/i.test(o.name+' '+o.parent?.name) &&
-      (o.geometry.index || o.geometry.attributes.position)?.count >= 4500;
+      o.geometry.attributes.position;
     if ((IS_MOBILE || deskRange) && !o.children.length && o.frustumCulled && o.geometry.attributes.position) {
       const g = o.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       const box = g.boundingBox.clone().applyMatrix4(o.matrixWorld).expandByScalar(2);
-      staticBounds.push({mesh: o, box});
+      if(!IS_MOBILE && (g.index||g.attributes.position).count<4500)smallRigid.push({mesh:o,box});
+      else staticBounds.push({mesh: o, box});
+      if(!IS_MOBILE && o.name==='PMS_Passage')laneWall=o;
     }
     // Draw opaque roofs before the walls and ground they cover on phones.
     if (IS_MOBILE && o.renderOrder === 0 && !o.material?.transparent && o.material?.depthWrite) {
@@ -1440,7 +1499,7 @@ const parkedViews = [];
 // Desktop indoor colour pass only. Keep one private instance buffer per
 // source cell so materials, LOD, draw order within the cell and bounds match.
 const roomTrees=[];
-function prepareOverviewBatch(group, instances, parking = null, indoor = false) {
+function prepareOverviewBatch(group, instances, parking = null, indoor = false, motion = false) {
   const shapes = new Map(), matrix = new THREE.Matrix4();
   for (const im of instances) {
     const geo = im.geometry;
@@ -1459,6 +1518,8 @@ function prepareOverviewBatch(group, instances, parking = null, indoor = false) 
   }
   for (const [geo, parts] of shapes) {
     const first = parts[0].im, capacity = parts.reduce((n, part) => n + part.im.count, 0);
+    if(motion && (parts.length<2 || parts.some(({im})=>im.material!==first.material ||
+        im.receiveShadow!==first.receiveShadow || im.material.transparent || im.layers.mask!==1)))continue;
     const makeView = () => {
       const mesh = new THREE.InstancedMesh(geo, first.material, capacity);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
@@ -1471,6 +1532,12 @@ function prepareOverviewBatch(group, instances, parking = null, indoor = false) 
     };
     const view = makeView();
     view.mesh.receiveShadow = first.receiveShadow;
+    if(motion){
+      // Reuse the source bounds. Each light draw needs its own instance
+      // buffer because an off-camera caster may still cover visible ground.
+      movingCells.push({parts,view,group,makeView});
+      continue;
+    }
     if (indoor) {
       view.mesh.frustumCulled = true;
       view.mesh.boundingSphere = first.boundingSphere.clone();
@@ -1535,9 +1602,10 @@ const colourRanges = new WeakMap();
 let canopyDirty = true;
 // Share the original geometry and materials. The sun and the main camera
 // each need a different set of instances, with their own cached order.
-function packOverview(parts, {mesh, previous}, clip, casting, parked = false) {
+function packOverview(parts, {mesh, previous}, clip, casting, parked = false, motion = false) {
   let changed = false, n = 0;
-  for (const {im, bounds} of parts) {
+  for (const {im, bounds, on} of parts) {
+    if(motion && !on)continue;
     if (!parked) {
       if (!im.visible || (casting && !im.castShadow)) continue;
       if (!casting) canopyHidden.push(im);
@@ -1562,13 +1630,13 @@ function packOverview(parts, {mesh, previous}, clip, casting, parked = false) {
 // in local space, to keep depth and winding identical to the source.
 // Never replace the visible mesh, its materials or the collision geometry.
 const depthGroups = [];
-function prepareDepthGroups() {
+function prepareDepthGroups(bounds=staticBounds) {
   const dynamic = new Set(fineFacades.flatMap(item => item.meshes));
   const bins = new Map();
-  for (const {mesh} of staticBounds) {
+  for (const {mesh} of bounds) {
     const m = mesh.material, g = mesh.geometry;
     const n = (g.index || g.attributes.position).count;
-    if (n > 768 || n % 3 || !mesh.visible || !mesh.castShadow || dynamic.has(mesh) ||
+    if (n > (IS_MOBILE ? 768 : 4499) || n % 3 || !mesh.visible || !mesh.castShadow || dynamic.has(mesh) ||
         !m.isMeshStandardMaterial || !m.visible || m.transparent || m.alphaTest || m.alphaHash ||
         m.displacementMap || m.clippingPlanes || m.wireframe || m.polygonOffset ||
         mesh.customDepthMaterial || mesh.morphTargetInfluences || mesh.layers.mask !== 1 ||
@@ -1592,6 +1660,7 @@ function prepareDepthGroups() {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
+    if(!IS_MOBILE)geo.computeBoundingSphere();
     const merged = new THREE.Mesh(geo, parts[0].material);
     merged.layers.mask = sunOnly;
     merged.matrixAutoUpdate = merged.matrixWorldAutoUpdate = false;
@@ -1604,6 +1673,7 @@ function prepareDepthGroups() {
 }
 function useDepthGroups() {
   groups: for (const {parts, merged} of depthGroups) {
+    if(!IS_MOBILE && !sunClip.intersectsObject(merged))continue;
     // A hidden member or a group cut by the light box uses normal draws.
     for (const mesh of parts)
       if (!mesh.castShadow || !mesh.visible || !mesh.material.visible) continue groups;
@@ -2125,6 +2195,13 @@ async function setupInstances(protoRoot, buf) {
       else for(const im of cells) if(im.count>=8 && !im.material.transparent)
         prepareOverviewBatch(group,[im],null,true);
     }
+    if(!IS_MOBILE && /^(TREE_Broadleaf|PROTO_(coconut_palm|shrub|car_hatchback|car_mpv|motorcycle|ac_unit|bench|bin))$/.test(name)){
+      const cells=lod.cells.slice(firstCell);
+      for(const level of ['near','far']){
+        const sources=cells.flatMap(c=>c[level]||[]).filter(im=>im.instanceColor);
+        if(sources.length>1)prepareOverviewBatch(group,sources,null,false,true);
+      }
+    }
     if (lamp || (IS_MOBILE && name.startsWith('PROTO_car_'))) batchCarParks(group,lod.cells.slice(firstCell));
     // World transforms are identity. Motion and colours live in the
     // instance buffers, so there is no per-frame object matrix to compose.
@@ -2521,7 +2598,7 @@ function motionResolution(now,dt){
 }
 function applyQuality() {
   // Some DPR caps give two presets the same buffer size but different detail ranges.
-  if (IS_MOBILE && roomTest.valid) clearStillTests(roomTest);
+  if (roomTest.valid) clearStillTests(roomTest);
   const q = Q = qNow();
   for (const [m,mode] of finishes) syncFinish(m,mode,q.shadow===2048);
   motionScale=false;
@@ -2554,6 +2631,7 @@ function applyQuality() {
   $$('#qualitySeg button').forEach((b) => b.classList.toggle('on', b.dataset.k === state.quality));
   store.set('quality2', state.quality);
   mirror.key = '';
+  if (ready && !plain && !IS_MOBILE && q.shadow === 2048) prepareDesktopShadowBatches();
 }
 
 // v13: small things vanish (and stop casting shadows) when the camera is far from what it looks at
@@ -2626,6 +2704,7 @@ function updateDetail(dist) {
   // Recheck only on a meaningful move or quality change.
   if (detail.quality!==q || !detail.key || detailEye.distanceToSquared(camera.position)>9) {
   detailEye.copy(camera.position);
+  updateFeet52?.();
   detail.quality=q;
   for(const item of fineFacades){
     const cutoff = item.small ? item.small * (IS_MOBILE ? (q.shadow ? .72 : .62) : 1.16) * (q.detail>700 ? 1.14 : 1) :
@@ -5502,7 +5581,7 @@ function wireUI() {
     if (ready && !$('#toast').dataset.routePrompt) $('#toast').hidden=true;
     store.set('lang', state.lang);
     document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
-    document.title = tx('PMS 3D 校园地图 V51（非官方）');
+    document.title = tx('PMS 3D 校园地图 V52（非官方）');
     fixed.forEach((f) => f()); credits();
     for(const el of $$('.sheet .grab'))el.setAttribute('aria-label',tx('调整面板高度'));
     if(tracking){silence();tracking.said='';renderLive()}
@@ -5864,11 +5943,17 @@ controls.addEventListener('change', wake);
 // V45: reuse the main scene depth. Only high desktop walks and nights use
 // an intermediate target. RGB carries bright light, alpha carries local shade.
 let optics, standbyLens;
-let testRoom=false;
+let testRoom=false, desktopMotion=false;
 function renderCampus(walking) {
   // 48b: mobile low and medium also reuse settled views. Depth queries
   // need the main depth buffer only, not a directional shadow map.
-  testRoom=walking && !plain && (IS_MOBILE || Q.shadow===2048) && nearOpenHall(camera.position);
+  // The depth queries follow the actual drawing buffer, including the
+  // walk lens target. Never use settled results on a moving camera.
+  const eye=camera.position;
+  desktopMotion = !IS_MOBILE && !plain && !trip && !renderer.xr.isPresenting && Q.shadow===2048 && !meMarker?.visible &&
+    (walking ? eye.y<6 && Math.abs(eye.x-88.5)<3 && eye.z >= -59 && eye.z <= -18 :
+      eye.y>125 && !walkers?.seen);
+  testRoom=!plain && (desktopMotion || (walking && (IS_MOBILE || Q.shadow===2048) && nearOpenHall(eye)));
   if(!testRoom && roomTest.valid)clearStillTests(roomTest);
   const lamp=SHARED.uLamp.value, useAO=walking && camera.position.y<18;
   if (IS_MOBILE || plain || Q.shadow!==2048 || (!useAO && lamp<.5) ||
@@ -6033,7 +6118,7 @@ function nearOpenHall(p){
 // only contiguous ends of unique indexed runs. Never replace or reorder
 // indices and never trim the shadow, collision or mirror draw.
 function roomSpans(t){
-  if(roomTrees.length){
+  if(roomTrees.length && t!==motionView){
     const padded=t.clip.clone();
     for(const plane of padded.planes)plane.constant+=2; // wind and leaf motion
     for(const {parts,view,source} of roomTrees){
@@ -6046,7 +6131,12 @@ function roomSpans(t){
   t.spans.length=0;
   for(const item of staticBounds){
     const {runs,mesh}=item;
-    if(!runs || !mesh.visible || !t.clip.intersectsBox(item.box))continue;
+    if(!mesh.visible || (!runs && !t.outside))continue;
+    if(!t.clip.intersectsBox(item.box)){
+      if(t.outside)t.outside.push(mesh);
+      continue;
+    }
+    if(!runs)continue;
     const g=mesh.geometry;
     if(g.drawRange.start || g.drawRange.count!==Infinity)continue;
     let lo=0,hi=runs.length;
@@ -6058,7 +6148,361 @@ function roomSpans(t){
     }
   }
 }
+// A moving camera can reuse a padded frustum, never a previous depth result.
+// Colour-only batches are separate from settled and sun draws.
+const movingCells=[];
+const lightRanges=[];
+function clipShadowRuns(item){
+  const {mesh,runs}=item;
+  if(!runs || mesh.geometry.drawRange.start || mesh.geometry.drawRange.count!==Infinity)return;
+  let first=0,end=runs.length;
+  while(first<end && !sunClip.intersectsBox(runs[first]))first++;
+  while(end>first && !sunClip.intersectsBox(runs[end-1]))end--;
+  if(!first && end===runs.length)return;
+  // Three r187 submits the depth pass before invoking onBeforeRender.
+  // Reset even for geometry that is culled by the colour camera.
+  if(mesh.onBeforeRender!==THREE.Object3D.prototype.onBeforeRender)return;
+  item.start=0;item.count=Infinity;
+  mesh.onBeforeRender=trimForColour;
+  mesh.geometry.setDrawRange(first*runSize,Math.max(0,Math.min(mesh.geometry.index.count,end*runSize)-first*runSize));
+  lightRanges.push(item);
+}
+function packSunBatch(batch){
+  let caster=batch.caster;
+  if(!caster){
+    caster=batch.caster=batch.makeView();
+    caster.mesh.layers.mask=sunOnly;
+    caster.mesh.castShadow=true;
+  }
+  packOverview(batch.parts,caster,sunClip,true);
+  caster.mesh.visible=caster.mesh.count>0;
+}
+const smallRigid=[];
+let laneWall;
+const motionView = {
+  eye:new THREE.Vector3(),rotation:new THREE.Quaternion(),proj:new THREE.Matrix4(),
+  matrix:new THREE.Matrix4(),clip:new THREE.Frustum(),outside:[],spans:[],valid:false
+};
+// Conservative rectangle inside the opaque library wall in link36_build.py
+// (ew Peach at 92.4 degrees). Do not use the rectangle on a missing passage.
+// A candidate must lie wholly beyond all four edges, even from the extremes
+// of the cached eye box. D is normal to the wall, R along the teaching ring.
+function behindLibrary(box,eye){
+  const c=Math.cos(2.4*Math.PI/180),s=Math.sin(2.4*Math.PI/180);
+  const dx=eye.x-88.5,dz=eye.z+149;
+  const D=c*dx+s*dz-.06,R=c*dz-s*dx;
+  if(D<2)return false;
+  const {min,max}=box;
+  const near=.06-c*(max.x-88.5)-s*(max.z+149);
+  if(near<.15)return false;
+  const far=.06-c*(min.x-88.5)-s*(min.z+149);
+  const lo=c*(min.z+149)-s*(max.x-88.5),hi=c*(max.z+149)-s*(min.x-88.5);
+  // At the crossing, R = (D * objectR + distanceBehind * eyeR) / (D + distanceBehind).
+  // Bound |deltaD| and |deltaR| by the translation cache margin.
+  const a=R-90.55-.55,b=101.65-R-.55;
+  return (lo-90.55)*(lo<90.55?D+.55:D-.55)+a*(a<0?far:near)>0 &&
+         (101.65-hi)*(hi>101.65?D+.55:D-.55)+b*(b<0?far:near)>0 &&
+         (min.y-1.15)*(min.y<1.15?D+.55:D-.55)+(eye.y-.55-1.15)*near>0 &&
+         (3.45-max.y)*(max.y>3.45?D+.55:D-.55)+(3.45-eye.y-.55)*near>0;
+}
+// High desktop pans only. Keep the original local positions and winding.
+// Each packet shares one transform and shadow side. Its index list changes
+// only when a run enters or leaves the directional light's frustum.
+const sunPackets=[];
+const sunPacketsEnabled=new URLSearchParams(location.search).get('sunpack')==='on';
+let sunPacketsPrepared=false;
+function prepareSunPackets(){
+  if (!sunPacketsEnabled || sunPacketsPrepared) return;
+  sunPacketsPrepared=true;
+  const dynamic=new Set(fineFacades.flatMap(item=>item.meshes));
+  const bins=new Map();
+  for(const item of staticBounds){
+    const {mesh:m,runs}=item,g=m.geometry,p=g.attributes.position,a=m.material;
+    if(!runs || !m.castShadow || dynamic.has(m) || g.groups.length || p.itemSize!==3 ||
+       !(p.array instanceof Float32Array) || p.isInterleavedBufferAttribute ||
+       m.customDepthMaterial || m.layers.mask!==1 || a.alphaTest || a.alphaHash ||
+       a.clippingPlanes || a.wireframe || a.polygonOffset ||
+       m.onBeforeShadow!==THREE.Object3D.prototype.onBeforeShadow ||
+       m.onAfterShadow!==THREE.Object3D.prototype.onAfterShadow)continue;
+    const key=a.side+':'+a.shadowSide+':'+m.matrixWorld.elements.join();
+    if(!bins.has(key))bins.set(key,[]);
+    bins.get(key).push(item);
+  }
+  let budget=12*1024*1024;
+  for(const bin of bins.values()){
+    let first=0;
+    while(first<bin.length){
+      let vertices=0,count=0,end=first;
+      while(end<bin.length){
+        const g=bin[end].mesh.geometry;
+        if(end>first && vertices+g.attributes.position.count>65535)break;
+        vertices+=g.attributes.position.count;count+=g.index.count;end++;
+      }
+      const parts=bin.slice(first,end);first=end;
+      const Type=vertices>65535?Uint32Array:Uint16Array;
+      const cost=vertices*12+2*count*Type.BYTES_PER_ELEMENT;
+      if(cost>budget || (parts.length===1 && parts[0].runs.length<80))continue;
+      budget-=cost;
+      const xyz=new Float32Array(vertices*3),index=new THREE.BufferAttribute(new Type(count),1);
+      let base=0;
+      for(const item of parts){
+        const g=item.mesh.geometry;
+        xyz.set(g.attributes.position.array,base*3);
+        const sourceIndex=g.index.array, shifted=new Type(sourceIndex.length);
+        for(let i=0;i<sourceIndex.length;i++)shifted[i]=sourceIndex[i]+base;
+        item.sunIndex=shifted;
+        item.sunMask=new Uint8Array(item.runs.length);
+        base+=g.attributes.position.count;
+      }
+      const g=new THREE.BufferGeometry(),source=parts[0].mesh;
+      g.setAttribute('position',new THREE.BufferAttribute(xyz,3));
+      g.setIndex(index.setUsage(THREE.DynamicDrawUsage));
+      const depth=new THREE.Mesh(g,source.material);
+      depth.matrixAutoUpdate=depth.matrixWorldAutoUpdate=false;
+      depth.matrixWorld.copy(source.matrixWorld);
+      depth.layers.mask=sunOnly;depth.castShadow=true;
+      depth.frustumCulled=depth.visible=false;
+      scene.add(depth);
+      sunPackets.push({parts,depth});
+    }
+  }
+}
+function selectSunPackets(){
+  for(const {parts,depth} of sunPackets){
+    if(!depth.material.visible)continue;
+    let changed=false;
+    for(const item of parts){
+      const {mesh:m,runs,sunMask}=item;
+      let on=m.visible && m.castShadow && m.material.visible && m.layers.mask===1 &&
+        m.geometry.drawRange.start===0 && m.geometry.drawRange.count===Infinity;
+      for(let parent=m.parent;on && parent;parent=parent.parent)on=parent.visible;
+      if(on){skippedCasters.push(m);m.castShadow=false;}
+      on=on && sunClip.intersectsBox(item.box);
+      for(let j=0;j<runs.length;j++){
+        const draw=on && sunClip.intersectsBox(runs[j])?1:0;
+        if(sunMask[j]!==draw){sunMask[j]=draw;changed=true;}
+      }
+    }
+    if(changed){
+      const index=depth.geometry.index,dst=index.array;
+      let n=0;
+      for(const {sunIndex,sunMask} of parts){
+        let run=0;
+        while(run<sunMask.length){
+          if(!sunMask[run]){run++;continue;}
+          const start=run++;
+          while(run<sunMask.length && sunMask[run])run++;
+          const span=sunIndex.subarray(start*runSize,Math.min(sunIndex.length,run*runSize));
+          dst.set(span,n);
+          n+=span.length;
+        }
+      }
+      depth.geometry.setDrawRange(0,n);
+      if(n){
+        index.clearUpdateRanges();index.addUpdateRange(0,n);index.needsUpdate=true;
+      }
+    }
+    depth.visible=depth.geometry.drawRange.count>0 && depth.geometry.drawRange.count!==Infinity;
+  }
+}
+// Prepare immutable indexed shadow batches once. Nearby rigid meshes can
+// share the original depth transform even when their scene parents differ.
+const aerialDepthGroups=[];
+let aerialDepthPrepared=false;
+function prepareDesktopShadowBatches(){
+  if(sunPacketsEnabled)prepareSunPackets();
+  else if(!aerialDepthPrepared){
+    aerialDepthPrepared=true;
+    prepareAerialDepthGroups();
+  }
+}
+function prepareAerialDepthGroups(){
+  const dynamic=new Set(fineFacades.flatMap(item=>item.meshes));
+  const bins=new Map();
+  const centre=new THREE.Vector3(), point=new THREE.Vector3();
+  const proto=THREE.Object3D.prototype;
+  for(const item of smallRigid){
+    const {mesh,box}=item, g=mesh.geometry, m=mesh.material, p=g.attributes.position;
+    if(!mesh.visible || !mesh.castShadow || dynamic.has(mesh) || !m.visible || m.alphaTest ||
+       m.alphaHash || m.clippingPlanes || m.wireframe || m.polygonOffset ||
+       m.displacementMap || mesh.customDepthMaterial || mesh.layers.mask!==1 ||
+       mesh.onBeforeShadow!==proto.onBeforeShadow || mesh.onAfterShadow!==proto.onAfterShadow ||
+       g.groups.length || g.drawRange.start || g.drawRange.count!==Infinity ||
+       p.isInterleavedBufferAttribute || !(p.array instanceof Float32Array) || p.itemSize!==3)continue;
+    box.getCenter(centre);
+    const key=[Math.floor(centre.x/96),Math.floor(centre.z/96),m.side,m.shadowSide].join(':');
+    if(!bins.has(key))bins.set(key,[]);
+    bins.get(key).push(item);
+  }
+  let budget=8*1024*1024;
+  for(const items of bins.values()){
+    if(items.length<3)continue;
+    const bound=new THREE.Box3();
+    let vertexCount=0,indexCount=0;
+    for(const {mesh,box} of items){
+      bound.union(box);
+      vertexCount+=mesh.geometry.attributes.position.count;
+      indexCount+=(mesh.geometry.index||mesh.geometry.attributes.position).count;
+    }
+    const Type=vertexCount<=65535?Uint16Array:Uint32Array;
+    const cost=vertexCount*12+indexCount*Type.BYTES_PER_ELEMENT;
+    if(cost>budget)continue;
+    budget-=cost;
+    const positions=new Float32Array(vertexCount*3), indices=new Type(indexCount);
+    let vertex=0,offset=0;
+    for(const {mesh} of items){
+      const {attributes:{position},index}=mesh.geometry;
+      for(let i=0;i<position.count;i++)
+        point.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld).toArray(positions,3*(vertex+i));
+      const count=(index||position).count;
+      const flipped=mesh.matrixWorld.determinant()<0;
+      for(let i=0;i<count;i+=3){
+        const j=flipped?i+2:i+1,k=flipped?i+1:i+2;
+        indices[offset++]=vertex+(index?index.getX(i):i);
+        indices[offset++]=vertex+(index?index.getX(j):j);
+        indices[offset++]=vertex+(index?index.getX(k):k);
+      }
+      vertex+=position.count;
+    }
+    const geometry=new THREE.BufferGeometry(), source=items[0].mesh;
+    geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
+    geometry.setIndex(new THREE.BufferAttribute(indices,1));
+    const caster=new THREE.Mesh(geometry,source.material);
+    caster.matrixAutoUpdate=caster.matrixWorldAutoUpdate=false;
+    caster.layers.mask=sunOnly;caster.castShadow=true;
+    caster.frustumCulled=caster.visible=false;
+    scene.add(caster);
+    aerialDepthGroups.push({items,bound,caster});
+  }
+}
+function selectAerialDepthGroups(){
+  groups: for(const {items,bound,caster} of aerialDepthGroups){
+    // Avoid a partially clipped batch. The original meshes then use their
+    // normal per-object light-frustum tests.
+    for(const plane of sunClip.planes){
+      const n=plane.normal;
+      if(plane.constant+n.x*(n.x<0?bound.max.x:bound.min.x)+
+         n.y*(n.y<0?bound.max.y:bound.min.y)+n.z*(n.z<0?bound.max.z:bound.min.z)<0)continue groups;
+    }
+    for(const {mesh} of items){
+      if(!mesh.castShadow || !mesh.visible || !mesh.material.visible || mesh.layers.mask!==1)continue groups;
+      for(let parent=mesh.parent;parent;parent=parent.parent)if(!parent.visible)continue groups;
+    }
+    caster.visible=true;
+    for(const {mesh} of items){skippedCasters.push(mesh);mesh.castShadow=false;}
+  }
+}
+function drawUnsettled(){
+  if(!desktopMotion || roomTest.stopped || renderer.getContext().isContextLost()){
+    renderer.render(scene,camera);
+    return;
+  }
+  const t=motionView;
+  const pad=walk?.active ? .5 : 6;
+  const wall=!!(walk?.active && laneWall?.visible && laneWall.material.visible &&
+      laneWall.parent?.visible && camera.position.y>1.75 && camera.position.y<2.88);
+  if(!t.valid || t.wall!==wall || t.pad!==pad || t.eye.distanceToSquared(camera.position)>pad*pad ||
+     1-Math.abs(t.rotation.dot(camera.quaternion))>1e-13 || !t.proj.equals(camera.projectionMatrix)){
+    camera.updateMatrixWorld();
+    t.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    t.clip.setFromProjectionMatrix(t.matrix);
+    for(const plane of t.clip.planes)plane.constant+=pad+.05;
+    t.outside.length=0;
+    roomSpans(t);
+    t.wall=wall;
+    for(const {mesh,box} of smallRigid){
+      if(!mesh.visible || !t.clip.intersectsObject(mesh))continue;
+      if(!t.clip.intersectsBox(box) || (wall && behindLibrary(box,camera.position)))t.outside.push(mesh);
+    }
+    if(wall)for(const {mesh,box} of staticBounds){
+      if(mesh.visible && t.clip.intersectsBox(box) && behindLibrary(box,camera.position))t.outside.push(mesh);
+    }
+    for(const plane of t.clip.planes)plane.constant+=2;
+    t.eye.copy(camera.position);t.rotation.copy(camera.quaternion);t.proj.copy(camera.projectionMatrix);
+    t.pad=pad;t.valid=true;
+    canopyDirty=true;
+  }
+  const refresh=renderer.shadowMap.needsUpdate;
+  const pan=!walk?.active && camera.position.y>125;
+  const layers=sun.shadow.camera.layers,mask=layers.mask;
+  try{
+    if(refresh){
+      layers.mask=camera.layers.mask|sunOnly;
+      sun.updateMatrixWorld();sun.target.updateMatrixWorld();
+      sun.shadow.updateMatrices(sun);
+      sunClip.copy(sun.shadow.getFrustum());
+      if(pan){
+        if(sunPacketsEnabled)selectSunPackets();
+        else selectAerialDepthGroups();
+      }
+      for(const item of staticBounds){
+        const {mesh,box}=item;
+        if(mesh.visible && mesh.castShadow && !sunClip.intersectsBox(box)){
+          skippedCasters.push(mesh); mesh.castShadow=false;
+        }else if(pan && mesh.visible && mesh.castShadow)clipShadowRuns(item);
+      }
+      useDepthGroups();
+      if(pan){
+        for(const plane of sunClip.planes)plane.constant+=2;
+        for(const batch of movingCells)if(batch.group.visible)packSunBatch(batch);
+      }
+    }
+    for(const mesh of t.outside)hideFromOverview(mesh,refresh);
+    for(const batch of movingCells){
+      const {parts,view,group}=batch;
+      if(!group.visible){batch.ready=false;continue;}
+      // Preserve the current LOD selection and repack only when it changes.
+      let changed=canopyDirty;
+      for(const part of parts){
+        if(part.on!==part.im.visible){part.on=part.im.visible;changed=true;}
+        if(part.on)hideFromOverview(part.im,refresh && !pan);
+      }
+      if(changed || !batch.ready){
+        packOverview(parts,view,t.clip,false,true,true);
+        batch.ready=true;
+      }
+      view.mesh.visible=view.mesh.count>0;
+    }
+    canopyDirty=false;
+    for(const {mesh,g,start,count} of t.spans){
+      if(!mesh.visible)continue;
+      if(!refresh || !mesh.castShadow){g.setDrawRange(start,count);continue;}
+      if(!pan || (mesh.onBeforeRender!==THREE.Object3D.prototype.onBeforeRender &&
+                  mesh.onBeforeRender!==trimForColour))continue;
+      const item=colourRanges.get(mesh);
+      item.start=start;item.count=count;
+      if(mesh.onBeforeRender!==trimForColour){
+        mesh.onBeforeRender=trimForColour;
+        lightRanges.push(item);
+      }
+    }
+    renderer.render(scene,camera);
+  }finally{
+    if(refresh){
+      if(pan){
+        for(const {depth} of sunPackets)depth.visible=false;
+        for(const {caster} of aerialDepthGroups)caster.visible=false;
+        for(const {caster} of movingCells)if(caster)caster.mesh.visible=false;
+        for(const {mesh} of lightRanges){
+          mesh.onBeforeRender=THREE.Object3D.prototype.onBeforeRender;
+          mesh.geometry.setDrawRange(0,Infinity);
+        }
+        lightRanges.length=0;
+      }
+      for(const mesh of skippedCasters)mesh.castShadow=true;
+      skippedCasters.length=0;
+      for(const {merged} of depthGroups)merged.visible=false;
+    }
+    for(const {view} of movingCells)view.mesh.visible=false;
+    for(const {g} of t.spans)g.setDrawRange(0,Infinity);
+    for(const m of restore)m.visible=true;
+    for(const m of sunMeshes)m.layers.mask=1;
+    restore.length=sunMeshes.length=0;
+    layers.mask=mask;
+  }
+}
 function sampleRoom(t){
+  motionView.valid=false;
   t.clip.setFromProjectionMatrix(t.view);
   const proto=THREE.Object3D.prototype;
   campusRoot.traverseVisible(o=>{
@@ -6096,19 +6540,28 @@ function drawOpenHall(){
   if(renderer.shadowMap.needsUpdate || walk?.moving || trip || renderer.xr.isPresenting ||
      t.stopped || gl.isContextLost()){
     if(t.valid)clearStillTests(t);
-    renderer.render(scene,camera);
+    drawUnsettled();
     return;
   }
   camera.updateMatrixWorld();
   t.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-  if(!t.valid || !t.view.equals(t.matrix) || t.width!==gl.drawingBufferWidth || t.height!==gl.drawingBufferHeight){
+  // OrbitControls can alternate 88 and 87.99999999999999 at rest.
+  // Compare to the original query view, never accumulate drift.
+  let same=t.view.equals(t.matrix);
+  if(!same && !IS_MOBILE && !walk?.active && camera.position.y>125) {
+    same=true;
+    for(let i=0;i<16;i++)if(!(Math.abs(t.view.elements[i]-t.matrix.elements[i])<=1e-12)){
+      same=false; break;
+    }
+  }
+  if(!t.valid || !same || t.width!==gl.drawingBufferWidth || t.height!==gl.drawingBufferHeight){
     if(t.valid)clearStillTests(t);
     t.since=now;t.view.copy(t.matrix);t.valid=true;
     t.width=gl.drawingBufferWidth;t.height=gl.drawingBufferHeight;
-    renderer.render(scene,camera);
+    drawUnsettled();
     return;
   }
-  if(now-t.since<180){renderer.render(scene,camera);return}
+  if(now-t.since<180){drawUnsettled();return}
   try{
     if(!t.targets.length)sampleRoom(t);
     advanceTests(t);
@@ -6282,7 +6735,7 @@ function makeOptics(){
         if(pool) pool.opacity=lampFx.slopeMat.opacity=lampFx.evenMat.opacity=brightness*.52;
         if(halo) halo.opacity=shine*.63;
         renderer.setRenderTarget(main);
-        if(ao) drawWalkScene(); else renderer.render(scene,camera);
+        if(ao) drawWalkScene(); else if(testRoom) drawOpenHall(); else renderer.render(scene,camera);
         renderer.info.autoReset=false; // include both full-screen passes in the quality panel
         quad.material=gather; renderer.setRenderTarget(half); renderer.render(pass,ortho);
         quad.material=composite;renderer.setRenderTarget(previous);renderer.render(pass,ortho);
@@ -6549,7 +7002,7 @@ async function main() {
   required.catch(()=>{});
   // Decode preloaded models while the planner is parsing its own data.
   const optionalModels=Promise.all([
-    oldHep?null:optional('hep','hep.glb?v=48a'),
+    oldHep?null:optional('hep','hep.glb?v=52a'),
     oldKamsis?null:optional('kamsis','kamsis.glb?v=39a')
   ]);
   S = await planner;
@@ -6731,7 +7184,8 @@ async function main() {
   if (renderer.getContext().isContextLost() || !retry.hidden) return;
   ready = true;
   $('#loadBar').style.width = '100%';
-  if (IS_MOBILE && !plain) prepareDepthGroups();
+  if (!plain) prepareDepthGroups(IS_MOBILE ? staticBounds : smallRigid);
+  if(!plain && !IS_MOBILE && Q.shadow===2048)prepareDesktopShadowBatches();
   renderer.setAnimationLoop(frame);
   if(!location.hash&&!$('#earlyTrip').hidden){
     // A user may still be typing when rendering finishes. Let them finish.

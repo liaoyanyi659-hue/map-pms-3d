@@ -711,7 +711,7 @@ function addWalkwaySegment(parent, ax, ay, bx, by, M, opts = {}) {
       if (open.some(([x, z]) => Math.hypot(x - wx, z - wz) < 0.6)) continue;
       const foot = opts.base ? opts.base(wx, wz) : 0;                            // the ground at this post, above or below the group
       B.rod(opts.plinth ? steel : overhead ? M.steelDark : M.walkPost, [px, foot, s * zP], [px, eaveH, s * zP], postR, 8);
-      if (opts.plinth && !overhead && (!opts.free || opts.free(wx, wz))) { B.box(opts.plinth, 0.34, 0.92, 0.34, px, foot + 0.46, s * zP); B.box(opts.plinth, 0.43, 0.08, 0.43, px, foot + 0.96, s * zP); }
+      if (opts.plinth && !overhead && (!opts.free || opts.free(wx, wz))) { (g.userData.feet52 ??= []).push([px, foot + 1, s * zP]); B.box(opts.plinth, 0.34, 0.92, 0.34, px, foot + 0.46, s * zP); B.box(opts.plinth, 0.43, 0.08, 0.43, px, foot + 0.96, s * zP); }
       else if (!overhead) B.box(M.steelDark, 0.2, 0.03, 0.2, px, 0.195, s * zP);
     }
     B.box(steel, 0.09, 0.09, W * 0.90, px, eaveH - 0.05, 0);
