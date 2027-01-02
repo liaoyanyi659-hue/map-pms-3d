@@ -68,6 +68,7 @@ export const VERT_BODY = /* glsl */`
 export const FRAG_DECL = /* glsl */`
 varying vec2 pUv; varying vec3 pW; varying vec3 pN; varying vec3 pL;
 uniform float uTime, uWet, uWindows, uLamp, uMist, uHazeStart, uHazeScale;
+uniform float uFinishStrength, uAirLight;
 uniform vec3 uFogCol;
 uniform vec4 uCanopySun;
 #if PMS_KIND == 14
@@ -139,6 +140,9 @@ float pmsShade() {
     pBounce51=uShadeOn*(.26+.74*facing51)*(.68*roof+.32*enclosure);
     #endif
   #endif
+  // Fine contact at the foot of nearby walls without darkening whole courtyards.
+  float foot = 1.-smoothstep(.06,1.05,max(pW.y,0.));
+  contact += (.72+.64*uFinishStrength)*foot*max(0.,side-.43*wide)*2.05;
   return (1. - .52 * pmsCourt(pW.xz)) * min(.85, uShadeOn * (1. - (1. - .87 * side) * (1. - .52 * wide) * (1. - .55 * over) * (1. - .25 * contact)));
 }
 #endif
@@ -287,7 +291,7 @@ if (vMapUv.x > .869 && vMapUv.y > .5) {   // trunks and branches: scanned bark o
 #ifdef PMS_CANOPY
 else {
   diffuseColor.rgb *= 1.-vCrown.x;
-  pEmit += diffuseColor.rgb * vec3(1.25,1.,.39) * vCrown.y;
+  pEmit += diffuseColor.rgb * vec3(1.18,1.12,.48) * vCrown.y * (1.+.32*uFinishStrength*(1.-abs(pN.y)));
 }
 #endif
 #endif`;
@@ -309,7 +313,7 @@ vGlow = vec3(0.); vFoot = 0.;
   float rim = clamp(dot(pL.xz,pL.xz)*.085,0.,1.);
   float openSky = clamp(.36 + .40*pN.y + .29*rim + .055*(pL.y-5.),0.,1.);
   float through = max(0.,dot(normalize(pW-cameraPosition),uCanopySun.xyz));
-  vCrown = uCanopySun.w * vec2(.22*(1.-openSky), through*through*through*(.22+.46*openSky));
+  vCrown = uCanopySun.w * vec2(.16*(1.-openSky), .064+through*through*(.33+.54*openSky));
 #endif
 if (uLamp * uGlowK > .01) {
   vec2 gq = (pW.xz - uShadeBox.xy) / uShadeBox.zw, gs = 3. / uShadeBox.zw; float g0 = texture2D(uGlow, gq).r;
@@ -919,6 +923,11 @@ const surfaceColors = {
       // 49: grass and its blades share the same slow variation and rainfall response.
       float hay=smoothstep(.38,.78,poor+.09*(tuft-.5));
       c*=mix(vec3(.81,.967,.85),vec3(1.16,1.02,.91),hay);
+      float spread58=pmsN(b*.057+vec2(17.,3.));
+      #ifndef PMS_LIGHT_GROUND
+        spread58=.68*spread58+.32*pmsN(b*.19+vec2(tuft,poor));
+      #endif
+      c*=mix(vec3(.69,.81,.88),vec3(1.12,1.035,.87),smoothstep(.16,.83,spread58+.15*(hay-.5)));
       c*=1.-uWet*(.155-.09*hay);
       thin = smoothstep(.55, .87, poor * .66 + tuft * .34) * .85;
   #ifdef PMS_SHADE
@@ -1127,6 +1136,12 @@ const surfaceColors = {
   float fade50=exposed50*(.18+.82*wash50);
   c=mix(c,c*vec3(.89,.83,.80)+vec3(.075,.024,.016),fade50);
   c*=1.-exposed50*(1.-wash50)*(.052+.126*streak);
+  // Broad, slope-dependent fading survives the aerial mip levels.
+  if (!vaultUnder) {
+    float facing58=max(0.,dot(fN,uCanopySun.xyz));
+    c=mix(c,vec3(dot(c,vec3(.30,.59,.11))),.14*red);
+    c*=mix(.86,1.07,facing58)*(.95+.10*macroVar);
+  }
   // Panel grain falls away with distance. Broad changes in finish survive.
    c*=1.+.18*(macroVar-.5)+.035*ribAA*(shHash-.5);
    c*=1.-red*(.052+.064*streak)*(1.-.7*macroVar);
@@ -1392,6 +1407,12 @@ const surfaceColors = {
     float pane = pmsN(pW.xz*.19 + floor(pW.y*.31));
     pSmooth = 1.;
     float horizon = 1. - smoothstep(.04,.27,abs(reflectionY-.07));
+    vec3 ray58=reflect(-eye,pN);
+    float crest58=.05*(pane-.5);
+    if(uFinishStrength>.9)crest58+=.13*(pmsN(ray58.xz*9.+pW.xz*.035)-.5);
+    float sky58=smoothstep(crest58-.035,crest58+.045,reflectionY);
+    pEmit+=uFogCol*mix(vec3(.24,.36,.21),vec3(.64,.81,.98),sky58)
+      *(.035+.12*glancing)*(1.-uLamp)*(.65+.35*pane);
     pRough = .21+.125*pane-.032*glancing;
     diffuseColor.rgb*=mix(vec3(.89,.955,.91),vec3(1.035,1.015,1.),up+(1.-up)*pane);
     pEmit += uFogCol * vec3(.73,.87,.93) * horizon * (.035+.068*glancing) * (1.-uLamp);
@@ -1629,7 +1650,7 @@ float pPud = 0.;
       float edge = 1. - abs(dot(pN, view));
       float sky = smoothstep(-.21,.19,reflect(-view,pN).y);
       pEmit += uFogCol * mix(vec3(.45,.49,.37),vec3(.64,.78,.9),sky)
-             * (.012+.056*edge*edge) * (1. - .94*uLamp);          // dark panes, as in the owner's walk
+             * (.021+.103*edge*edge)*(.8+.35*bay) * (1. - .94*uLamp);          // dark panes, as in the owner's walk
       float horizon=1.-smoothstep(.025,.23,abs(reflect(-view,pN).y-.075));
       pEmit+=uFogCol*vec3(.54,.72,.84)*horizon*(.008+.018*edge)*(.6+.4*height)*(1.-uLamp);
       diffuseColor.rgb*=.56+.41*height+.15*bay;
@@ -1716,11 +1737,21 @@ const COLOR_FINISH = /* glsl */`
   if(pd<320.) big=textureGrad(uSurf,suv.yx*.23+.37,sx.yx*.23,sy.yx*.23).b-.5;
   #endif
   float broad = big * (1. - smoothstep(90., 320., pd));
-  float tone = (sPk.b - .5) * 2. * sNear + broad * 1.6;
+  // Vary the scale of grain on matte finishes while keeping distant mips stable.
+  float relief = sPk.b-.5;
+  #if !defined(PMS_BRUSHED) && !defined(PMS_ENTRANCES)
+    if(uFinishStrength>.9 && pd<13. && sNear>0.){
+      vec3 fine=textureGrad(uSurf,suv.yx*2.71+.17,sx.yx*2.71,sy.yx*2.71).rgb;
+      float gain=.29*(1.-smoothstep(4.,13.,pd));
+      relief+=(fine.b-.5)*gain;
+      sPk.rg+=(fine.gr-.5)*gain;
+    }
+  #endif
+  float tone = relief * (2.+.58*uFinishStrength) * sNear + broad * 1.6;
   diffuseColor.rgb *= 1. + clamp(tone * uSP.y, -.45, .35) * (1. - pSmooth);
   sNear *= 1. - pSmooth;
   // Grain and the older porous patches change the scatter, not just the paint colour.
-  sFinish = (broad*.26 - (sPk.b-.5)*.31*sNear) * (1.-pSmooth);
+  sFinish = (broad*.26 - relief*(.31+.18*uFinishStrength)*sNear) * (1.-pSmooth);
   // From a mobile overview fine drips are smaller than one pixel.
   // Use a uniform fade so texture derivatives stay defined across the block.
   float wear = uSP.w;
@@ -1876,7 +1907,7 @@ if (uP.z + uP.x > 0. || PMS_KIND == 19) normal = normalize(normal + mat3(viewMat
 #if PMS_SURF > 0
 {
   if (sNear > 0.) {
-    vec2 sn = (sPk.rg * 2. - 1.) * uSP.z * sNear;
+    vec2 sn = (sPk.rg * 2. - 1.) * uSP.z * sNear * (1.+.24*uFinishStrength);
     normal = normalize(normal + mat3(viewMatrix) * (sT * sn.x + sB * sn.y));
   }
 }
@@ -1891,7 +1922,7 @@ if (pWinW > 0.) normal = normalize(mix(normal, mat3(viewMatrix) * pWinN, pWinW))
 #if PMS_KIND == 3 || PMS_KIND == 5
   if(pBlend>0.){
     vec2 localN=textureGrad(uBump,pDetailUV,du,dv).rg*2.-1.;
-    vec3 worldDelta=(pT*localN.x + pB*localN.y)*pBlend*.52;
+    vec3 worldDelta=(pT*localN.x + pB*localN.y)*pBlend*(.52+.19*uFinishStrength);
     normal=normalize(normal+mat3(viewMatrix)*worldDelta);
   }
   #if PMS_KIND == 5
@@ -1979,6 +2010,8 @@ export const FRAG_SHADE = /* glsl */`
 #ifdef PMS_SHADE
 {
   float sh = 1. - pOcclusion;
+  // Retain the open lawn and sky bounce. Strengthen only occluded bases.
+  sh *= 1.-.23*pOcclusion*(1.-smoothstep(.09,.78,pW.y));
   #if defined(PMS_BASE_SHADE) || PMS_KIND == 1 || PMS_KIND == 20
     // Diffuse-only first bounce estimate. Ochre floor light on sheltered
     // faces and a faint green cast outside. Keep night lamps and glass intact.
@@ -1986,7 +2019,10 @@ export const FRAG_SHADE = /* glsl */`
       // Colours already weighted for daylight, night and rain in applyLook.
       reflectedLight.indirectDiffuse *= sh+mix(uVerge51,uRoom51,pShelter)*(pBounce51*(1.-pSmooth));
     #else
-    vec3 albedo51=mix(vec3(.075,.115,.065),vec3(.205,.142,.084),pShelter);
+    // Warm reflected light under roofs is strongest on faces turned away from the sun.
+    vec3 albedo51=mix(vec3(.109,.154,.095),vec3(.255,.191,.124),pShelter);
+    float indirectSun=uCanopySun.w*max(0.,-dot(pN,uCanopySun.xyz));
+    albedo51+=vec3(.137,.096,.064)*indirectSun*uFinishStrength;
     float fill51=pBounce51*(1.-.83*uLamp)*(1.-.44*uWet)*(1.-pSmooth);
     reflectedLight.indirectDiffuse *= sh+albedo51*fill51;
     #endif
@@ -2176,10 +2212,11 @@ if (uP.x < .5 && pN.y > .5) {
 export const FRAG_HAZE = /* glsl */`
 {
   float pd = distance(pW, cameraPosition);
-  float beyond=max(pd-max(196.,cameraPosition.y*1.24),0.);
-  float hz = min(1.-exp(-beyond*(.00013 + beyond*.00000030)),.96);
+  // Fade along the ground so the map directly below remains readable.
+  float beyond=max(pd-max(108.,cameraPosition.y*1.06),0.);
+  float hz = min(1.-exp(-beyond*(.00032 + beyond*.00000046)),.96);
   float mi = uMist * (1. - exp(-pd / 650.));
-  vec3 mist = uFogCol * vec3(.84,.95,1.05);
+  vec3 mist = uFogCol * vec3(.78,.92,1.06) * (1.-.25*uLamp);
   #ifdef PMS_SUN_HAZE
     if (beyond>0. && uCanopySun.w>.01) {
       float toward = smoothstep(.24,.995,dot(pW-cameraPosition,uCanopySun.xyz)/pd);
@@ -2188,6 +2225,23 @@ export const FRAG_HAZE = /* glsl */`
     }
   #endif
   outgoingLight = mix(outgoingLight, mist, max(hz, mi));
+  #ifdef PMS_ENTRANCES
+    // Mobile: a short, forward-scattering veil, masked by roofs in the
+    // existing height field. No second scene pass or shadow texture required.
+    if(uAirLight>.03 && cameraPosition.y<18. && pd>1.) {
+      vec3 ray=(pW-cameraPosition)/pd;
+      float facing=smoothstep(.48,.99,dot(ray,uCanopySun.xyz));
+      if(facing>0.){
+        float reach=min(pd,32.);
+        vec3 point=cameraPosition+ray*(reach*.56)+uCanopySun.xyz*3.;
+        vec2 uv=(point.xz-uShadeBox.xy)/uShadeBox.zw;
+        float roof=textureLod(uShade,vec2(uv.x,1.-uv.y),0.).r*25.5;
+        float openAir=smoothstep(-1.,1.2,point.y-roof);
+        float glow=facing*facing*uAirLight*openAir*reach*.0021;
+        outgoingLight+=vec3(1.,.76,.46)*glow;
+      }
+    }
+  #endif
 }
 `;
 
@@ -2315,19 +2369,32 @@ void main() {
     vec2 q = vec2(d.x, -d.z) / h;
     q = q * vec2(1., 1.3) + vec2(3.7, -1.3) + uTime * vec2(.006, .002);
     float n = (sF(q * .7) - .5) * uNoiseK + .5;
-    amt = smoothstep(uCover, uCover + .18, n) * smoothstep(.025, .16, h);
+    // V58: break up the soft outline without increasing the main octave count.
+    float detail58=sN(q*10.7+vec2(2.1,4.7))-.5;
+    #if PMS_CLOUD_LAYERS > 4
+      detail58+=.48*(sN(q*26.1+detail58)-.5);
+    #endif
+    n+=detail58*.145*smoothstep(.06,.32,h)*(1.-uEnv);
+    amt = smoothstep(uCover-.027, uCover + .195, n) * smoothstep(.025, .16, h);
     float shade = smoothstep(uCover + .07, uCover + .36, n);
     vec3 cc = mix(uCloudLit, uCloudShade, shade);
     // A graded horizon and brighter cloud tops keep distant ridges legible.
     float daylight = smoothstep(.03,.28,uSunDir.y)*(1.-uEnv);
     col *= mix(vec3(1.),vec3(.73,.89,1.05),daylight*smoothstep(.012,.16,h));
-    cc *= 1.+daylight*(.185-.29*shade);
+    cc *= 1.+daylight*(.24-.46*shade);
+    float slope58=.0;
+    #if PMS_CLOUD_LAYERS > 4
+      slope58=clamp((sN(q*.7)-sN(q*.7+vec2(uSunDir.x,-uSunDir.z)*.14))*1.6,-.22,.22);
+    #endif
+    cc*=1.+(detail58*.145+daylight*slope58)*(1.-uEnv);
+    col*=mix(vec3(1.),vec3(.82,.93,1.04),daylight*smoothstep(.08,.75,h));
     cc*=mix(vec3(1.),vec3(.936,.974,1.03),shade*daylight);
     // Warm cloud edges facing the low sun, cooler dense cores. Only the
     // visible sky gets the highlight, so shadow colours remain balanced.
     float rim=4.*amt*(1.-amt);
     float lowSun=1.-smoothstep(.06,.47,uSunDir.y);
     float sunward=max(cs,0.);
+    cc+=uSunCol*vec3(1.,.66,.37)*rim*lowSun*sunward*.39*(1.-uEnv);
     cc+=uSunCol*(.58+.8*rim+.55*lowSun)*pow(sunward,9.)*(1.-shade)*(1.-uEnv);
     col+=uSunCol*vec3(1.,.70,.38)*lowSun*pow(sunward,3.)*(1.-smoothstep(.02,.34,h))*.48*(1.-uEnv);
     col = mix(col, cc, amt);
@@ -2440,5 +2507,65 @@ void main() {
   gl_FragColor = vec4(uCol * 2.5, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+}
+`;
+
+// Shape the AgX display-linear result before three.js applies the output transfer function.
+export const DISPLAY_GRADE = /* glsl */`
+vec3 CustomToneMapping(vec3 radiance) {
+  vec3 c = PmsAgX(radiance);
+  float l = dot(c,vec3(.2126,.7152,.0722));
+  // Keep black and paper white neutral. Cool the toe and warm the upper midtones.
+  vec3 tint = mix(vec3(-.058,.005,.074), vec3(.094,.024,-.064),smoothstep(.08,.59,l));
+  float mid = l * (1. - l);
+  c += (c-l)*(.115-.08*smoothstep(.60,1.,l)) + mid*(tint+.26*(l-.43));
+  return clamp(c,0.,1.);
+}
+`;
+
+// Nine bilinear PCF samples for the desktop walk. The two rings use
+// different radii and the shadow projection is stable as the camera turns.
+export const SOFT_SHADOW = /* glsl */`
+if (shadowMapSize.x >= 2048. && cameraPosition.y < 18. && shadowRadius < 3.) {
+  vec2 p = radius*.50;
+  vec2 q = radius*.94;
+  vec3 uvz = shadowCoord.xyz;
+  shadow = texture(shadowMap,uvz)*.20;
+  shadow += .12 * (
+      texture(shadowMap,uvz+vec3( p.x, p.y,0.)) + texture(shadowMap,uvz+vec3(-p.x, p.y,0.))
+    + texture(shadowMap,uvz+vec3( p.x,-p.y,0.)) + texture(shadowMap,uvz+vec3(-p.x,-p.y,0.)));
+  shadow += .08 * (
+      texture(shadowMap,uvz+vec3( q.x,0.,0.)) + texture(shadowMap,uvz+vec3(-q.x,0.,0.))
+    + texture(shadowMap,uvz+vec3(0., q.y,0.)) + texture(shadowMap,uvz+vec3(0.,-q.y,0.)));
+} else
+`;
+
+// Integrate sun visibility along the view ray up to the nearest solid surface.
+// The directional shadow projection is affine. One matrix product per pixel
+// suffices, with no dependence on previous frames or framebuffer readback.
+export const AIR_SCATTER = /* glsl */`
+uniform highp sampler2DShadow sunDepth;
+uniform mat3 rayMatrix;
+uniform vec3 sunOrigin,lightAxis;
+uniform vec4 invProjection;
+vec3 sunShafts(vec2 uv,float z) {
+  vec3 viewRay=vec3((uv*2.-1.+invProjection.zw)*invProjection.xy,-1.);
+  float slope=length(viewRay);
+  vec3 dir=viewRay/slope;
+  float cosine=dot(dir,lightAxis);
+  float reach=min(32.,z*slope);
+  if(cosine<.24 || reach<.15)return vec3(0.);
+  vec3 span=rayMatrix*dir*reach;
+  float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float sunlit=0.;
+  for(int i=0;i<16;i++){
+    float t=(float(i)+jitter)/16.;
+    vec3 p=sunOrigin+t*span;
+    vec2 edge=abs(p.xy-.5);
+    float weight=1.-smoothstep(.45,.5,max(edge.x,edge.y));
+    sunlit+=texture(sunDepth,p)*weight*(1.-.55*t);
+  }
+  float phase=smoothstep(.24,.98,cosine);
+  return vec3(1.,.785,.49)*air*(.038+.17*phase*phase)*phase*sunlit*reach/(16.*32.);
 }
 `;

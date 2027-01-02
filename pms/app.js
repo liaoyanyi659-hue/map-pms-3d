@@ -174,6 +174,8 @@ const SHARED = {
   uGrain:{value:IS_MOBILE?noiseLattice():null},
   uBankMap: {value:atlas}, uShore:{value:null},
   uCanopySun: { value: new THREE.Vector4(0,1,0,0) },
+  uFinishStrength: { value: 0 },
+  uAirLight: { value: 0 },
   uWind: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uWindows: { value: 0 }, uLamp: { value: 0 }, uMist: { value: 0 },
   uHazeStart: { value: 600 }, uHazeScale: { value: 14000 }, uFogCol: { value: new THREE.Color(0.5, 0.62, 0.78) },
   // v12 lawn mask (data/lawn_mask.webp, loaded with scene.json); black = plain lawn until then
@@ -518,6 +520,7 @@ function loadProgress(text) {
   if (retry.hidden) $('#loadText').textContent = text;
 }
 function fail(msg) {
+  if ($('#photoViewer').open) $('#photoViewer').close();
   $('#bootPlan').hidden=true;
   loading.classList.remove('done');
   loading.inert = false;
@@ -572,7 +575,7 @@ renderer.toneMapping = THREE.AgXToneMapping;
     const agx = chunk.slice(i, j).replace('vec3 AgXToneMapping', 'vec3 PmsAgX')
       .replace(step, 'color = clamp( ( color - 0.606 ) * 1.2 + 0.606, 0.0, 1.0 );\n\t' + step);
     THREE.ShaderChunk.tonemapping_pars_fragment = chunk.replace(stub, '') + '\n' + agx
-      + '\nvec3 CustomToneMapping( vec3 color ) { return PmsAgX( color ); }\n';
+      + SH.DISPLAY_GRADE;
     renderer.toneMapping = THREE.CustomToneMapping;
   }
 }
@@ -596,7 +599,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 { // three.js turns the five samples of a soft shadow edge by a random angle per pixel, which shows as a net of dots; on clear days
   // the edge is narrow enough for five fixed ones (each already smooth over one texel). Haze keeps the original.
   const C = THREE.ShaderChunk, k = 'shadowmap_pars_fragment', from = C[k].indexOf('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;'), to = C[k].indexOf(') * 0.2;', from);
-  if (from > 0 && to > from) C[k] = C[k].slice(0, from) + `if ( shadowRadius < 3.0 ) {
+  const softEdges = IS_MOBILE ? '' : SH.SOFT_SHADOW;
+  if (from > 0 && to > from) C[k] = C[k].slice(0, from) + softEdges + `if ( shadowRadius < 3.0 ) {
     vec2 pd = radius * .6;
     shadow = ( texture( shadowMap, shadowCoord.xyz ) + texture( shadowMap, vec3( shadowCoord.xy + pd, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - pd, shadowCoord.z ) )
       + texture( shadowMap, vec3( shadowCoord.xy + vec2( pd.x, - pd.y ), shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy + vec2( - pd.x, pd.y ), shadowCoord.z ) ) ) * .2;
@@ -698,12 +702,11 @@ function applyLook(skipPmrem = false) {
   if (n !== lampsOn && ready) prepareShaders(true);
   lampsOn = n;
 }
-// The larger desktop maps cost too much during pans. Narrow only the high
-// preset's PCF filter and retain the weather-dependent penumbra.
+// A wider kernel at eye level, with a five-tap fallback for phones and the aerial view.
 let shadowSoftness = 1;
 function setShadowRadius(q) {
-  sun.shadow.radius = !IS_MOBILE && q.shadow === 2048
-    ? Math.max(.85, shadowSoftness * .78) : shadowSoftness;
+  const scale = IS_MOBILE ? 1.10 : q.shadow === 2048 ? .96 : 1.;
+  sun.shadow.radius = Math.min(10, shadowSoftness * scale);
 }
 let environmentKey='';
 function setLook(skipPmrem,skyOnly=false) {
@@ -726,17 +729,20 @@ function setLook(skipPmrem,skyOnly=false) {
   sun.color.setRGB(...(W.grey ? greyC(scol, W.grey, 1) : scol));
   shadowSoftness = clamp(1 + ang * W.soft * .82, 1, 10);
   setShadowRadius(Q || qNow());
+  // Low, direct sun can light the air. Suppress shafts under solid cloud or at night.
+  SHARED.uAirLight.value = clear * W.sun * (1 - THREE.MathUtils.smoothstep(sunDir.y,.34,.76))
+    * THREE.MathUtils.smoothstep(sunDir.y,.015,.095);
   const skyc = T.sky.map((c) => (W.grey ? greyC(c, W.grey) : c));
   const sunset = clamp((22 - el) / 16, 0, 1) * W.sun;
   skyc[0] = lerpArr(skyc[0], [.54, .72, .92], clear * .58);
-  skyc[1] = lerpArr(skyc[1], [.135, .36, .76], clear * .78);
+  skyc[1] = lerpArr(skyc[1], [.096, .31, .79], clear * .86);
   skyc[1] = lerpArr(skyc[1], [.19, .29, .48], sunset * .80);
   skyc[2] = lerpArr(skyc[2], [.08, .23, .53], clear * .55);
   skyU.uHor.value.setRGB(...skyc[0]); skyU.uMid.value.setRGB(...skyc[1]); skyU.uZen.value.setRGB(...skyc[2]);
   const gl = lumA(skyc[0]) * (.25 + .09 * daylight);
   skyU.uGround.value.setRGB(gl * 0.97, gl, gl * 0.86);   // v16: less green under the eaves
   // v16: sunlit lawn, kerbs and walls opposite throw warm light back: walls in the shade are peach in every photo, not grey
-  const back = lumA(skyc[0]) * (.28 + .78 * clear);
+  const back = lumA(skyc[0]) * (.28 + .91 * clear);
   envSky.material.uniforms.uGround.value.setRGB(back * 1.10, back * .96, back * .74);
   skyU.uSunCol.value.copy(sun.color).multiplyScalar(energy * W.sun / 3.6);
   skyU.uCloudLit.value.setRGB(...greyC(lit, W.grey * 0.8, 0.75));
@@ -777,8 +783,8 @@ function setLook(skipPmrem,skyOnly=false) {
   SHARED.uWet.value = W.wet;
   if(IS_MOBILE){
     const bounce=(1-.83*T.lamps)*(1-.44*W.wet);
-    SHARED.uVerge51.value.set(.075,.115,.065).multiplyScalar(bounce);
-    SHARED.uRoom51.value.set(.205,.142,.084).multiplyScalar(bounce);
+    SHARED.uVerge51.value.set(.099,.137,.089).multiplyScalar(bounce);
+    SHARED.uRoom51.value.set(.24,.171,.102).multiplyScalar(bounce);
   }
   daylightExposure = 2 ** (T.exposure + W.exposure + .075 * clear);
   renderer.toneMappingExposure=daylightExposure;
@@ -880,7 +886,7 @@ const lampFx = {
     });
     const g = new THREE.BufferGeometry().setFromPoints(heads);
     this.glow = new THREE.Points(g, new THREE.PointsMaterial({
-      size: 5, map: radialTex([[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,240,210,.8)'], [1, 'rgba(255,220,170,0)']]),
+      size: 5, map: radialTex([[0, 'rgba(255,255,255,1)'], [.10, 'rgba(255,245,221,.91)'], [.28, 'rgba(255,230,188,.46)'], [.60, 'rgba(255,220,170,.11)'], [1, 'rgba(255,220,170,0)']]),
       color: new THREE.Color(1, 0.9, 0.75), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     this.pools.renderOrder = 2; this.glow.renderOrder = 6;
@@ -1567,11 +1573,29 @@ function prepareOverviewRuns(item) {
   const {mesh} = item, g = mesh.geometry, pos = g.attributes.position, index = g.index;
   if (!index || index.count < 4500 || g.drawRange.start || g.drawRange.count !== Infinity) return;
   const runs = [], v = new THREE.Vector3();
+  const xyz = !pos.normalized && pos.itemSize === 3 && pos.array instanceof Float32Array &&
+    !pos.isInterleavedBufferAttribute && !index.normalized ? pos.array : null;
   for (let i = 0; i < index.count; i += runSize) {
     const box = new THREE.Box3(), end = Math.min(index.count, i + runSize);
-    for (let j = i; j < end; j++) box.expandByPoint(v.fromBufferAttribute(pos, index.getX(j)));
+    if (xyz) {
+      const corners = index.array;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (let j = i; j < end; j++) {
+        const k = corners[j] * 3;
+        const x = xyz[k], y = xyz[k+1], z = xyz[k+2];
+        minX = Math.min(minX,x); minY = Math.min(minY,y); minZ = Math.min(minZ,z);
+        maxX = Math.max(maxX,x); maxY = Math.max(maxY,y); maxZ = Math.max(maxZ,z);
+      }
+      box.min.set(minX,minY,minZ);
+      box.max.set(maxX,maxY,maxZ);
+    } else {
+      for (let j = i; j < end; j++) box.expandByPoint(v.fromBufferAttribute(pos, index.getX(j)));
+    }
     runs.push(box.applyMatrix4(mesh.matrixWorld).expandByScalar(2));
   }
+  item.start = 0;
+  item.count = Infinity;
   item.runs = runs;
   colourRanges.set(mesh, item);
 }
@@ -1602,8 +1626,9 @@ const colourRanges = new WeakMap();
 let canopyDirty = true;
 // Share the original geometry and materials. The sun and the main camera
 // each need a different set of instances, with their own cached order.
-function packOverview(parts, {mesh, previous}, clip, casting, parked = false, motion = false) {
-  let changed = false, n = 0;
+// Mobile canopy, shadow and parking views keep independent pending ranges.
+function packOverview(parts, {mesh, previous}, clip, casting, parked = false, motion = false, partial = motion || IS_MOBILE) {
+  let firstChanged = Infinity, lastChanged = 0, n = 0;
   for (const {im, bounds, on} of parts) {
     if(motion && !on)continue;
     if (!parked) {
@@ -1617,14 +1642,36 @@ function packOverview(parts, {mesh, previous}, clip, casting, parked = false, mo
         previous[n] = entry;
         mesh.instanceMatrix.array.set(entry.matrix, n * 16);
         mesh.instanceColor.array.set(entry.color, n * 3);
-        changed = true;
+        firstChanged = Math.min(firstChanged, n);
+        lastChanged = n + 1;
       }
       n++;
     }
   }
   mesh.count = n;
-  if (changed) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+  if (firstChanged === Infinity) return;
+  if (partial) {
+    markInstanceUpdate(mesh.instanceMatrix, firstChanged, lastChanged);
+    markInstanceUpdate(mesh.instanceColor, firstChanged, lastChanged);
+  } else {
+    mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+  }
 }
+function markInstanceUpdate(attribute, first, end) {
+  const start = first * attribute.itemSize, stop = end * attribute.itemSize;
+  // Three clears ranges after an upload. A culled view may carry an unfinished
+  // range, so retain it until the renderer consumes it.
+  const pending = attribute.updateRanges[0];
+  if (pending) {
+    const finish = Math.max(stop, pending.start + pending.count);
+    pending.start = Math.min(start, pending.start);
+    pending.count = finish - pending.start;
+  } else {
+    attribute.addUpdateRange(start, stop - start);
+  }
+  attribute.needsUpdate = true;
+}
+
 // Small opaque parts can share one sun-depth draw when they have the
 // same parent, transform and shadow side. Copy only triangle positions,
 // in local space, to keep depth and winding identical to the source.
@@ -1636,30 +1683,62 @@ function prepareDepthGroups(bounds=staticBounds) {
   for (const {mesh} of bounds) {
     const m = mesh.material, g = mesh.geometry;
     const n = (g.index || g.attributes.position).count;
-    if (n > (IS_MOBILE ? 768 : 4499) || n % 3 || !mesh.visible || !mesh.castShadow || dynamic.has(mesh) ||
+    // Keep the existing small groups intact. Extra phone groups use only
+    // rigid, opaque geometry with the same parent, transform and shadow side.
+    const extra = IS_MOBILE && n > 768;
+    if (n > (IS_MOBILE ? 15000 : 4499) || n % 3 || !mesh.visible || !mesh.castShadow || dynamic.has(mesh) ||
         !m.isMeshStandardMaterial || !m.visible || m.transparent || m.alphaTest || m.alphaHash ||
         m.displacementMap || m.clippingPlanes || m.wireframe || m.polygonOffset ||
         mesh.customDepthMaterial || mesh.morphTargetInfluences || mesh.layers.mask !== 1 ||
         g.drawRange.start || g.drawRange.count !== Infinity ||
         mesh.onBeforeShadow !== THREE.Object3D.prototype.onBeforeShadow) continue;
-    const key = mesh.parent.id + ':' + m.side + ':' + m.shadowSide + ':' + mesh.matrixWorld.elements.join();
+    if (extra && (colourRanges.has(mesh) || g.groups.length || m.userData.campusWind || m.defines?.PMS_WIND ||
+        mesh.onAfterShadow !== THREE.Object3D.prototype.onAfterShadow ||
+        /bus|palm/i.test(mesh.name+' '+mesh.parent?.name))) continue;
+    const key = (extra ? 'pan:' : '') + mesh.parent.id + ':' + m.side + ':' + m.shadowSide + ':' + mesh.matrixWorld.elements.join();
     if (!bins.has(key)) bins.set(key, []);
     bins.get(key).push(mesh);
   }
   const v = new THREE.Vector3();
-  for (const parts of bins.values()) {
-    if (parts.length < 3) continue;
-    const count = parts.reduce((n, {geometry:g}) => n + (g.index || g.attributes.position).count, 0);
-    const xyz = new Float32Array(count * 3);
-    let k = 0;
-    for (const {geometry:g} of parts) {
-      const pos = g.attributes.position, index = g.index;
-      const end = (index || pos).count;
-      for (let i = 0; i < end; i++, k += 3)
-        v.fromBufferAttribute(pos, index ? index.getX(i) : i).toArray(xyz, k);
+  // Identical hostel wings share one local-space depth geometry. Keep
+  // indices on the larger packets so a saved draw does not multiply vertices.
+  const shared = new Map();
+  let extraBytes = 2 * 1024 * 1024;
+  for (const [key, parts] of bins) {
+    const extra = key.startsWith('pan:');
+    if (parts.length < (extra ? 2 : 3)) continue;
+    const signature = extra && parts.map(o => o.geometry.id).join(',');
+    let geo = extra && shared.get(signature);
+    if (!geo) {
+      const count = parts.reduce((n, {geometry:g}) => n + (g.index || g.attributes.position).count, 0);
+      const vertices = extra ? parts.reduce((n, o) => n + o.geometry.attributes.position.count, 0) : count;
+      if (extra) {
+        const bytes = vertices * 12 + count * 2;
+        if (vertices > 65535 || bytes > extraBytes) continue;
+        extraBytes -= bytes;
+      }
+      const xyz = new Float32Array(vertices * 3);
+      const indices = extra ? new Uint16Array(count) : null;
+      let k = 0, cursor = 0;
+      for (const {geometry:g} of parts) {
+        const pos = g.attributes.position, index = g.index;
+        const end = (index || pos).count;
+        if (indices) {
+          const offset = k / 3;
+          for (let i = 0; i < pos.count; i++, k += 3) v.fromBufferAttribute(pos, i).toArray(xyz, k);
+          for (let i = 0; i < end; i++) indices[cursor++] = offset + (index ? index.getX(i) : i);
+        } else {
+          for (let i = 0; i < end; i++, k += 3)
+            v.fromBufferAttribute(pos, index ? index.getX(i) : i).toArray(xyz, k);
+        }
+      }
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
+      if (indices) {
+        geo.setIndex(new THREE.BufferAttribute(indices, 1));
+        shared.set(signature, geo);
+      }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
     if(!IS_MOBILE)geo.computeBoundingSphere();
     const merged = new THREE.Mesh(geo, parts[0].material);
     merged.layers.mask = sunOnly;
@@ -1668,11 +1747,12 @@ function prepareDepthGroups(bounds=staticBounds) {
     merged.frustumCulled = merged.visible = false;
     merged.castShadow = true;
     scene.add(merged);
-    depthGroups.push({parts, merged});
+    depthGroups.push({parts, merged, extra});
   }
 }
-function useDepthGroups() {
-  groups: for (const {parts, merged} of depthGroups) {
+function useDepthGroups(tightSun = false) {
+  groups: for (const {parts, merged, extra} of depthGroups) {
+    if (extra && !tightSun) continue;
     if(!IS_MOBILE && !sunClip.intersectsObject(merged))continue;
     // A hidden member or a group cut by the light box uses normal draws.
     for (const mesh of parts)
@@ -1909,6 +1989,48 @@ function restoreStillTests(t=stillTest){
   }
 }
 
+// Three r187 normally transforms each local bounding sphere again for
+// each camera. Only fixed campus leaves can share the world-space sphere.
+// Cache the transform, never a visibility decision or a camera plane.
+let fixedPan = false;
+function fixedInFrustum(frustum) {
+  if (fixedPan && this.geometry === this.panSource && this.boundingSphere === undefined &&
+      this.matrixWorldAutoUpdate === false && !this.matrixAutoUpdate)
+    return frustum.intersectsSphere(this.panSphere);
+  return THREE.Mesh.prototype.intersectsFrustum.call(this, frustum);
+}
+function prepareFixedSphere(mesh) {
+  if (mesh.intersectsFrustum !== THREE.Mesh.prototype.intersectsFrustum ||
+      mesh.matrixWorldAutoUpdate || mesh.matrixAutoUpdate || mesh.boundingSphere !== undefined ||
+      mesh.morphTargetInfluences || mesh.material.userData.campusWind || mesh.material.defines?.PMS_WIND ||
+      /bus|palm/i.test(mesh.name+' '+mesh.parent?.name)) return;
+  const g = mesh.geometry;
+  if (!g.boundingSphere) return;
+  mesh.panSource = g;
+  mesh.panSphere = g.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
+  mesh.intersectsFrustum = fixedInFrustum;
+}
+// These instance groups contain only frozen leaf matrices. Instance
+// colours, poses and visibility still update separately in their buffers.
+// The group itself still follows its parent. Fall back if children change.
+function updateFixedGroup(force) {
+  if (fixedPan) this.updateWorldMatrix(false, false, force);
+  else THREE.Object3D.prototype.updateMatrixWorld.call(this,force);
+}
+function releaseFixedGroup() {
+  this.removeEventListener('childadded', releaseFixedGroup);
+  this.removeEventListener('childremoved', releaseFixedGroup);
+  delete this.updateMatrixWorld;
+}
+function prepareFixedGroup(group) {
+  if (group.children.length < 12 || group.updateMatrixWorld !== THREE.Object3D.prototype.updateMatrixWorld ||
+      group.updateWorldMatrix !== THREE.Object3D.prototype.updateWorldMatrix ||
+      !group.children.every(o=>!o.matrixAutoUpdate && !o.matrixWorldAutoUpdate && !o.children.length &&
+        o.updateMatrixWorld === THREE.Object3D.prototype.updateMatrixWorld)) return;
+  group.updateMatrixWorld = updateFixedGroup;
+  group.addEventListener('childadded', releaseFixedGroup);
+  group.addEventListener('childremoved', releaseFixedGroup);
+}
 function drawPhoneOverview() {
   // visibleCarParks has already updated parkClip and parkView above 125 m.
   const still = settledOverview();
@@ -1924,6 +2046,8 @@ function drawPhoneOverview() {
     canopyDirty = false;
     canopyHidden.length = 0;
     outside.length = 0;
+    // The colour interval persists across sun refreshes until the view changes.
+    for (const item of trimmed) { item.start = 0; item.count = Infinity; }
     trimmed.length = 0;
     for (const item of staticBounds) {
       const {mesh, box, runs} = item;
@@ -1961,13 +2085,16 @@ function drawPhoneOverview() {
       // The static world boxes already include the 2 m vertex margin.
       // Long, low buildings can pass Three's sphere test far outside
       // the light box. Skip only their shadow, never their colour pass.
-      for (const {mesh, box} of staticBounds) {
-        if (mesh.visible && mesh.castShadow && !sunClip.intersectsBox(box)) {
+      const tightSun = Q.shadow === 2048 && !still;
+      for (const item of staticBounds) {
+        const {mesh, box} = item;
+        if (!mesh.visible || !mesh.castShadow) continue;
+        if (!sunClip.intersectsBox(box)) {
           skippedCasters.push(mesh);
           mesh.castShadow = false;
-        }
+        } else if (tightSun && item.runs) clipShadowRuns(item, true);
       }
-      useDepthGroups();
+      useDepthGroups(tightSun);
       for (const plane of sunClip.planes) plane.constant += 2;
       for (const {parts, caster} of canopyBatches) {
         packOverview(parts, caster, sunClip, true);
@@ -1994,9 +2121,12 @@ function drawPhoneOverview() {
     // draws at rest, where the V44c visibility cache wins over multi-draw.
     if(!still && !refresh) showBlockBatches(refresh);
     prepareStillTests(refresh,still);
+    fixedPan = !still && Q.shadow === 2048;
     renderer.render(scene, camera);
   } finally {
+    fixedPan = false;
     restoreStillTests();
+    if (refresh) restoreLightRanges();
     if (!refresh) for (const item of sparseDraws) item.mesh.geometry = item.fullGeometry;
     for (const {batch} of blockBatches) batch.visible = false;
     for (const {mesh} of trimmed) {
@@ -2208,6 +2338,7 @@ async function setupInstances(protoRoot, buf) {
     if (IS_MOBILE && name !== 'TREE_Palm' && name !== 'PROTO_bus' && name !== 'PROTO_bus_shelter') {
       group.updateMatrixWorld(true);
       for (const im of group.children) im.matrixAutoUpdate = im.matrixWorldAutoUpdate = false;
+      prepareFixedGroup(group);
     }
     const heads = S.lamp_heads || { SM_StreetLamp: S.lamp_head };   // v11: lake lamp posts glow too
     if (heads[name]) {
@@ -2367,6 +2498,33 @@ function visibleCarParks(){
 // A phone cannot take all shaders at once. They are prepared in small groups while the last picture stays on screen;
 // the set for the old setting is given back first.
 let pendingWarm=[];
+// While a phone opens in walk mode there is no idle overview pass. Queue
+// the six missing colour variants once, after the first walk draw. Keep
+// the normal pending list for fallback, including interrupted starts.
+function warmOverviewFromWalk(later) {
+  if(!IS_MOBILE || !walk?.active || plain || Q.shadow!==2048 ||
+     !(navigator.deviceMemory>=6) || lostInfo().n || !renderer.extensions.has('KHR_parallel_shader_compile'))return;
+  const sample=new Map();
+  for(const o of later) {
+    const m=o.material;
+    if(!o.isMesh || o.isInstancedMesh || !m?.isMeshStandardMaterial || !m.visible)continue;
+    const d=m.defines;
+    if(m.name==='MAT_Water')sample.set('water',o);
+    else if(d?.PMS_PARQUET && m.map)sample.set('floor',o);
+    else if(d?.PMS_DINING===2 || d?.PMS_DINING===3)sample.set(d.PMS_DINING,o);
+    else if(o.parent?.name==='V16_PI_JPH_CarPark' && m.map){
+      if(m.transparent && m.alphaTest)sample.set('sign',o);
+      else if(!m.transparent && d?.PMS_KIND===undefined)sample.set('kerb',o);
+    }
+  }
+  if(!sample.size)return;
+  requestAnimationFrame(async ()=>{
+    if(!walk?.active || preparing || plain || Q.shadow!==2048 || document.hidden || renderer.getContext().isContextLost())return;
+    try {
+      await renderer.compileAsync({traverse:f=>sample.forEach(o=>f(o)),traverseVisible(){}},camera,scene);
+    } catch(e){console.warn('Overview warmup',e)}
+  });
+}
 async function warmWhenIdle(){
   if(!pendingWarm.length || renderer.getContext().isContextLost() || plain)return;
   if(!document.hidden && !preparing && !tracking && !walk?.active && performance.now()-wakeT>1200) {
@@ -2456,7 +2614,10 @@ async function prepareShaders(fresh) {
       // programs with the opening view while the other shaders are queued.
       const poolEdge=!IS_MOBILE && camera.position.y>100 && o.parent?.name==='V16_Pool_Complex' &&
         o.material?.userData?.pmsSpec?.kind===K.GENERIC;
-      if(!poolEdge){deferred.add(o);return}
+      // A short walk from the gate reveals the double-sided wire fence.
+      // Let Three prepare both faces in the bounded mobile queue before movement.
+      const gateFence=IS_MOBILE && !plain && o.material?.name==='KAM_Chain';
+      if(!poolEdge && !gateFence){deferred.add(o);return}
     }
     for(const m of [].concat(o.material))if(!all.has(m))all.set(m,o);
   });
@@ -2600,6 +2761,7 @@ function applyQuality() {
   // Some DPR caps give two presets the same buffer size but different detail ranges.
   if (roomTest.valid) clearStillTests(roomTest);
   const q = Q = qNow();
+  SHARED.uFinishStrength.value = !IS_MOBILE && q.shadow===2048 && !plain ? 1 : .52;
   for (const [m,mode] of finishes) syncFinish(m,mode,q.shadow===2048);
   motionScale=false;
   if(state.quality!=='auto')loadSince=restUntil=0;
@@ -2978,7 +3140,7 @@ function opening(id,now=getMalaysiaTime()){
       if(group[day])return ['limited',tx(group[day])];
     }
   }
-  if(id==='cafe_koi')return ['limited',tx(open?'参考时段内':'参考时段外')];
+  if(id==='cafe_koi'||id==='cafeteria')return ['limited',tx(open?'参考时段内':'参考时段外')];
   if(!open)return ['closed-now',t('closedNow')];
   return ['open-now',t('openNow')];
 }
@@ -3058,7 +3220,7 @@ function showCard(key, placeId) {
     const head = i === 0 && p.name === name ? '' : `<h3>${ICON_ID[id] || ICON_FN[p.func] || '📍'} ${esc(tx(p.name))} <span class="ms">${esc(subName(tx(p.name), p.ms))}</span></h3>`;
     const hours = p.hours?.length ? `<table class="hours">${p.hours.map(([d, h]) => `<tr><td>${esc(tx(d))}</td><td>${esc(tx(h))}</td></tr>`).join('')}</table>` : '';
     const photos = p.photos?.length ? `<div class="photos">${p.photos.map(([fn, zh]) => [fn, tx(zh)]).map(([fn, cap]) =>
-      `<figure data-src="${esc(photoUrl(fn))}" data-cap="${esc(cap)}"><img loading="lazy" src="${esc(photoUrl(fn))}" alt="${esc(cap)}"><figcaption>${esc(cap)}</figcaption></figure>`).join('')}</div>` : '';
+      `<button type="button" class="photo-open" aria-haspopup="dialog" data-src="${esc(photoUrl(fn))}" data-cap="${esc(cap)}"><img loading="lazy" src="${esc(photoUrl(fn))}" alt=""><span class="photo-caption">${esc(cap)}</span></button>`).join('')}</div>` : '';
     const hint = id === 'jp_jpa_jmsk' && V16_WALK_ANCHORS.jp?.stairs
       ? tx('沿楼梯走上二、三楼，或点楼层按钮直达。') + ' ' : '';
     const arrival=id===ids[0]?accessNote(id):'';
@@ -3091,7 +3253,7 @@ function showCard(key, placeId) {
     BLD_Building_35:'6-behind-male-hostels.jpg',BLD_roof_041_jp_jpa_jmsk:'3-teaching-jp-jpa.jpg',
     BLD_roof_020_pusat_islam:'5-pusat-islam-lake.jpg',BLD_roof_006_sukan:'4-kompleks-sukan.jpg',
     BLD_Building_26:'v16-block34-walkway.jpg',BLD_roof_023h_hostel:'v16-block34-walkway.jpg'}[key];
-  if(extra)html+=`<div class="photos"><figure data-src="${photoFile(extra)}" data-cap="${esc(tx('现场参考照片'))}"><img src="${photoFile(extra)}" alt="${esc(tx('现场参考照片'))}"><figcaption>${esc(tx('现场参考照片 · 点击放大'))}</figcaption></figure></div>`;
+  if(extra)html+=`<div class="photos"><button type="button" class="photo-open" aria-haspopup="dialog" data-src="${photoFile(extra)}" data-cap="${esc(tx('现场参考照片'))}"><img src="${photoFile(extra)}" alt=""><span class="photo-caption">${esc(tx('现场参考照片 · 点击放大'))}</span></button></div>`;
   const dest = destFor(key, placeId || ids[0]);
   html += `<div class="row">${dest ? `<button class="primary" data-act="to">${esc(t('toHere'))}</button><button class="ghost" data-act="from">${esc(t('fromHere'))}</button>` : ''}<button class="ghost" data-act="link" title="${esc(tx('复制链接'))}" aria-label="${esc(tx('复制链接'))}">${icon('link',17)}</button><button class="ghost heart" aria-label="${esc(tx('收藏地点'))}" title="${esc(tx('收藏地点'))}">${icon('heart',17)}</button></div>`;
   if (info?.source) html += `<p class="muted small">${esc(tx('数据：{0}', tx(info.outline_redrawn && !['roof_006','roof_020'].includes(info.roof_id)?'根据标注卫星图手工重描（v13），位置为估计值':SOURCE_ZH[info.source] || info.source)))}${info.floors_source ? esc(tx('；层数：{0}', tx(info.floors_source))) : ''}</p>`;
@@ -3163,9 +3325,9 @@ function showCard(key, placeId) {
     pauseTour();showScene(sceneNumber);
   };
   body.scrollTop = 0;
-  const figs = [...body.querySelectorAll('figure')];
-  const gal = figs.map((f) => ({ src: f.dataset.src, cap: f.dataset.cap }));
-  figs.forEach((f, idx) => f.addEventListener('click', () => openPhoto(f.dataset.src, f.dataset.cap, gal, idx)));
+  const photoButtons = [...body.querySelectorAll('.photo-open')];
+  const gallery = photoButtons.map((b) => ({ src: b.dataset.src, cap: b.dataset.cap }));
+  photoButtons.forEach((b, idx) => b.addEventListener('click', () => openPhoto(b, gallery, idx)));
   body.querySelector('[data-act="to"]')?.addEventListener('click', () => startRoute(null, dest[0]));
   body.querySelector('[data-act="from"]')?.addEventListener('click', () => startRoute(dest[0], null));
   body.querySelector('[data-act="link"]')?.addEventListener('click', async () => {
@@ -3185,10 +3347,11 @@ function showPhotoAt(i) {
   $('#pvCount').hidden = !multi;
   if (multi) $('#pvCount').textContent = `${pvIdx + 1} / ${pvList.length}`;
 }
-function openPhoto(src, cap, list = null, idx = 0) {
-  pvList = list && list.length ? list : [{ src, cap }];
-  showPhotoAt(idx);
-  $('#photoViewer').hidden = false;
+function openPhoto(opener, photos, index = 0) {
+  pvList = photos;
+  showPhotoAt(index);
+  opener.focus({preventScroll:true});
+  $('#photoViewer').showModal();
 }
 
 // ---------------------------------------------------------------- sheets
@@ -3389,7 +3552,10 @@ function renderCompareSheet(){
     e.currentTarget.setAttribute('aria-expanded',String(!el.hidden));
     if(!el.hidden)compare.scrollTop=Math.max(0,el.offsetTop-compare.offsetTop-42);
   };
-  $('#compare .picture').onclick=()=>{pauseTour();openPhoto(url,title+' · '+ms)};
+  $('#compare .picture').onclick=e=>{
+    pauseTour();
+    openPhoto(e.currentTarget,[{src:url,cap:title+' · '+ms}]);
+  };
 }
 function showScene(index){
   if(walk?.active)walk.exit(false);
@@ -3505,10 +3671,13 @@ function recentSearches(show){
 function buildList(){
   const q=canon($('#search').value);
   $('#sheet-list h2').textContent=filter==='收藏'?STR[state.lang].favTitle:STR[state.lang].placesH2;
-  const filters=['全部','教学','生活','设施','宿舍','收藏'];
-  const fMap = STR[state.lang].filters;
-  $('#filters').innerHTML=filters.map(k=>`<button data-f="${k}" class="${k===filter?'on':''}">${fMap[k]||k}</button>`).join('');
-  for(const b of $$('#filters button')) b.onclick=()=>{filter=b.dataset.f;buildList()};
+  const names = STR[state.lang].filters;
+  for (const button of $$('#filters button')) {
+    const key = button.dataset.f, selected = key === filter;
+    button.textContent = names[key] || key;
+    button.classList.toggle('on', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
   const host=$('#placeList');host.replaceChildren();
   const available=directory().filter(x=>filter==='收藏'?(favorites.has(x.id||x.key)||Object.values(myStops).filter(Boolean).includes(x.id||x.key)):filter==='全部'||x.cat.includes(filter)||filter==='宿舍'&&x.fn==='hostel');
   recentSearches(!q&&filter==='全部');
@@ -3730,6 +3899,14 @@ function wireExplore(){
   $('#forgetRoutes').onclick=()=>{tripLog=[];store.set('trips20',[]);renderQuick()};
   $('#freshGuide').onclick=()=>{renderGuide();openSheet('guide')};
   $('#guideSearch').onclick=()=>showList();
+  const filters = $('#filters');
+  for (const key of ['全部','教学','生活','设施','宿舍','收藏']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.f = key;
+    button.onclick = () => { filter = key; buildList(); };
+    filters.append(button);
+  }
   $('#home').onclick=()=>homeView();
   $('#mobileHome').onclick=()=>homeView();
   $('#mobileRoute').onclick=()=>openSheet('route');
@@ -3753,7 +3930,8 @@ function wireExplore(){
   $('#fold').onclick=()=>fold(true);$('#unfold').onclick=()=>fold(false);fold(compact());
   $('#tour').onclick=()=>{
     const last=store.get('tourStop24',0);
-    if(!tourPlaying)playTour();
+    if (reduce()) pauseTour();
+    else if (!tourPlaying) playTour();
     showScene(Number.isInteger(last)&&last>=0&&last<viewpoints.length?last:0);
   };
   $('#tourSpeed').onchange=e=>{
@@ -3775,9 +3953,9 @@ function wireExplore(){
   const resume=store.get('tourStop24',null);
   if(Number.isInteger(resume)&&viewpoints[resume])$('#shots').children[resume].setAttribute('aria-current','true');
   addEventListener('keydown',e=>{
-    if(!ready || $('#shareDialog').open || $('#pinDialog').open || e.target.matches?.('input,select,textarea') || e.ctrlKey || e.altKey || e.metaKey)return;
+    if(!ready || $('#shareDialog').open || $('#pinDialog').open || $('#photoViewer').open || e.target.matches?.('input,select,textarea') || e.ctrlKey || e.altKey || e.metaKey)return;
     if(e.key==='/'){e.preventDefault();showList();$('#search').focus()}
-    if($('#sheet-scene').classList.contains('open') && $('#photoViewer').hidden){
+    if($('#sheet-scene').classList.contains('open')){
       if(e.key==='ArrowRight')$('#next').click();
       if(e.key==='ArrowLeft')$('#prev').click();
     }
@@ -3828,18 +4006,28 @@ function choosePoint(asStart){
   startRoute(from,to);
   if(!trip)flyTo(b2t(...p.xy,0),105);
 }
-function entranceSpacing(id,n){
-  if(isPin(id))return Infinity;
-  const [x,y]=R.nodes[n];
-  let best=Infinity;
-  for(const [other,,key] of R.dests){
-    if(other===id||!S.places[other]||key===destById.get(id)?.[2]&&!S.places[id])continue;
-    for(const j of R.access[key]||[]){
-      const [a,b]=R.nodes[j];
-      best=Math.min(best,Math.hypot(x-a,y-b));
+function checkArrivalAccess(id, node, accepted, me) {
+  let separation = Infinity, uncertain = false, otherSide = false;
+  if (isPin(id)) return { separation, uncertain, otherSide };
+  const [x,y] = R.nodes[node];
+  const mx = me.x-x, my = me.y-y;
+  for (const [other,,key] of R.dests) {
+    for (const j of R.access[key] || []) {
+      if (other === id && accepted.includes(j)) continue;
+      const [a,b] = R.nodes[j];
+      const dx = a-x, dy = b-y, gap = Math.hypot(dx,dy);
+      separation = Math.min(separation,gap);
+      if (gap === 0) {
+        uncertain = true;
+        continue;
+      }
+      // Compare the GPS error circle with the halfway line between access points.
+      const margin = gap/2 - (mx*dx + my*dy)/gap;
+      if (margin <= me.acc) uncertain = true;
+      if (margin < -me.acc) otherSide = true;
     }
   }
-  return best;
+  return { separation, uncertain, otherSide };
 }
 let adj = null;
 function destFor(key, placeId) { return (placeId && destById.get(placeId)) || (key && destByObj.get(key)) || null; }
@@ -3851,6 +4039,12 @@ const commonStops=[
   ['jtmk','academic'],['jph','academic'],['pusat_islam','mosque'],['sukan','sports']
 ];
 let launchStop='',earlyTrip=null,earlyFinish=null;
+function jtmkAccessChoice(from, to) {
+  if (from === 'jtmk' && to === 'jtmk_blue') return 'pickFrom';
+  if (from === 'jtmk_blue' && to === 'jtmk') return 'pickTo';
+  return null;
+}
+
 function setupEarlyTrip(source='',target='',preference='short',options){
   const host=$('#earlyTrip'),a=$('#earlyFrom'),b=$('#earlyTo'),search=$('#earlySearch');
   const stops=R.dests,shared=!!source;
@@ -3874,7 +4068,15 @@ function setupEarlyTrip(source='',target='',preference='short',options){
     const via=options?.stops.map(id=>destById.get(id))||[];
     const r=itinerary(R,adj,from[2],to[2],covered,null,via.map(d=>d[2]),options?.node??null,options?.start??null);
     if(!r){info.textContent=tx('没有找到路线。');return}
-    if(r.dist<.5){info.textContent=tx('地图上这两个地点共用同一个路线接入点，请按现场标示前往。');return}
+    if(r.dist<.5){
+      const choice = !via.length && options?.node == null && options?.start == null &&
+        jtmkAccessChoice(a.value, b.value);
+      const node = options?.node != null || options?.start != null ? r.path.at(-1) : undefined;
+      const note = !choice && accessNote(b.value,node);
+      info.textContent = choice ? endName('jtmk')+' · '+t(choice) :
+        [tx('地图上这两个地点共用同一个路线接入点，请按现场标示前往。'),note].filter(Boolean).join(' ');
+      return;
+    }
     earlyTrip=[a.value,b.value,covered?'cover':'short'];
     info.textContent=(shared?[from,...via,to].map(name).join(' → ')+' · ':'')+
       tx('约 {0} 米',Math.round(r.dist))+' · '+tx('步行约 {0}',walkDuration(r.dist))+' · '+tx('露天约 {0} 米',Math.round(r.open));
@@ -4036,13 +4238,14 @@ function renderNearby(){
     const b=document.createElement('button'),place=S.places[id];
     const glyph=commonStops.find(x=>x[0]===id)?.[1]||place.func||'pin';
     const same=dist<.5;
+    const choice = same && jtmkAccessChoice(nearFrom, id);
     const timing=opening(id);
-    const note=same?tx('共用路线接入点'):tx('步行约 {0}',walkDuration(dist));
+    const note=choice?t(choice):same?tx('共用路线接入点'):tx('步行约 {0}',walkDuration(dist));
     b.dataset.id=id;b.dataset.meters=dist.toFixed(1);
     b.innerHTML='<i>'+icon(glyph,18)+'</i><b>'+esc(id==='dobi_kamsis'?endName(id):stopLabel(id))+
-      '<small>'+esc(note)+(timing?' · <span data-hours="'+id+'">'+esc(timing[1])+'</span>':'')+'</small></b><strong>'+esc(same?tx('查看目的地'):tx('约 {0} 米',Math.max(1,Math.round(dist))))+'</strong>'+icon('next',16);
+      '<small>'+esc(note)+(timing?' · <span data-hours="'+id+'">'+esc(timing[1])+'</span>':'')+'</small></b><strong>'+esc(choice?t('resumeRouteBtn'):same?tx('查看目的地'):tx('约 {0} 米',Math.max(1,Math.round(dist))))+'</strong>'+icon('next',16);
     b.onclick=()=>{
-      if(same){select(place.obj||key,id);return}
+      if(same&&!choice){select(place.obj||key,id);return}
       if(here&&(!state.me?.fix||state.me.stale||Date.now()-state.me.time>20000)){renderNearby();return}
       useTrip([nearFrom,id,'short']);
     };
@@ -4106,8 +4309,9 @@ function renderQuick(){
     button.dataset.stop=id;
     if(quickRouting){
       const d=metres(id),same=d<.5;
+      const choice = same && jtmkAccessChoice(quickFrom, id);
       const hours=opening(id);
-      const info=same?tx('同一接入点'):Math.round(d)+' m · '+walkDuration(d);
+      const info=choice?t(choice):same?tx('同一接入点'):Math.round(d)+' m · '+walkDuration(d);
       button.lastChild.remove();
       const caption=document.createElement('b');
       if(id===nearest)button.classList.add('nearest');
@@ -4176,6 +4380,7 @@ function generalAccessNote(id){
     jkm:'路线到 JKM 楼旁，工坊入口请看现场指示。',
     jrkv:'路线到 JRKV 楼旁，具体门口和楼层待确认。',
     gate:'终点在校内路口，距校门标记约 25 米。',
+    parking_inner:'位置按卫星图估算。路线只到停车场附近，出入口和车位请以现场标示为准。',
     kamsis:'女生宿舍旁靠马路的长走道有铁丝网，通往食堂的走道没有。围网范围和雨棚接点为估算。',
     track:'路线到田径场旁，场内标记不是入口。',
     tasik:'路线到湖边步道，请按现场标示通行。'
@@ -4791,7 +4996,7 @@ function renderSteps(){
     img.src=photoUrl(fn);
     span.innerHTML='<b>'+esc(tx('查看终点照片'))+'</b>'+esc(tx(caption));
     b.append(img,span);b.insertAdjacentHTML('beforeend',icon('camera',18));
-    b.onclick=()=>openPhoto(img.src,tx(caption));
+    b.onclick=()=>openPhoto(b,[{src:img.src,cap:tx(caption)}]);
     head.append(b);
   }
   const p=document.createElement('p');
@@ -4889,11 +5094,15 @@ const routeFx = { group: new THREE.Group(), mat: null, matHidden: null, halfW: {
 routeFx.group.renderOrder = 20;
 scene.add(routeFx.group);
 
+function clearRouteHash() {
+  if (location.hash.startsWith('#r=')) history.replaceState(null,'',location.pathname+location.search);
+}
+
 function clearRoute(keepLive=false) {
   focusStep=-1;$('#stepControl').hidden=true;
   if(tracking && !keepLive) {stopLocation(false);fillRouteSelects()}
   $('#sheet-route').classList.remove('summary');
-  if (trip && location.hash.startsWith('#r=')) history.replaceState(null,'',location.pathname+location.search);
+  clearRouteHash();
   if(trip)fly=null;
   trip=null;stopRide();$('#journey').hidden=$('#routeShare').hidden=true;document.body.classList.remove('routing');
   for(const b of routeFx.beacons)b.material.dispose();wake();
@@ -4901,6 +5110,13 @@ function clearRoute(keepLive=false) {
   routeFx.beacons = [];
   syncRouteActions();
   $('#routeResult').textContent = tx('沿校园道路和有盖走廊计算最短步行路线（按 4.8 km/h）。');
+}
+
+function discardRoute(keepDestination=false) {
+  resetStops();clearRoute();resetRouteFilter();
+  $('#routeFrom').value='';
+  if(!keepDestination)$('#routeTo').value='';
+  syncRouteActions();
 }
 
 function ribbon(points, segs = []) {
@@ -5010,13 +5226,47 @@ function runRoute({live=false}={}) {
   const origin=destById.get(from)?.[2];
   const res=planJourney(origin,to,mode==='cover',fix);
   if (!res) { $('#routeResult').textContent = tx('没有找到路线。'); return; }
+  if (!gps&&!isPin(from)&&!isPin(to))history.replaceState(null,'',routeHash(from,to));
   if(res.dist<.5){
-    $('#routeResult').textContent = tx('地图上这两个地点共用同一个路线接入点，请按现场标示前往。');
+    const result = $('#routeResult');
+    const choice = order.length === 2 && !fixedStart && !fixedEnd && jtmkAccessChoice(from, to);
+    if (choice) {
+      result.textContent = endName('jtmk')+' · '+t(choice);
+      const entrances = document.createElement('div');
+      entrances.className = 'via-actions';
+      entrances.dataset.jtmkAccess = '';
+      for (const id of ['jtmk_sw', 'jtmk_ne']) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = endName(id);
+        button.onclick = () => choice === 'pickFrom' ? startRoute(id, to) : startRoute(from, id);
+        entrances.append(button);
+      }
+      result.append(entrances);
+    } else {
+      if (gps) {
+        const [x,y] = res.coords.at(-1), me = state.me;
+        const metres = Math.hypot(me.x-x, me.y-y);
+        result.textContent = metres <= Math.max(2,me.acc) ? tx('接入点在定位误差范围内') :
+          tx('距地图接入点约 {0} 米',Math.round(metres));
+      } else {
+        result.textContent = tx('地图上这两个地点共用同一个路线接入点，请按现场标示前往。');
+      }
+      const node = gps || fixedEnd || fixedStart ? res.path.at(-1) : undefined;
+      const note = accessNote(to,node);
+      if (note) {
+        const detail = document.createElement('span');
+        detail.className = 'small muted';
+        detail.textContent = note;
+        result.append(detail);
+      }
+    }
     const link=document.createElement('button');
     link.className='ghost';
+    link.dataset.zeroRoute='';
     link.textContent=tx('查看目的地');
     link.onclick=()=>isPin(to)?flyTo(b2t(...mapPins.get(to).xy,0),95):S.places[to]?select(S.places[to].obj,to):select(dTo[2],null);
-    $('#routeResult').append(link);
+    result.append(link);
     return;
   }
   const altMode = mode === 'cover' ? 'short' : 'cover';
@@ -5043,8 +5293,6 @@ function runRoute({live=false}={}) {
   beacon(pts[0], [0.02, 0.85, 0.12]);
   beacon(pts[pts.length - 1], [1.0, 0.18, 0.02]);
   for(const s of res.stops||[])beacon(pts[s.index],[1,.53,.04]);
-  if (from !== '__me'&&!isPin(from)&&!isPin(to))history.replaceState(null,'',routeHash(from,to));
-  else if(location.hash.startsWith('#r='))history.replaceState(null,'',location.pathname+location.search);
   initTrip(pts,res,altRes?{mode:altMode,...altRes}:null);
 }
 
@@ -5074,6 +5322,48 @@ function startRoute(fromId, toId,stops=[],node=null,start=null) {
 // Only an explicit tap starts a watch. Hide or end it without retaining a coordinate
 // in storage or the address. Ignore callbacks from a cancelled or background watch.
 let watchId=null,watchGeneration=0,tracking=null,meMarker=null,wantsLocation=false,staleTimer;
+const livePlanKey = 'pms3d.livePlan';
+const namedStop = id => destById.has(id) && !isPin(id);
+
+function saveLivePlan() {
+  const nav = tracking;
+  if (!namedStop(nav.to)) return false;
+  const original = namedStop(nav.from) ? nav.from : '';
+  const draft = {
+    from: nav.lastConfirmed || original, original, to: nav.to, mode,
+    stops: viaIds(), end: fixedEnd?.node ?? null, start: nav.startLock?.node ?? null
+  };
+  try { sessionStorage.setItem(livePlanKey,JSON.stringify(draft));return true; }
+  catch { return false; }
+}
+
+function restoreLivePlan() {
+  let draft;
+  try {
+    const raw = sessionStorage.getItem(livePlanKey);
+    sessionStorage.removeItem(livePlanKey);
+    // History traversal opens the entry's address. Reload can restore a live draft.
+    if (raw && !location.hash && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward')
+      draft = JSON.parse(raw);
+  } catch { return false; }
+  if (!draft || !namedStop(draft.to) || !Array.isArray(draft.stops) ||
+      draft.stops.length > 2 || !draft.stops.every(namedStop) ||
+      !['short','cover'].includes(draft.mode)) return false;
+  const { to, stops, end, start, original } = draft;
+  const key = id => destById.get(id)[2];
+  if (end != null && !R.access[key(to)]?.includes(end)) return false;
+  const order = [...stops,to];
+  if (order.some((id,i) => i > 0 && id === order[i-1])) return false;
+  const candidates = [draft.from,original].filter(id => namedStop(id) && id !== order[0]);
+  const startAt = id => id === original && R.access[key(id)]?.includes(start) ? start : null;
+  // Rebuild a preview of the remaining stops without reopening GPS.
+  const from = candidates.find(id => itinerary(R,adj,key(id),key(to),draft.mode==='cover',null,
+    stops.map(key),end,startAt(id))?.dist >= .5) || candidates[0];
+  mode = draft.mode;
+  $$('#routeMode button').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
+  startRoute(from || null,to,stops,end,from?startAt(from):null);
+  return true;
+}
 function releaseWatch(){
   ++watchGeneration;
   if(watchId!==null)navigator.geolocation.clearWatch(watchId);
@@ -5082,6 +5372,7 @@ function releaseWatch(){
 }
 function stopLocation(restore=true){
   const previous=tracking;
+  if (previous) try { sessionStorage.removeItem(livePlanKey); } catch {}
   silence();tracking=null;wantsLocation=false;releaseWatch();
   if(meMarker)meMarker.visible=false;
   state.me=null;
@@ -5091,7 +5382,7 @@ function stopLocation(restore=true){
   if(nearbyOpen()&&nearFrom==='__me'){nearFrom=nearOrigin();renderNearby()}
   if(!restore)return;
   if(previous){fixedStart=previous.startLock;setVia(previous.stops)}
-  if (trip?.gps) clearRoute();
+  if (trip?.gps || previous?.afterStopTime != null) clearRoute();
   resetRouteFilter();
   if(previous && !trip && previous.from!=='__me' && destById.has(previous.from)){
     $('#routeFrom').value=previous.from;
@@ -5121,17 +5412,18 @@ function activeDest(){return trip?.result.stops?.[0]?.id||tracking?.to}
 function finishNavigation(){
   const id=tracking.to;
   if(trip.result.stops?.length){
-    const reached=activeDest(),me=state.me;
+    const me=state.me;
     if(!me?.fix||me.stale||!tracking.manual)return;
+    const reached=trip.result.stops.shift();
     setVia(viaIds().slice(1));
+    tracking.lastConfirmed = reached.id;
+    if (saveLivePlan()) clearRouteHash();
+    // Keep the remaining stops and wait for a new fix before starting the next leg.
     Object.assign(tracking,{started:false,manual:false,showArea:false,arriveAt:null,endNode:null,
-      focusEnd:null,along:0,awayAt:null,lastAlong:null,peak:null,progress:null,said:'',status:''});
-    resetRouteFilter();
-    $('#routeFrom').value='__me';
-    runRoute({live:true});
-    if(!trip){stopLocation();return}
-    toast(tx('已确认 {0}，继续下一段',endName(reached)));
-    stepNavigation(me);
+      focusEnd:null,along:0,awayAt:null,lastAlong:null,peak:null,progress:null,said:'',
+      afterStopTime:me.time,status:'等待新的定位信号。'});
+    toast(tx('已确认 {0}，继续下一段',endName(reached.id)));
+    renderLive();wake();
     return;
   }
   stopLocation(false);clearRoute();resetRouteFilter();
@@ -5153,7 +5445,7 @@ function renderArrival(){
     img.hidden=false;el.disabled=false;
     img.onerror=()=>{img.hidden=true;el.disabled=true;el.hidden=true};
     img.src=photoUrl(fn);
-    el.onclick=()=>openPhoto(img.src,tx(caption));
+    el.onclick=()=>openPhoto(el,[{src:img.src,cap:tx(caption)}]);
   }
   el.querySelector('small').textContent=tx(caption);
   el.hidden=el.disabled;
@@ -5258,13 +5550,18 @@ function renderLive(){
   }
   $('#progressText').textContent=detail.join(' · ');
   $('#liveTrack i').style.width=(started?Math.min(100,100*along/trip.len):0)+'%';
-  $('#followMe').hidden=lock || !state.me?.near || state.me.stale;
+  const follow = $('#followMe');
+  follow.textContent = tx(tracking.retryLocation?'我的位置':'回到我的位置');
+  follow.hidden = !tracking.retryLocation && (lock || !state.me?.near || state.me.stale);
 }
 function beginNavigation(){
   if(!trip||tracking)return;
   focusStep=-1;renderStepControl();stopRide();
   $('#toast').hidden=true;
   tracking={startLock:fixedStart,stops:viaIds(),from:$('#routeFrom').value,to:$('#routeTo').value,along:0,lock:true,started:false,awayAt:null};
+  saveLivePlan();
+  // Leave only the live draft even before the first GPS reading arrives.
+  clearRouteHash();
   delete $('#sheet-route').dataset.size;
   document.body.classList.add('live');
   $('#liveHud').hidden=false;
@@ -5276,7 +5573,7 @@ function beginNavigation(){
 }
 function stepNavigation(me){
   const nav=tracking;
-  if(!nav||!trip)return;
+  if(!nav||!trip||nav.afterStopTime!=null&&me.time<=nav.afterStopTime)return;
   const {fix,x,y,acc,time}=me;
   nav.manual=nav.showArea=nav.reversing=false;
   if(!fix){
@@ -5296,8 +5593,10 @@ function stepNavigation(me){
   }
   if(nav.endNode!==endNode)nav.arriveAt=null;
   nav.endNode=endNode;
-  const spacing=distance<=12?entranceSpacing(activeDest(),endNode):Infinity;
-  const arrival=arrivalState(distance,acc,time,nav.arriveAt,spacing,!!via||nav.to==='jp_jpa_jmsk'||isPin(nav.to));
+  const access = distance <= 20 ? checkArrivalAccess(activeDest(),endNode,ends,me) : null;
+  const confirm = access?.uncertain || !!via || nav.to === 'jp_jpa_jmsk' || isPin(nav.to);
+  const arrival = access?.otherSide ? {since:null} :
+    arrivalState(distance,acc,time,nav.arriveAt,access?.separation,confirm);
   nav.arriveAt=arrival.since;
   nav.showArea=distance<=42;
   nav.accessDistance=distance;
@@ -5379,12 +5678,12 @@ function stepNavigation(me){
   }
   renderLive();
 }
-function pauseFix(){
+function pauseFix(status='等待新的定位信号。'){
   if(state.me){state.me.stale=true;state.me.fix=null}
   if(meMarker)meMarker.visible=false;
   if(tracking){
     tracking.manual=tracking.showArea=false;
-    tracking.status='等待新的定位信号。';
+    tracking.status=status;
     tracking.awayAt=tracking.arriveAt=tracking.progress=tracking.peak=null;
     tracking.reversing=false;
   }
@@ -5405,13 +5704,20 @@ function requestFix(){
   let first=true;
   function failed(err){
     if(generation!==watchGeneration)return;
-    // watchPosition continues reporting once reception returns. A temporary
-    // timeout must not discard a route the user is already following.
-    if(tracking?.started && (err.code===2 || err.code===3)){
-      pauseFix();return;
+    const message = err.code===1 ? '没有定位权限：请在浏览器设置里允许定位' : '暂时无法定位，请稍后再试';
+    if (tracking && (state.me?.near || tracking.started || tracking.afterStopTime!=null)) {
+      if (err.code === 1) {
+        releaseWatch();
+        tracking.retryLocation = true;
+        pauseFix(message);
+      } else {
+        // The same watch can deliver a new position when reception returns.
+        pauseFix();
+      }
+      return;
     }
     stopLocation();
-    toast(tx(err.code===1?'没有定位权限：请在浏览器设置里允许定位':'暂时无法定位，请稍后再试'),4700);
+    toast(tx(message),4700);
   }
   try {
     watchId=navigator.geolocation.watchPosition(p=>{
@@ -5419,7 +5725,8 @@ function requestFix(){
       const O=S.origin;
       const x=(p.coords.longitude-O.lon)*O.m_per_deg_lon, y=(p.coords.latitude-O.lat)*O.m_per_deg_lat;
       const acc=p.coords.accuracy,time=p.timestamp||Date.now();
-      if(![x,y,acc,time].every(Number.isFinite)||acc<0||Date.now()-time>20000||time<=state.me?.time)return;
+      if(![x,y,acc,time].every(Number.isFinite)||acc<0||Date.now()-time>20000||
+         time<=state.me?.time||time<=tracking?.outsideFixTime)return;
       const anchor=state.me?.anchor,dx=x-anchor?.x,dy=y-anchor?.y,len=Math.hypot(dx,dy);
       const usable=anchor&&time>anchor.time&&time-anchor.time<16000&&acc<=12&&anchor.acc<=12&&!state.me.stale;
       const moving=usable&&len>=Math.max(5,Math.max(acc,anchor.acc)*.95)&&len*1000/(time-anchor.time)<3.8;
@@ -5427,6 +5734,11 @@ function requestFix(){
       const fix=acc<=25?snapFix(R,[x,y],S.campus_ring,motion):null;
       const near=Math.abs(x)<=400 && Math.abs(y)<=720;
       if(!near){
+        if(tracking && state.me?.near){
+          // Ignore the position without restoring the original itinerary.
+          tracking.outsideFixTime=time;
+          pauseFix();return;
+        }
         stopLocation();
         toast(tx('你目前在校园范围外，请手选起点。'),4800);return;
       }
@@ -5439,8 +5751,10 @@ function requestFix(){
       },Math.max(0,20000-(Date.now()-time)));
       showPosition(me);
       if(!wasNear) fillRouteSelects();
-      if(tracking)stepNavigation(me);
-      else if(first && !nearbyOpen()) {
+      if(tracking){
+        tracking.retryLocation=false;
+        stepNavigation(me);
+      } else if(first && !nearbyOpen()) {
         focusPosition();
         if(!fix)toast(tx('定位不够准确，请稍后重试或手选起点。'),4300);
       }
@@ -5454,14 +5768,22 @@ function locate(){
   if(watchId!==null && state.me)releaseWatch();
   requestFix();
 }
-document.addEventListener('visibilitychange',()=>{
+function suspendLocation(){
   if(!wantsLocation)return;
-  if(document.hidden){
-    silence();releaseWatch();
-    pauseFix();
-  }else requestFix();
+  silence();releaseWatch();pauseFix();
+}
+function resumeLocation(){
+  if(wantsLocation && !document.hidden)requestFix();
+}
+document.addEventListener('visibilitychange',()=>document.hidden?suspendLocation():resumeLocation());
+document.addEventListener('freeze',suspendLocation);
+document.addEventListener('resume',resumeLocation);
+addEventListener('pagehide',e=>{
+  // A cached document can be revisited through browser history after opening another route.
+  if(e.persisted && tracking)discardRoute();
+  else suspendLocation();
 });
-addEventListener('pagehide',releaseWatch);
+addEventListener('pageshow',e=>{if(e.persisted)resumeLocation()});
 function showPosition({x,y,acc}){
     if (!meMarker) {
       meMarker = new THREE.Group();
@@ -5581,12 +5903,15 @@ function wireUI() {
     if (ready && !$('#toast').dataset.routePrompt) $('#toast').hidden=true;
     store.set('lang', state.lang);
     document.documentElement.lang = { zh: 'zh-CN', en: 'en', ms: 'ms' }[state.lang];
-    document.title = tx('PMS 3D 校园地图 V52（非官方）');
+    // Use the same translated labels while the shared scene data stays on schema v52.
+    const previewVersion = 'V59';
+    document.title = tx('PMS 3D 校园地图 V52（非官方）').replace('V52', previewVersion);
     fixed.forEach((f) => f()); credits();
     for(const el of $$('.sheet .grab'))el.setAttribute('aria-label',tx('调整面板高度'));
     if(tracking){silence();tracking.said='';renderLive()}
     for (const m of endMarkers) m.textContent = tx(m.dataset.zh);
-    if (!trip) $('#routeResult').textContent = tx('沿校园道路和有盖走廊计算最短步行路线（按 4.8 km/h）。');
+    const showingAccess = $('#routeResult [data-zero-route]');
+    if (!trip && !showingAccess) $('#routeResult').textContent = tx('沿校园道路和有盖走廊计算最短步行路线（按 4.8 km/h）。');
     const L = STR[state.lang];
     $('#langBtn').innerHTML = icon('globe', 16) + '<span>' + LANG_LABEL[state.lang] + '</span>';
     $('.brand strong').textContent = L.brand;
@@ -5607,7 +5932,7 @@ function wireUI() {
     if ($('#legOpen')) $('#legOpen').textContent = L.legOpen;
     $('#resumeRoute').textContent = L.resumeRouteBtn;
     $('#tour').innerHTML = '<i>' + icon('play') + '</i>' + esc(L.tourBtn);
-    $('#aboutLink').textContent = L.aboutBtn;
+    $('#aboutLink').textContent = L.aboutBtn.replace('V52', previewVersion);
     $('#btnView').textContent = state.top ? L.view3d : L.topView;
     if ($('#btnLiveTime')) $('#btnLiveTime').textContent = L.sunNow;
     $$('#timeSeg button').forEach((b) => { b.textContent = L.times[b.dataset.k] || b.textContent; });
@@ -5628,6 +5953,7 @@ function wireUI() {
     if ($('#sheet-quick').classList.contains('open')) renderQuick();
     if (state.sel || state.selPlace) showCard(state.sel, state.selPlace);
     if(trip)renderTrip();
+    else if(showingAccess)runRoute();
     if($('#sheet-steps').classList.contains('open'))renderSteps();
     renderLocation();
     $('#ride').textContent = riding ? L.pauseRide : trip && trip.f > 0 && trip.f < 1 ? L.resumeRide : L.rideBtn;
@@ -5672,42 +5998,55 @@ function wireUI() {
     else silence();
     renderLive();
   };
-  $('#endLive').onclick=()=>stopLocation();
-  $('#followMe').onclick=()=>{if(tracking){tracking.lock=true;focusPosition();renderLive()}};
+  $('#endLive').onclick=()=>{if(tracking)discardRoute(true)};
+  $('#followMe').onclick=()=>{
+    if(!tracking)return;
+    tracking.lock=true;
+    if(tracking.retryLocation)requestFix();
+    else {focusPosition();renderLive()}
+  };
   controls.addEventListener('start',()=>{if(tracking){tracking.lock=false;renderLive()}});
   $('#aboutLink').addEventListener('click', () => openSheet('about'));
   $('#search').addEventListener('input', buildList);
   $('#routeGo').addEventListener('click', runRoute);
   $('#routeClear').addEventListener('click', () => {
-    resetStops();clearRoute();if(mapPins.size){mapPins.clear();rebuildPins()}resetRouteFilter();
-    $('#routeFrom').value=$('#routeTo').value='';
-    syncRouteActions();
+    if(mapPins.size){mapPins.clear();rebuildPins()}
+    discardRoute();
     $('#sheet-route').scrollTop=0;
   });
   $('#routeSwap').addEventListener('click', () => {
     const a = $('#routeFrom'), b = $('#routeTo');
     const av = a.value, bv = b.value;
     if(av==='__me')return toast(tx('定位只能用作起点'));
-    const active=!!trip;[fixedEnd,fixedStart]=[fixedStart,fixedEnd];setVia(viaIds().reverse());resetRouteFilter();a.value=bv;b.value=av;clearRoute();if(active)runRoute();
+    const active=!!trip || !!$('#routeResult [data-zero-route]');
+    [fixedEnd,fixedStart]=[fixedStart,fixedEnd];setVia(viaIds().reverse());resetRouteFilter();a.value=bv;b.value=av;clearRoute();if(active)runRoute();
   });
-  $('#photoViewer .close').addEventListener('click', () => { $('#photoViewer').hidden = true; });
-  $('#photoViewer').addEventListener('click', (e) => { if (e.target.id === 'photoViewer') e.currentTarget.hidden = true; });
-  $('#pvPrev')?.addEventListener('click', (e) => { e.stopPropagation(); showPhotoAt(pvIdx - 1); });
-  $('#pvNext')?.addEventListener('click', (e) => { e.stopPropagation(); showPhotoAt(pvIdx + 1); });
+  const photoViewer = $('#photoViewer'), closePhoto = photoViewer.querySelector('.close');
+  closePhoto.onclick = () => photoViewer.close();
+  photoViewer.addEventListener('click', (e) => { if (e.target === photoViewer) photoViewer.close(); });
+  $('#pvPrev').onclick = () => showPhotoAt(pvIdx - 1);
+  $('#pvNext').onclick = () => showPhotoAt(pvIdx + 1);
   let pvTouchX = 0;
-  $('#photoViewer').addEventListener('touchstart', (e) => { pvTouchX = e.touches[0].clientX; }, { passive: true });
-  $('#photoViewer').addEventListener('touchend', (e) => {
+  photoViewer.addEventListener('touchstart', (e) => { pvTouchX = e.touches[0].clientX; }, { passive: true });
+  photoViewer.addEventListener('touchend', (e) => {
     const dx = e.changedTouches[0].clientX - pvTouchX;
     if (pvList.length > 1 && Math.abs(dx) > 45) showPhotoAt(pvIdx + (dx < 0 ? 1 : -1));
   }, { passive: true });
-  addEventListener('keydown', (e) => {
-    if ($('#shareDialog').open||$('#pinDialog').open)return;
-    if (!$('#photoViewer').hidden) {
-      if (e.key === 'Escape') $('#photoViewer').hidden = true;
-      else if (e.key === 'ArrowLeft' && pvList.length > 1) showPhotoAt(pvIdx - 1);
-      else if (e.key === 'ArrowRight' && pvList.length > 1) showPhotoAt(pvIdx + 1);
-      return;
+  photoViewer.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Tab') {
+      const last = pvList.length > 1 ? $('#pvNext') : closePhoto;
+      if (e.target === (e.shiftKey ? closePhoto : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : closePhoto).focus();
+      }
+    } else if (pvList.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      showPhotoAt(pvIdx + (e.key === 'ArrowLeft' ? -1 : 1));
     }
+  });
+  addEventListener('keydown', (e) => {
+    if ($('#shareDialog').open || $('#pinDialog').open || photoViewer.open) return;
     if (e.key === 'Escape') {
       if (document.body.classList.contains('sheet-open')) e.preventDefault();
       if($('#sheet-scene').classList.contains('open'))closeTour();else closeSheets();
@@ -6152,7 +6491,14 @@ function roomSpans(t){
 // Colour-only batches are separate from settled and sun draws.
 const movingCells=[];
 const lightRanges=[];
-function clipShadowRuns(item){
+function restoreLightRanges(){
+  for(const {mesh} of lightRanges){
+    mesh.onBeforeRender=THREE.Object3D.prototype.onBeforeRender;
+    mesh.geometry.setDrawRange(0,Infinity);
+  }
+  lightRanges.length=0;
+}
+function clipShadowRuns(item,keepColour=false){
   const {mesh,runs}=item;
   if(!runs || mesh.geometry.drawRange.start || mesh.geometry.drawRange.count!==Infinity)return;
   let first=0,end=runs.length;
@@ -6162,7 +6508,7 @@ function clipShadowRuns(item){
   // Three r187 submits the depth pass before invoking onBeforeRender.
   // Reset even for geometry that is culled by the colour camera.
   if(mesh.onBeforeRender!==THREE.Object3D.prototype.onBeforeRender)return;
-  item.start=0;item.count=Infinity;
+  if(!keepColour){item.start=0;item.count=Infinity;}
   mesh.onBeforeRender=trimForColour;
   mesh.geometry.setDrawRange(first*runSize,Math.max(0,Math.min(mesh.geometry.index.count,end*runSize)-first*runSize));
   lightRanges.push(item);
@@ -6174,7 +6520,7 @@ function packSunBatch(batch){
     caster.mesh.layers.mask=sunOnly;
     caster.mesh.castShadow=true;
   }
-  packOverview(batch.parts,caster,sunClip,true);
+  packOverview(batch.parts,caster,sunClip,true,false,false,true);
   caster.mesh.visible=caster.mesh.count>0;
 }
 const smallRigid=[];
@@ -6208,115 +6554,17 @@ function behindLibrary(box,eye){
 // High desktop pans only. Keep the original local positions and winding.
 // Each packet shares one transform and shadow side. Its index list changes
 // only when a run enters or leaves the directional light's frustum.
-const sunPackets=[];
-const sunPacketsEnabled=new URLSearchParams(location.search).get('sunpack')==='on';
-let sunPacketsPrepared=false;
-function prepareSunPackets(){
-  if (!sunPacketsEnabled || sunPacketsPrepared) return;
-  sunPacketsPrepared=true;
-  const dynamic=new Set(fineFacades.flatMap(item=>item.meshes));
-  const bins=new Map();
-  for(const item of staticBounds){
-    const {mesh:m,runs}=item,g=m.geometry,p=g.attributes.position,a=m.material;
-    if(!runs || !m.castShadow || dynamic.has(m) || g.groups.length || p.itemSize!==3 ||
-       !(p.array instanceof Float32Array) || p.isInterleavedBufferAttribute ||
-       m.customDepthMaterial || m.layers.mask!==1 || a.alphaTest || a.alphaHash ||
-       a.clippingPlanes || a.wireframe || a.polygonOffset ||
-       m.onBeforeShadow!==THREE.Object3D.prototype.onBeforeShadow ||
-       m.onAfterShadow!==THREE.Object3D.prototype.onAfterShadow)continue;
-    const key=a.side+':'+a.shadowSide+':'+m.matrixWorld.elements.join();
-    if(!bins.has(key))bins.set(key,[]);
-    bins.get(key).push(item);
-  }
-  let budget=12*1024*1024;
-  for(const bin of bins.values()){
-    let first=0;
-    while(first<bin.length){
-      let vertices=0,count=0,end=first;
-      while(end<bin.length){
-        const g=bin[end].mesh.geometry;
-        if(end>first && vertices+g.attributes.position.count>65535)break;
-        vertices+=g.attributes.position.count;count+=g.index.count;end++;
-      }
-      const parts=bin.slice(first,end);first=end;
-      const Type=vertices>65535?Uint32Array:Uint16Array;
-      const cost=vertices*12+2*count*Type.BYTES_PER_ELEMENT;
-      if(cost>budget || (parts.length===1 && parts[0].runs.length<80))continue;
-      budget-=cost;
-      const xyz=new Float32Array(vertices*3),index=new THREE.BufferAttribute(new Type(count),1);
-      let base=0;
-      for(const item of parts){
-        const g=item.mesh.geometry;
-        xyz.set(g.attributes.position.array,base*3);
-        const sourceIndex=g.index.array, shifted=new Type(sourceIndex.length);
-        for(let i=0;i<sourceIndex.length;i++)shifted[i]=sourceIndex[i]+base;
-        item.sunIndex=shifted;
-        item.sunMask=new Uint8Array(item.runs.length);
-        base+=g.attributes.position.count;
-      }
-      const g=new THREE.BufferGeometry(),source=parts[0].mesh;
-      g.setAttribute('position',new THREE.BufferAttribute(xyz,3));
-      g.setIndex(index.setUsage(THREE.DynamicDrawUsage));
-      const depth=new THREE.Mesh(g,source.material);
-      depth.matrixAutoUpdate=depth.matrixWorldAutoUpdate=false;
-      depth.matrixWorld.copy(source.matrixWorld);
-      depth.layers.mask=sunOnly;depth.castShadow=true;
-      depth.frustumCulled=depth.visible=false;
-      scene.add(depth);
-      sunPackets.push({parts,depth});
-    }
-  }
-}
-function selectSunPackets(){
-  for(const {parts,depth} of sunPackets){
-    if(!depth.material.visible)continue;
-    let changed=false;
-    for(const item of parts){
-      const {mesh:m,runs,sunMask}=item;
-      let on=m.visible && m.castShadow && m.material.visible && m.layers.mask===1 &&
-        m.geometry.drawRange.start===0 && m.geometry.drawRange.count===Infinity;
-      for(let parent=m.parent;on && parent;parent=parent.parent)on=parent.visible;
-      if(on){skippedCasters.push(m);m.castShadow=false;}
-      on=on && sunClip.intersectsBox(item.box);
-      for(let j=0;j<runs.length;j++){
-        const draw=on && sunClip.intersectsBox(runs[j])?1:0;
-        if(sunMask[j]!==draw){sunMask[j]=draw;changed=true;}
-      }
-    }
-    if(changed){
-      const index=depth.geometry.index,dst=index.array;
-      let n=0;
-      for(const {sunIndex,sunMask} of parts){
-        let run=0;
-        while(run<sunMask.length){
-          if(!sunMask[run]){run++;continue;}
-          const start=run++;
-          while(run<sunMask.length && sunMask[run])run++;
-          const span=sunIndex.subarray(start*runSize,Math.min(sunIndex.length,run*runSize));
-          dst.set(span,n);
-          n+=span.length;
-        }
-      }
-      depth.geometry.setDrawRange(0,n);
-      if(n){
-        index.clearUpdateRanges();index.addUpdateRange(0,n);index.needsUpdate=true;
-      }
-    }
-    depth.visible=depth.geometry.drawRange.count>0 && depth.geometry.drawRange.count!==Infinity;
-  }
-}
 // Prepare immutable indexed shadow batches once. Nearby rigid meshes can
 // share the original depth transform even when their scene parents differ.
 const aerialDepthGroups=[];
 let aerialDepthPrepared=false;
 function prepareDesktopShadowBatches(){
-  if(sunPacketsEnabled)prepareSunPackets();
-  else if(!aerialDepthPrepared){
-    aerialDepthPrepared=true;
-    prepareAerialDepthGroups();
-  }
+  if(aerialDepthPrepared)return;
+  aerialDepthPrepared=true;
+  prepareAerialDepthGroups();
 }
 function prepareAerialDepthGroups(){
+  let budget=8*1024*1024;
   const dynamic=new Set(fineFacades.flatMap(item=>item.meshes));
   const bins=new Map();
   const centre=new THREE.Vector3(), point=new THREE.Vector3();
@@ -6334,7 +6582,6 @@ function prepareAerialDepthGroups(){
     if(!bins.has(key))bins.set(key,[]);
     bins.get(key).push(item);
   }
-  let budget=8*1024*1024;
   for(const items of bins.values()){
     if(items.length<3)continue;
     const bound=new THREE.Box3();
@@ -6375,21 +6622,23 @@ function prepareAerialDepthGroups(){
     aerialDepthGroups.push({items,bound,caster});
   }
 }
+function selectAerialDepthGroup({items,bound,caster}){
+  for(const plane of sunClip.planes){
+    const n=plane.normal;
+    if(plane.constant+n.x*(n.x<0?bound.max.x:bound.min.x)+
+       n.y*(n.y<0?bound.max.y:bound.min.y)+n.z*(n.z<0?bound.max.z:bound.min.z)<0)return false;
+  }
+  for(const {mesh} of items){
+    if(!mesh.castShadow || !mesh.visible || !mesh.material.visible || mesh.layers.mask!==1)return false;
+    for(let parent=mesh.parent;parent;parent=parent.parent)if(!parent.visible)return false;
+  }
+  caster.visible=true;
+  for(const {mesh} of items){skippedCasters.push(mesh);mesh.castShadow=false;}
+  return true;
+}
 function selectAerialDepthGroups(){
-  groups: for(const {items,bound,caster} of aerialDepthGroups){
-    // Avoid a partially clipped batch. The original meshes then use their
-    // normal per-object light-frustum tests.
-    for(const plane of sunClip.planes){
-      const n=plane.normal;
-      if(plane.constant+n.x*(n.x<0?bound.max.x:bound.min.x)+
-         n.y*(n.y<0?bound.max.y:bound.min.y)+n.z*(n.z<0?bound.max.z:bound.min.z)<0)continue groups;
-    }
-    for(const {mesh} of items){
-      if(!mesh.castShadow || !mesh.visible || !mesh.material.visible || mesh.layers.mask!==1)continue groups;
-      for(let parent=mesh.parent;parent;parent=parent.parent)if(!parent.visible)continue groups;
-    }
-    caster.visible=true;
-    for(const {mesh} of items){skippedCasters.push(mesh);mesh.castShadow=false;}
+  for(const group of aerialDepthGroups){
+    selectAerialDepthGroup(group);
   }
 }
 function drawUnsettled(){
@@ -6431,10 +6680,7 @@ function drawUnsettled(){
       sun.updateMatrixWorld();sun.target.updateMatrixWorld();
       sun.shadow.updateMatrices(sun);
       sunClip.copy(sun.shadow.getFrustum());
-      if(pan){
-        if(sunPacketsEnabled)selectSunPackets();
-        else selectAerialDepthGroups();
-      }
+      if(pan)selectAerialDepthGroups();
       for(const item of staticBounds){
         const {mesh,box}=item;
         if(mesh.visible && mesh.castShadow && !sunClip.intersectsBox(box)){
@@ -6480,14 +6726,9 @@ function drawUnsettled(){
   }finally{
     if(refresh){
       if(pan){
-        for(const {depth} of sunPackets)depth.visible=false;
         for(const {caster} of aerialDepthGroups)caster.visible=false;
         for(const {caster} of movingCells)if(caster)caster.mesh.visible=false;
-        for(const {mesh} of lightRanges){
-          mesh.onBeforeRender=THREE.Object3D.prototype.onBeforeRender;
-          mesh.geometry.setDrawRange(0,Infinity);
-        }
-        lightRanges.length=0;
+        restoreLightRanges();
       }
       for(const mesh of skippedCasters)mesh.castShadow=true;
       skippedCasters.length=0;
@@ -6626,6 +6867,13 @@ function makeOptics(){
   const pass=new THREE.Scene(), ortho=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={source:{value:main.texture},zMap:{value:depth},effects:{value:half.texture},
     pixel:{value:new THREE.Vector2()}, clip:{value:new THREE.Vector2()}, focal:{value:0}, night:{value:0}, contact:{value:false}};
+  // Reproject view rays into the current sun depth map after the main scene draw.
+  const viewToSun=new THREE.Matrix4();
+  Object.assign(uniforms,{
+    sunDepth:{value:null}, sunOrigin:{value:new THREE.Vector3()},
+    rayMatrix:{value:new THREE.Matrix3()}, lightAxis:{value:new THREE.Vector3()},
+    air:{value:0}, invProjection:{value:new THREE.Vector4()}
+  });
   const material=(fragmentShader,toneMapped)=>new THREE.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,toneMapped,
     vertexShader:'varying vec2 v; void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}',
@@ -6633,20 +6881,20 @@ function makeOptics(){
       varying vec2 v;
       uniform vec2 pixel,clip;
       uniform sampler2D source,zMap,effects;
-      uniform float focal,night;
+      uniform float focal,night,air;
       uniform bool contact;
       float depthAt(vec2 q){
         float d=texture2D(zMap,q).x;
         return clip.x*clip.y/(clip.y-d*(clip.y-clip.x));
       }
     `+fragmentShader});
-  const gather=material(`
+  const gather=material(SH.AIR_SCATTER+`
     vec3 bright(vec2 q){
       vec3 c=texture2D(source,q).rgb;
       if(texture2D(zMap,q).r>=1.)return vec3(0.);
       float l=dot(c,vec3(.28,.64,.08));
       // Restrict the soft knee to bright warm or neutral emitters.
-      float warm=smoothstep(.81,.97,l)*smoothstep(-.05,.05,c.r-c.b);
+      float warm=smoothstep(.76,.96,l)*smoothstep(-.05,.05,c.r-c.b);
       float led=smoothstep(.77,.94,c.r)*(1.-smoothstep(.34,.5,c.g));
       return c*max(warm,.56*led);
     }
@@ -6659,28 +6907,29 @@ function makeOptics(){
         glow=bright(v)*.24;
         for(int i=0;i<8;i++){
           float a=float(i)*.785398;
-          glow+=bright(v+vec2(cos(a),sin(a))*pixel*2.35)*.095;
+          glow+=bright(v+vec2(cos(a),sin(a))*pixel*3.1)*.095;
         }
       }
       float shade=0.;
       if(contact){
         float z=depthAt(v);
-        if(z<14.){
+        if(z<18.){
           // Opposite samples cancel flat, tilted surfaces. Reject distant silhouettes.
-          float radius=clamp(.21*focal/z,3.,32.);
+          float radius=clamp(.32*focal/z,3.,38.);
           for(int i=0;i<6;i++){
             float a=float(i)*2.094395+floor(float(i)/3.)*.86;
-            float stepPx=radius*(i<3?.26:1.);
+            float stepPx=radius*(i<3?.16:.88);
             vec2 offset=vec2(cos(a),sin(a))*pixel*stepPx;
             float r=stepPx*z/focal;
             float p=z-depthAt(v+offset), m=z-depthAt(v-offset);
             float curvature=smoothstep(.007,.045,p+m);
             shade+=curvature*(horizon(p,r)+horizon(m,r));
           }
-          shade=min(.275,shade*.136)*(1.-smoothstep(8.,14.,z));
+          shade=min(.37,shade*.206)*(1.-smoothstep(10.,18.,z));
         }
       }
-      gl_FragColor=vec4(glow*.32,shade);
+      vec3 scattered=air>0. ? sunShafts(v,depthAt(v)) : vec3(0.);
+      gl_FragColor=vec4(glow*(.205*night)+scattered,shade);
     }`,false);
   const composite=material(`
     void main(){
@@ -6692,8 +6941,9 @@ function makeOptics(){
       for(int i=0;i<8;i++){
         float a=float(i)*.785398;
         vec2 d=vec2(cos(a),sin(a))*pixel;
-        if(night>0.) bloom+=texture2D(effects,v+d*(i%2==0?3.5:6.5)).rgb*.1;
-        if(contact && z<14.){
+        if(night>0.) bloom+=texture2D(effects,v+d*(i%2==0?4.0:8.5)).rgb*.1;
+        else if(air>0.) bloom+=texture2D(effects,v+d*2.).rgb*.1;
+        if(contact && z<18.){
           vec2 q=v+2.*d;
           float w=1.-smoothstep(.025,.15,abs(z-depthAt(q)));
           sum+=w*texture2D(effects,q).a;
@@ -6701,7 +6951,7 @@ function makeOptics(){
         }
       }
       // Only add light where there is headroom in the display buffer.
-      gl_FragColor=vec4(c*(1.-.74*sum/weight)+bloom*(.46*night)*(1.-clamp(c,0.,1.)),1.);
+      gl_FragColor=vec4(c*(1.-.93*sum/weight)+bloom*(1.-clamp(c,0.,1.)),1.);
     }`,false);
   const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),gather);
   quad.frustumCulled=false;
@@ -6736,6 +6986,17 @@ function makeOptics(){
         if(halo) halo.opacity=shine*.63;
         renderer.setRenderTarget(main);
         if(ao) drawWalkScene(); else if(testRoom) drawOpenHall(); else renderer.render(scene,camera);
+        const shadow=sun.shadow, projection=camera.projectionMatrix.elements;
+        uniforms.sunDepth.value=shadow.map?.depthTexture || null;
+        uniforms.air.value=ao && uniforms.sunDepth.value
+          ? SHARED.uAirLight.value : 0;
+        if(uniforms.air.value>0){
+          viewToSun.multiplyMatrices(shadow.matrix,camera.matrixWorld);
+          uniforms.sunOrigin.value.setFromMatrixPosition(viewToSun);
+          uniforms.rayMatrix.value.setFromMatrix4(viewToSun);
+          uniforms.lightAxis.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
+          uniforms.invProjection.value.set(1/projection[0],1/projection[5],projection[8],projection[9]);
+        }
         renderer.info.autoReset=false; // include both full-screen passes in the quality panel
         quad.material=gather; renderer.setRenderTarget(half); renderer.render(pass,ortho);
         quad.material=composite;renderer.setRenderTarget(previous);renderer.render(pass,ortho);
@@ -6908,7 +7169,7 @@ function frame(now) {
   if(routeFx.beacons.length)routeFx.beacons[0].visible=!tracking;
   for (const b of routeFx.beacons) b.scale.set(clamp(dist / 300, 1, 6), clamp(dist / 500, 1, 4), clamp(dist / 300, 1, 6));
   if (meMarker) meMarker.getObjectByName('icon').scale.setScalar(clamp(dist / 160, 1, 10));
-  if (lampFx.glow) lampFx.glow.material.size = clamp(dist * 0.006, 4, 14);
+  if (lampFx.glow) lampFx.glow.material.size = clamp(dist * 0.007, IS_MOBILE ? 5.6 : 6.5, 16);
   const active=now-wakeT<700;
   if(!active && walking && now-lastDraw<33){lastActive=false;return}
   // Reuse the fixed sun projection within the central 5% of the shadow box.
@@ -7169,7 +7430,7 @@ async function main() {
   };
   // Resolve shared addresses before choosing the first visible set and lights.
   // Keep the loading screen interactive if the visitor selects a place meanwhile.
-  openHash();
+  if(!restoreLivePlan())openHash();
   const initialHash=location.hash;
   if(fly && !walk?.active){stepFly(fly.t0+fly.dur);controls.update()}
   applyLook();
@@ -7184,6 +7445,10 @@ async function main() {
   if (renderer.getContext().isContextLost() || !retry.hidden) return;
   ready = true;
   $('#loadBar').style.width = '100%';
+  if (IS_MOBILE && !plain) {
+    for (const {mesh} of staticBounds) prepareFixedSphere(mesh);
+    campusRoot.traverse(o=>{ if (o.isGroup && !/bus|palm/i.test(o.name)) prepareFixedGroup(o); });
+  }
   if (!plain) prepareDepthGroups(IS_MOBILE ? staticBounds : smallRigid);
   if(!plain && !IS_MOBILE && Q.shadow===2048)prepareDesktopShadowBatches();
   renderer.setAnimationLoop(frame);
@@ -7197,6 +7462,12 @@ async function main() {
       earlyFinish=done;addEventListener('hashchange',done);
     });
   }
+  // Back and forward can move between entries with identical addresses.
+  addEventListener('popstate',()=>{
+    if(!location.hash.startsWith('#r=') &&
+       (tracking || trip || fixedStart || fixedEnd || viaIds().length || $('#routeResult [data-zero-route]')))
+      discardRoute();
+  });
   addEventListener('hashchange', openHash);
   if(location.hash!==initialHash)openHash();
   else if(earlyTrip&&!location.hash)useTrip(earlyTrip);
@@ -7208,6 +7479,7 @@ async function main() {
   loading.classList.add('done');
   setTimeout(() => { if (loading.classList.contains('done')) loading.remove(); }, 600);
   performance.mark('pms-3d-ready');
+  warmOverviewFromWalk(pendingWarm);
   if(usedFallback)toast(tx('部分楼宇暂用简化模型，网络恢复后可刷新。'),5500);
   if(pendingWarm.length)setTimeout(warmWhenIdle,1600);
   const lost = lostInfo();

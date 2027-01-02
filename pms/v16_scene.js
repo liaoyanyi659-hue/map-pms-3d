@@ -304,7 +304,7 @@ export function setV16Night(lampK, winK) {
     else if (kind === 'glass') m.emissiveIntensity = paneK;
     else if (kind === 'louver') m.emissiveIntensity = winK * 1.15;
     else if (kind === 'room') m.emissiveIntensity = m.userData.v16Day + (m.userData.v16Lit - m.userData.v16Day) * Math.min(1, lampK);
-    else if (kind === 'sign') m.emissiveIntensity = 0.16 + lampK * (m.userData.gatePanel ? 0.22 : 0.78);
+    else if (kind === 'sign') m.emissiveIntensity = 0.16 + lampK * (m.userData.gatePanel ? 0.14 : 0.78);
     else if (kind === 'pool') { m.opacity = lampK * 0.40; m.visible = on; }
   }
   for (const l of _nightLights) {
@@ -1909,28 +1909,207 @@ function fixCafeteria(root, M, patch, K) {
 }
 
 // main gate from Blender: one mesh for each of the map's own materials
+// V59: gate-local geometry only. Keep the imported side walls and tracks.
+// A repeatable planting layout avoids reshuffling the rest of the campus.
+function gateBed59(B, material) {
+  let seed=37591;
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  const foliage=[0x374920,0x62702b,0x87953c,0xc1b34b,0xe18b26].map(color=>material(color));
+  foliage.forEach(m=>m.side=THREE.DoubleSide);
+  const bins=foliage.map(()=>[]);
+  function plant(x,z,h,r,flowers=false){
+    for(let i=0;i<21;i++){
+      const a=i*2.39996+rand()*.42, out=i/21;
+      const dx=Math.cos(a),dz=Math.sin(a);
+      const w=(.023+.042*rand())*Math.min(1,h*1.6);
+      const height=h*(.84+.32*rand())*(1-.53*out);
+      const reach=r*(.21+out*.85), curl=.35+rand()*.43;
+      const point=(t,edge)=>{const f=t*(.48+.52*t),l=reach*(.22+.78*f);
+        return [x+dx*l-dz*w*edge,.244+height*t*(1+curl*(1-t))-.018*Math.abs(edge),z+dz*l+dx*w*edge]};
+      const k=flowers?Math.floor(rand()*3):1+Math.floor(rand()*2);
+      for(const sign of [-1,1]){
+        const buf=bins[!flowers&&sign===1&&i%3===0?3:k];
+        for(let j=0;j<4;j++){
+          const t=j*.25,u=t+.25;
+          const left=point(t,sign*(j===0?.18:Math.sin(Math.PI*t)));
+          const right=point(u,sign*(j===3?0:Math.sin(Math.PI*u)));
+          buf.push(...point(t,0),...left,...right);
+          if(j<3)buf.push(...point(t,0),...right,...point(u,0));
+        }
+      }
+    }
+    if(flowers)for(let j=-1;j<=1;j++){
+      const tip=[x+.08*j,.24+h*(.8+.16*rand()),z+.17*j];
+      B.rod(foliage[0],[x,.24,z],tip,.008,4);
+      for(let i=0;i<3;i++)bins[4].push(...tip,tip[0]-.022,tip[1]+.06,tip[2]+.03,tip[0]-.07,tip[1]+.12+i*.03,tip[2]+(i-1)*.13);
+    }
+  }
+  for(const side of [-1,1]){
+    for(let i=0;i<5;i++)plant(-5.64-rand()*.52,1.52+side*(2.13+i*.29),.76+.55*rand(),.43,true);
+    for(let i=0;i<5;i++)plant(-6.54-rand()*.29,1.52+side*(1.1+i*.47),.16+.2*rand(),.24);
+  }
+  plant(-6.17,1.45,.45,.36);plant(-6.34,1.16,.27,.24);plant(-6.4,1.76,.31,.23);
+  bins.forEach((buf,i)=>{
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(buf,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(buf.length/3*2),2));
+    geo.computeVertexNormals();B.put(foliage[i],geo);
+  });
+}
+
+function stone59(B,shape,geo,patch,K){
+  const map=makeCanvasTex(1536,400,(c,w,h)=>{
+    let seed=59;const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    c.fillStyle='#494943';c.fillRect(0,0,w,h);
+    for(let i=0;i<13;i++)for(let j=0;j<6;j++){
+      const x=i*120-12,y=j*76-52;
+      const g=c.createLinearGradient(x,y,x+25,y+76),v=27+Math.floor(r()*7);
+      g.addColorStop(0,`rgb(${v+6},${v+6},${v+5})`);
+      g.addColorStop(1,`rgb(${v},${v+1},${v+1})`);
+      c.fillStyle=g;c.fillRect(x,y,118.4,74.5);
+    }
+    for(let i=0;i<48000;i++){
+      c.fillStyle=i%4?'rgba(170,165,152,.10)':'rgba(0,0,0,.21)';
+      c.fillRect(w*r(),h*r(),.4+r(),.8);
+    }
+  });
+  const stone=new THREE.MeshStandardMaterial({map,roughness:.32,metalness:.09});
+  patch(stone,{kind:K.GENERIC});
+  const p=geo.attributes.position,uv=geo.attributes.uv;
+  for(let i=0;i<p.count;i++)uv.setXY(i,(p.getZ(i)+3.92)/7.84,p.getY(i)/2.04);
+  const trim=new THREE.MeshStandardMaterial({color:0xb28755,metalness:.46,roughness:.45});
+  patch(trim,{kind:K.GENERIC});
+  const path=shape.getPoints(18).filter(v=>v.y>1);
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],dy=b.y-a.y,dz=b.x-a.x;
+    const angle=Math.atan2(dy,-dz);
+    B.box(trim,.39,.043,Math.hypot(dy,dz)+.007,-5,.186+(a.y+b.y)/2,1.7+(a.x+b.x)/2,angle);
+  }
+  return stone;
+}
+
+function flag59(group,mat,kind,h,z){
+  const geo=new THREE.PlaneGeometry(1.16,.7,20,7),p=geo.attributes.position;
+  for(let j=0;j<p.count;j++){
+    const u=geo.attributes.uv.getX(j),v=geo.attributes.uv.getY(j);
+    const wave=6.8*u+kind*.82+.62*v;
+    p.setXYZ(j,-4.15+u*(.118*Math.sin(wave)+.046*Math.sin(wave*2.4)),
+      h-.09-.70*(1-v)-.23*u*u+.034*u*Math.cos(wave*1.7),z+.026+1.04*u-.034*u*(1-v));
+  }
+  geo.computeVertexNormals();
+  const cloth=new THREE.Mesh(geo,mat);
+  cloth.receiveShadow=true;group.add(cloth);
+}
+// Front bay with splayed ends, inset glazing, transoms and projecting sills.
+// Depths are estimates within the existing porch.
+function gateHouse59(B,M,std,frame){
+  const glass=std({roughness:.22,metalness:.18,map:makeCanvasTex(384,192,(c,w,h)=>{
+    const sky=c.createLinearGradient(0,0,0,h);
+    sky.addColorStop(0,'#182329');sky.addColorStop(.49,'#415452');sky.addColorStop(.55,'#293b36');sky.addColorStop(1,'#182727');
+    c.fillStyle=sky;c.fillRect(0,0,w,h);
+    for(let i=0;i<60;i++){
+      c.fillStyle='rgba(12,22,20,.30)';c.beginPath();
+      c.arc(i*7,114+Math.sin(i*2.54)*9,12+6*Math.sin(i*.65),0,Math.PI*2);c.fill();
+    }
+    c.fillStyle='rgba(224,244,246,.07)';c.beginPath();c.moveTo(180,0);c.lineTo(257,0);c.lineTo(128,h);c.lineTo(54,h);c.fill();
+  })});
+  const seal=M.steelDark;
+  const nodes=[[-.31,-2.61],[-.69,-1.81],[-.69,1.81],[-.31,2.61]];
+  for(let j=0;j<3;j++){
+    const [x,z]=nodes[j],[X,Z]=nodes[j+1],w=Math.hypot(X-x,Z-z);
+    const angle=Math.atan2(X-x,Z-z),mx=(x+X)/2,mz=(z+Z)/2;
+    function part(mat,d,h,a,y,b,width){
+      B.box(mat,d,h,width,mx+Math.cos(angle)*a+Math.sin(angle)*b,y,mz-Math.sin(angle)*a+Math.cos(angle)*b,0,angle);
+    }
+    part(M.creamWall,.115,1.02,0,1.07,0,w);
+    part(M.creamWall,.14,.36,0,3.57,0,w);
+    part(glass,.03,1.84,0,2.47,0,w);
+    for(const y of [1.58,2.97,3.37]){
+      part(seal,.058,.096,-.033,y,0,w);
+      part(frame,.08,.054,-.05,y,0,w);
+    }
+    const num=j===1?5:1;
+    for(let i=0;i<=num;i++){
+      const offset=(i/num-.5)*w;
+      part(seal,.065,1.85,-.03,2.47,offset,.085);
+      part(frame,.082,1.85,-.05,2.47,offset,.045);
+    }
+    part(M.concreteLight,.31,.077,-.047,1.505,0,w+.03);
+  }
+  for(const z of [-2.6,2.6])B.box(M.creamWall,.28,3.12,.15,-.32,2.1,z);
+  // Rolled red front gutter, bands, dark drip edge, brackets and soffit seams.
+  const rim=std({color:0x994338,roughness:.55}), shadow=M.steelDark;
+  B.rod(rim,[-4.91,3.414,-5.41],[-4.91,3.414,5.41],.115,12);
+  B.box(shadow,.08,.035,10.76,-4.85,3.31,0);
+  for(let i=-15;i<=15;i++){
+    const z=i*.348;
+    B.rod(M.redFascia,[-4.91,3.414,z-.01],[-4.91,3.414,z+.01],.122,10);
+  }
+  for(const sign of [-1,1]){
+    const z=sign*5.4;
+    B.rod(rim,[-4.91,3.414,z],[8.1,3.414,z],.115,10);
+    B.box(M.tanTrim,.085,.073,8.14,1.6+sign*5.12,4.425,0);
+    B.box(M.tanTrim,10.2,.073,.085,1.6,4.425,sign*4.02);
+    B.bar(shadow,[-3.2,2.96,sign*3.75],[-4.24,3.59,sign*3.75],.057);
+    B.box(frame,.24,.16,.24,-3.2,3.61,sign*3.75);
+    B.box(frame,3.01,.09,.10,-1.93,3.65,sign*2.18);
+    B.box(M.lampTube,1.45,.037,.085,-1.94,3.588,sign*2.18);
+  }
+  for(let i=-5;i<=5;i++){
+    const z=i*.73;
+    B.bar(M.tanTrim,[-4.83,3.375,z],[-3.51,3.989,z],.021);
+    B.box(M.tanTrim,3.06,.024,.018,-1.98,3.744,z);
+  }
+}
+
 function placeGate(g, model, M, patch, K) {
   model.removeFromParent();
   const leaf = (color, roughness = 0.88) => { const m = new THREE.MeshStandardMaterial({ color, roughness }); patch(m, { kind: K.GENERIC }); return m; };
   const plate = new THREE.MeshStandardMaterial({ color: 0x8d9296, roughness: 0.7 }); patch(plate, { kind: K.GENERIC });
   const mats = { White: leaf(0xe9e8e2, 0.6), Cream: M.creamWall, Salmon: M.terracottaWall, Plate: plate, Iron: M.steelPost, Dark: M.steelDark, Leaf: leaf(0x47702a), LeafB: leaf(0x8a9c40),
-    Pale: leaf(0xecdccd), Pink: leaf(0xd3a08a), Ochre: leaf(0xc8823a, 0.6), Red: leaf(0xb0472a), Lime: leaf(0xb9c43c), LeafP: leaf(0x6f942f), LeafY: leaf(0xc0a23a), Trunk: leaf(0xc2bfb2, 0.9), RoofA: leaf(0xb26a62, 0.7), RoofB: leaf(0xd9b5ab, 0.7) };
+    Pale: leaf(0xecdccd), Pink: leaf(0xd3a08a), Ochre: plate, Red: leaf(0xb0472a), Lime: leaf(0xb9c43c), LeafP: leaf(0x6f942f), LeafY: leaf(0xc0a23a), Trunk: leaf(0xc2bfb2, 0.9), RoofA: leaf(0xb26a62, 0.7), RoofB: leaf(0xd9b5ab, 0.7) };
   model.updateMatrixWorld(true);
   const B = makeBatch();
   model.traverse((o) => {
     if (!o.isMesh) return;
     const src = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld), geo = new THREE.BufferGeometry(), p = src.attributes.position, n = p.count;
-    // Photos 34/35. Keep the planted bed at grade. LeafB also contains
-    // distant crowns, so restrict the scale to the strip facing the sign.
+    // Remove only the original clipped hedge. LeafB also contains tall
+    // trees on the far island. Keep those triangles in their original order.
     if (/^GATE_(Red|Leaf|LeafB|Lime)$/.test(o.material.name)) {
-      const normal = src.attributes.normal;
-      for (let i = 0; i < n; i++) {
-        if (p.getX(i) < -7.15 || p.getX(i) > -5.2) continue;
-        const scale = .53 + .47 * THREE.MathUtils.smoothstep(Math.abs(p.getZ(i) - 1.42), 1.95, 3.45);
-        p.setY(i, .14 + (p.getY(i) - .14) * scale);
-        const x = normal.getX(i), y = normal.getY(i) / scale, z = normal.getZ(i);
-        const len = Math.hypot(x, y, z) || 1;
-        normal.setXYZ(i, x / len, y / len, z / len);
+      const keep=[];
+      for(let i=0;i<n;i+=3){
+        if(p.getX(i)<-7.15 || p.getX(i)>-5.2)keep.push(i,i+1,i+2);
+      }
+      if(!keep.length)return;
+      src.setIndex(keep);
+      const far=src.toNonIndexed();
+      far.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(keep.length*2),2));
+      const fp=far.attributes.position;
+      for(let i=0;i<fp.count;i++)far.attributes.uv.setXY(i,(fp.getX(i)+fp.getZ(i))*.25,fp.getY(i)*.25);
+      B.put(mats[o.material.name.slice(5)],far);
+      return;
+    }
+    // The two pedestrian leaves sit between the narrow pairs of piers.
+    if(o.material.name==='GATE_Ochre'){
+      for(const side of [-1,1]){
+        let lo=Infinity,hi=-Infinity;
+        for(let i=0;i<n;i++){
+          const z=p.getZ(i);
+          if(side*(z-1.7)>3.89 && side*(z-1.7)<7.5){
+            lo=Math.min(lo,z);hi=Math.max(hi,z);
+          }
+        }
+        if(hi-lo<.5)continue;
+        const mid=(lo+hi)/2;
+        for(const z of [lo,mid-.035,mid+.035,hi])B.box(plate,.076,1.59,.049,-5.04,.97,z);
+        for(const y of [.31,1.56])B.box(plate,.065,.041,hi-lo,-5.038,y,mid);
+        for(const z of [lo,hi])for(const y of [.48,1.36])B.rod(M.steelDark,[-5.08,y-.087,z],[-5.08,y+.087,z],.033,8);
+        B.box(M.steelDark,.045,.14,.19,-5.095,.99,mid);
+        B.rod(plate,[-5.126,1.01,mid-.06],[-5.126,1.01,mid+.1],.018,6);
+        for(const z of [lo+.08,hi-.08]){
+          B.bar(plate,[-5.045,.35,z],[-5.045,1.54,mid],.032);
+          B.bar(plate,[-5.045,1.54,z],[-5.045,.35,mid],.032);
+        }
       }
     }
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
@@ -1941,6 +2120,7 @@ function placeGate(g, model, M, patch, K) {
     for (const [k, a, s] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, s));
     B.put(mats[o.material.name.replace('GATE_', '')] || M.whiteWall, geo);
   });
+  gateBed59(B,leaf);
   B.flush(g);
 }
 
@@ -2010,24 +2190,60 @@ function gateForecourt(root, g, M, patch, K) {
   B.flush(g, '', [brick, white]);
 }
 
-// name wall between the side gates (photos of December 2026): dark stone with a flat arch in the middle, on it a pale panel with a dome of rays and red
-// letters. The second line of the panel is hidden behind the hedge in both photos: "MUADZAM SHAH" there is an estimate.
+// Gate panel derived from the supplied front photograph. Existing wall and planting retained.
 function gateSign(g, M, patch, K) {
   const Z = 1.7, w = 3.9, wing = 1.62, crest = 1.98, c0 = -0.23, s = new THREE.Shape();
   s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w, wing); s.lineTo(c0 + 2.8, wing); s.bezierCurveTo(c0 + 1.8, crest - 0.08, c0 + 0.9, crest, c0, crest); s.bezierCurveTo(c0 - 0.9, crest, c0 - 1.8, crest - 0.08, c0 - 2.8, wing); s.lineTo(-w, wing); s.closePath();
   const geo = new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 }).translate(0, 0, -0.15).rotateY(-Math.PI / 2);
-  const stone = new THREE.Mesh(geo, M.blackGranite); stone.position.set(-5.0, 0.15, Z); stone.castShadow = stone.receiveShadow = true; g.add(stone);
+  const edging=makeBatch();
+  const stone = new THREE.Mesh(geo, stone59(edging,s,geo,patch,K));
+  edging.flush(g); stone.position.set(-5.0, 0.15, Z); stone.castShadow = stone.receiveShadow = true; g.add(stone);
   const tex = makeCanvasTex(1024, 348, (c, W, H) => {
     c.clearRect(0, 0, W, H);
-    const top = 66, cx = W * 0.47, cy = 176, bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#c4c0b8'); bg.addColorStop(1, '#b3afa7');
-    c.fillStyle = bg; c.fillRect(0, top, W, H - top);
-    const dome = (r, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(cx, cy, r * 1.55, r, 0, Math.PI, 0); c.closePath(); c.fill(); };
-    dome(168, '#a5a39d'); dome(154, '#d6d3cb'); dome(128, '#97968f'); dome(118, '#cfccc4'); dome(80, '#a5a39d'); dome(70, '#d6d3cb');
-    c.strokeStyle = '#97968f'; c.lineWidth = 5; for (let i = 1; i < 14; i++) { const a = Math.PI + (i / 14) * Math.PI; c.beginPath(); c.moveTo(cx + Math.cos(a) * 74 * 1.55, cy + Math.sin(a) * 74); c.lineTo(cx + Math.cos(a) * 118 * 1.55, cy + Math.sin(a) * 118); c.stroke(); }
-    c.fillStyle = bg; c.fillRect(0, 168, W, H - 168);
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    c.font = '800 122px "Arial Black", system-ui, sans-serif'; c.fillStyle = '#7d2422'; c.fillText('POLITEKNIK', W / 2 + 3, 229, 930); c.fillStyle = '#b8292b'; c.fillText('POLITEKNIK', W / 2, 225, 930);
-    c.font = '800 57px system-ui, sans-serif'; c.fillStyle = '#363432'; c.fillText('MUADZAM SHAH', W / 2, 311, 710);
+    // Owner's front view. Artwork is fitted to the existing 3.4 m panel.
+    const metal=c.createLinearGradient(0,0,W,H);
+    for(const [t,v] of [[0,'#999c99'],[.34,'#c0c3be'],[.70,'#acb0ab'],[1,'#949994']])metal.addColorStop(t,v);
+    c.beginPath();c.moveTo(0,64);c.lineTo(290,64);
+    c.bezierCurveTo(382,-20,604,-16,711,64);
+    c.lineTo(W,64);c.lineTo(W,H);c.lineTo(0,H);c.closePath();
+    c.fillStyle=metal;c.fill();c.clip();
+    c.lineWidth=1;
+    for(let y=0;y<H;y+=2){
+      c.strokeStyle='rgba(255,255,255,'+(.04+.025*Math.sin(y*3.25))+')';
+      c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();
+    }
+    c.shadowColor='rgba(26,17,15,.53)';c.shadowOffsetX=2;c.shadowOffsetY=4;c.shadowBlur=3;
+    c.fillStyle='#21252a';
+    c.fill(new Path2D('M345 62 C429 1 615 4 677 126 C615 53 471 22 345 62 Z'));
+    c.fill(new Path2D('M288 124 C402 47 696 60 742 124 C609 82 418 83 288 124 Z'));
+    // Wide geometric letterforms, with the open P and split E of the sign.
+    const letters={
+      P:'M0 0H80Q100 0 100 17V29Q100 44 81 44H20V68H0V30H76Q83 30 83 22Q83 14 76 14H0Z',
+      O:'M20 0H80Q100 0 100 19V49Q100 68 80 68H20Q0 68 0 49V19Q0 0 20 0Z M24 14Q18 14 18 21V47Q18 54 24 54H76Q82 54 82 47V21Q82 14 76 14Z',
+      L:'M0 0H19V46Q19 54 28 54H86V68H20Q0 68 0 49Z',
+      I:'M0 0H19V13H0Z M0 20H19V68H0Z',
+      T:'M0 0H100V14H59V68H41V14H0Z',
+      E:'M0 0H98V14H0Z M0 27H96V41H19V47Q19 54 27 54H98V68H20Q0 68 0 49Z',
+      K:'M0 0H19V27H43L76 0H101L60 33L104 68H77L43 41H19V68H0Z',
+      N:'M0 68V0H21L82 46V0H100V68H79L18 22V68Z'
+    };
+    const ink=c.createLinearGradient(0,134,0,260);
+    ink.addColorStop(0,'#c32235');ink.addColorStop(1,'#971124');
+    c.fillStyle=ink;
+    c.save();c.translate(39,135);c.scale(946/920,1);
+    for(const ch of 'POLITEKNIK'){
+      c.fill(new Path2D(letters[ch]),'evenodd');
+      c.translate(({I:19,K:104,L:86,E:98}[ch]||100)+10,0);
+    }
+    c.restore();
+    c.fillRect(41,225,255,10);c.fillRect(728,225,255,10);
+    function line(str,font,width,y){
+      c.save();c.font=font;c.textAlign='center';c.translate(W/2,y);
+      c.scale(width/c.measureText(str).width,1);c.fillText(str,0,0);c.restore();
+    }
+    line('MALAYSIA','900 53px Arial, sans-serif',391,251);
+    c.fillStyle='#202027';
+    line('MUADZAM SHAH','bold 49px Georgia, serif',407,304);
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, roughness: 0.5, emissive: new THREE.Color(0xffecc6), emissiveMap: tex, emissiveIntensity: 0.16 });
   m.userData.v16Night = 'sign'; m.userData.gatePanel = true; patch(m, { kind: K.GENERIC });
@@ -2166,7 +2382,8 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     B.plane(mA, bl, h, cx, y0 + h / 2, bz, 0);
     B.plane(mB, bl, h, cx, y0 + h / 2, -bz, Math.PI);
     B.plane(mB, bz * 2, h, bx1, y0 + h / 2, 0, Math.PI / 2, 0, 0.93, 1);
-    B.plane(mA, bz * 2, h, bx0, y0 + h / 2, 0, -Math.PI / 2, 0, 0.6, 1);
+    if(model)gateHouse59(B,M,std,frameM);
+    else B.plane(mA, bz * 2, h, bx0, y0 + h / 2, 0, -Math.PI / 2, 0, 0.6, 1);
     // window + door + small window on both lane sides, large sliding windows towards the porch and the campus
     for (const s of [-1, 1]) {
       const z = s * (bz + 0.04), ry = s > 0 ? 0 : Math.PI;
@@ -2175,7 +2392,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
       B.plane(pane, 0.72, 1.75, cx - 0.1, y0 + 1.1, z + s * 0.02, ry);
       B.plane(pane, 0.62, 0.62, cx + 1.95, y0 + 1.85, z, ry);
     }
-    B.plane(pane, 3.0, 1.15, bx0 - 0.03, y0 + 1.65, 0, -Math.PI / 2);
+    if(!model)B.plane(pane, 3.0, 1.15, bx0 - 0.03, y0 + 1.65, 0, -Math.PI / 2);
     B.plane(pane, 2.4, 1.0, bx1 + 0.03, y0 + 1.75, 0, Math.PI / 2);
     // flat slab roof, red skirt all round it, posts, tube lights
     B.box(M.creamWall, 10.2, 0.2, 8.0, 1.6, 3.85, 0);
@@ -2420,7 +2637,12 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
       c.fillStyle = '#0f2862';
       c.beginPath(); c.arc(w * 0.24, h * 0.28, 11, 0, Math.PI * 2); c.fill();
       c.fillStyle = '#f2c12e';
-      c.beginPath(); c.arc(w * 0.34, h * 0.28, 6, 0, Math.PI * 2); c.fill();
+      c.beginPath();
+      for(let t=0;t<28;t++){
+        const a=t*Math.PI/14-Math.PI/2,r=t%2?3.6:9;
+        c.lineTo(w*.35+Math.cos(a)*r,h*.28+Math.sin(a)*r);
+      }
+      c.closePath();c.fill();
     } else if (kind === 'phg') {
       c.fillStyle = '#f4f4f0'; c.fillRect(0, 0, w, h * 0.5);
       c.fillStyle = '#181a1c'; c.fillRect(0, h * 0.5, w, h * 0.5);
@@ -2443,7 +2665,7 @@ function upgradeMainGateAndEntryLawn(root, M, patch, K) {
     g.add(fin);
     const fm = new THREE.MeshStandardMaterial({ map: makeFlagTex(flagKinds[i + 1]), roughness: 0.60, side: THREE.DoubleSide });
     patch(fm, { kind: K.GENERIC });
-    if (model) addBox(g, 0.04, 0.72, 1.16, -4.15, fH - 0.46, fz + 0.6, fm, false); else addBox(g, 0.04, 0.94, 1.68, -4.15, fH - 0.58, fz + 0.86, fm, false);
+    if (model) flag59(g,fm,i,fH,fz); else addBox(g, 0.04, 0.94, 1.68, -4.15, fH - 0.58, fz + 0.86, fm, false);
   }
 
   // 6. Ornate Cream-Framed Terracotta Gate Piers with Peaked Caps + REAL Openwork Silver Wrought-Iron Lattice Gates!

@@ -1,6 +1,11 @@
-# PMS 3D Campus Map V52 · 莫占沙理工学院 3D 校园地图
+# PMS 3D Campus Map V59 · 莫占沙理工学院 3D 校园地图
 
-**V52 正式版（V52f）**　[打开校园地图](https://liaoyanyi659-hue.github.io/map-pms-3d/) · [宿舍 A](https://liaoyanyi659-hue.github.io/map-pms-3d/#walk=113.4,-125.9,3.05,.05,10) · [JP 教室](https://liaoyanyi659-hue.github.io/map-pms-3d/#walk=40.4,86.9,-.57,-.1,10) · [弧顶走廊](https://liaoyanyi659-hue.github.io/map-pms-3d/#walk=88.34,47.2,.76,-.48,10)
+**V59 正式版**　[打开校园地图](https://liaoyanyi659-hue.github.io/map-pms-3d/) · [宿舍 A](https://liaoyanyi659-hue.github.io/map-pms-3d/#walk=113.4,-125.9,3.05,.05,10) · [JP 教室](https://liaoyanyi659-hue.github.io/map-pms-3d/#walk=40.4,86.9,-.57,-.1,10) · [弧顶走廊](https://liaoyanyi659-hue.github.io/map-pms-3d/#walk=88.34,47.2,.76,-.48,10)
+
+## V59 更新
+
+- [漫游校门](https://liaoyanyi659-hue.github.io/map-pms-3d/#walk=-45.8,234.87,-2.131,-0.06,10) 可查看石墙、警卫室、屋檐、花坛、旗帜与闸门。尺寸、标志与旗面依据照片估算，仅供示意。
+- 更新校园光影、材质与移动端绘制，改进途经点导航和会话恢复。
 
 ## V52 更新
 
